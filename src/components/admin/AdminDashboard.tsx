@@ -2362,7 +2362,7 @@ function ExamTrackingPanel({ onViewImage }: { onViewImage?: (src: string) => voi
   }
 
   const handleDeleteExam = async (id: string) => {
-    try { await fetch(`/api/exams/${id}`, { method: 'DELETE' }); toast.success('تم حذف الامتحان'); loadExams(); if (selectedExam === id) { setSelectedExam(''); setResults([]); setNotTaken([]) } } catch { toast.error('خطأ') }
+    try { await fetch(`/api/exams/${id}?adminId=${encodeURIComponent(currentAdminId || '')}`, { method: 'DELETE' }); toast.success('تم حذف الامتحان'); loadExams(); if (selectedExam === id) { setSelectedExam(''); setResults([]); setNotTaken([]) } } catch { toast.error('خطأ') }
   }
   /* استخراج نموذج جديد للامتحان (نماذج عشوائية — طلب المستر):
      نفس ملف الأسئلة المختار + نموذج الإجابة → رفع الملف + استخراج أسئلته
@@ -4198,7 +4198,7 @@ function ContentManager<T extends { id: string; grade: string; createdAt: string
   }
 
   const handleDelete = async (id: string) => {
-    try { await fetch(`${apiPath}/${id}`, { method: 'DELETE' }); toast.success('تم الحذف'); loadItems(false); onRefresh() } catch { toast.error('خطأ') }
+    try { await fetch(`${apiPath}/${id}?adminId=${encodeURIComponent(currentAdminId || '')}`, { method: 'DELETE' }); toast.success('تم الحذف'); loadItems(false); onRefresh() } catch { toast.error('خطأ') }
   }
 
   /* (25-ب1) PATCH موعد ظهور الواجب — تحقق الأدمن على السيرفر
