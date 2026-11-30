@@ -313,14 +313,22 @@ export async function POST(request: NextRequest) {
       })
     })
 
-    /* (و44) إشعار للطلاب المستهدفين: امتحان جديد */
+    /* (وN22) حارس الإشعارات للامتحان المجدول في المستقبل — نفس نمط وN21 */
+    var exScheduledFuture = false
     try {
-      var nIds: string[] = []
-      try { var tp = JSON.parse(targetIds); if (Array.isArray(tp)) nIds = tp.filter(Boolean) } catch (e) {}
-      /* (و45) await — الإشعار بيتكتب قبل الرد */
-        try { await notifyStudents({ studentIds: nIds, grade: String(grade || ''), type: 'exam', title: '📝 امتحان جديد: ' + String(title), body: 'دخل من تاب الامتحانات وحل دلوقتي' }) } catch (nE) {}
-        /* (2026-ص5) إشعار ولي الأمر بالمحتوى الجديد — تيجي على ولي الأمر وللطالب */
-        try { await notifyParentsOfNewContent({ studentIds: nIds, grade: String(grade || ''), kind: 'exam', title: String(title), body: 'اتبعت امتحان جديد — تابع مع ابني/بنتي من شاشة ولي الأمر' }) } catch (npE) {}
+      if (scheduledDate && scheduledDate.getTime() > Date.now() + 60 * 1000) exScheduledFuture = true
+    } catch (sfE) {}
+
+    /* (و44) إشعار للطلاب المستهدفين: امتحان جديد — (وN22) المستقبلي ممنوع يبعت لحظة الإنشاء */
+    try {
+      if (!exScheduledFuture) {
+        var nIds: string[] = []
+        try { var tp = JSON.parse(targetIds); if (Array.isArray(tp)) nIds = tp.filter(Boolean) } catch (e) {}
+        /* (و45) await — الإشعار بيتكتب قبل الرد */
+          try { await notifyStudents({ studentIds: nIds, grade: String(grade || ''), type: 'exam', title: '📝 امتحان جديد: ' + String(title), body: 'دخل من تاب الامتحانات وحل دلوقتي' }) } catch (nE) {}
+          /* (2026-ص5) إشعار ولي الأمر بالمحتوى الجديد — تيجي على ولي الأمر وللطالب */
+          try { await notifyParentsOfNewContent({ studentIds: nIds, grade: String(grade || ''), kind: 'exam', title: String(title), body: 'اتبعت امتحان جديد — تابع مع ابني/بنتي من شاشة ولي الأمر' }) } catch (npE) {}
+      }
     } catch (nE) {}
 
     /* (2026-و97) إشعار فوري لولي الأمر: امتحان جديد نزل على ابنه —
