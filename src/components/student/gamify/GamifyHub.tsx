@@ -105,8 +105,15 @@ export function GamifyHub({ studentId, grade, onNavigate }: GamifyHubProps) {
           {/* 2) صندوق الكنز */}
           <MysteryBoxCard studentId={studentId} state={state} refresh={refresh} />
 
-          {/* 3) حائط الشارات */}
-          <BadgeWall badges={Array.isArray(state.badges) ? state.badges : []} progress={state.badgeProgress || {}} />
+          {/* 3) حائط الشارات — مع (ر23) متجر شارات الشراء بالـ XP */}
+          <BadgeWall
+            studentId={studentId}
+            grade={grade}
+            xp={Number(state.profile.xp) || 0}
+            badges={Array.isArray(state.badges) ? state.badges : []}
+            progress={state.badgeProgress || {}}
+            onBought={function () { refresh(); try { window.dispatchEvent(new Event('gamify-state-updated')) } catch (e) {} }}
+          />
 
           {/* 4) ضاعف نقاطك (ت7) */}
           <BetSection studentId={studentId} grade={grade} onChanged={function () { refresh(); try { window.dispatchEvent(new Event('gamify-state-updated')) } catch (e) {} }} />
@@ -594,7 +601,35 @@ const STUDENT_COND_LABELS: Record<string, string> = {
   challenge_days: 'أيام تحدي مكتملة',
 }
 
-function BadgeWall({ badges, progress }: { badges: GamifyState['badges']; progress: Record<string, number> }) {
+function BadgeWall({ studentId, grade, xp, badges, progress, onBought }: {
+  studentId: string
+  grade: string
+  xp: number
+  badges: GamifyState['badges']
+  progress: Record<string, number>
+  onBought: () => void
+}) {
+  const [buying, setBuying] = useState<string | null>(null)
+
+  async function buyBadge(badgeId: string) {
+    setBuying(badgeId)
+    try {
+      const res = await fetch('/api/gamify/badge/buy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentId, grade, badgeId }),
+      })
+      const data = await res.json().catch(function () { return null })
+      if (!res.ok || !(data && data.ok)) throw new Error(String((data && data.error) || 'خطأ في شراء الشارة'))
+      toast.success('مبروك! اشتريت الشارة وسعرها اتخصم من رصيدك ⚡')
+      onBought()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'خطأ في شراء الشارة')
+    } finally {
+      setBuying(null)
+    }
+  }
+
   return (
     <Card className="gap-3 rounded-2xl border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-900/95 to-zinc-900 py-4 text-zinc-100">
       <CardHeader className="flex-row items-center justify-between px-4 pb-0">
@@ -639,9 +674,23 @@ function BadgeWall({ badges, progress }: { badges: GamifyState['badges']; progre
                     </span>
                   </div>
                   <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">{unlocked ? b.desc : 'هدف: ' + b.desc}</p>
-                  {/* (ت3) شرط الفتح الواضح + تقدم الطالب الحي */}
+                  {/* (ت3) شرط الفتح الواضح + تقدم الطالب الحي — و(ر23) شارات المتجر بالشراء */}
                   {unlocked ? (
                     <p className="mt-1 text-[10px] font-bold text-emerald-400">✅ خلّصت الشرط — مبروك!</p>
+                  ) : b.conditionType === 'purchase' ? (
+                    <div className="mt-1.5 space-y-1">
+                      <p className="text-[10px] font-extrabold text-amber-300">
+                        🛒 السعر: {b.threshold} XP — عندك {xp}
+                      </p>
+                      <Button
+                        size="sm"
+                        className="h-8 w-full gap-1 border-amber-500/50 bg-amber-500/15 text-[11px] font-extrabold text-amber-200 hover:bg-amber-500/25"
+                        disabled={xp < b.threshold || buying === b.id}
+                        onClick={function () { buyBadge(b.id) }}
+                      >
+                        {buying === b.id ? 'جاري الشراء…' : xp < b.threshold ? 'رصيدك مش كفاية' : `اشترِها بـ ${b.threshold} XP`}
+                      </Button>
+                    </div>
                   ) : b.conditionType === 'homework_speed' ? (
                     <p className="mt-1 text-[10px] font-bold text-amber-300/90">⚡ الشرط: {STUDENT_COND_LABELS.homework_speed}</p>
                   ) : (

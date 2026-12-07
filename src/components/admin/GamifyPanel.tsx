@@ -66,6 +66,8 @@ const CONDITION_LABELS: Record<string, string> = {
   homework_speed: 'تسليم واجب بدرجة 70%+ خلال أول (ساعة)',
   xp_total: 'مجموع XP ≥',
   challenge_days: 'أيام تحدي مكتملة ≥',
+  /* (ر23) شارة من المتجر — الطالب يشتريها بالـ XP والقيمة هنا هي السعر */
+  purchase: 'شارة متجر — سعرها بالـ XP =',
 }
 function condLabel(t: string): string {
   return CONDITION_LABELS[t] || t
