@@ -155,6 +155,10 @@ var DEFAULT_BADGES = [
   { id: 'badge_wizard', name: 'ساحر الرياضيات 🧙', desc: 'دقتك في تحدي اليوم وصلت 90%+ على 15 محاولة على الأقل — شرطك: 90% دقة أو أكتر، 15 محاولة فأكثر!', icon: '🧙', rarity: 'legendary', conditionType: 'accuracy', threshold: 90, sort: 3 },
   { id: 'badge_collector', name: 'جامع الكنوز 💎', desc: 'جمعت 500 XP من تحدي اليوم وصندوق الكنز والتوقعات — شرطك: رصيدك يوصل 500 XP!', icon: '💎', rarity: 'rare', conditionType: 'xp_total', threshold: 500, sort: 4 },
   { id: 'badge_champion', name: 'بطل التحدي 🏆', desc: 'خلّصت 10 أيام تحدي كاملة من أول يوم لآخر يوم — شرطك: تكمّل 10 أيام تحدي (rewarded)!', icon: '🏆', rarity: 'legendary', conditionType: 'challenge_days', threshold: 10, sort: 5 },
+  /* (ر23) شارات المتجر — بتتشرى بالـ XP (طلب المستر: «شارات نشتريها») — الـ threshold هو السعر */
+  { id: 'badge_shop_star', name: 'نجمة المتألق ⭐', desc: 'شارة تتجمل بيها حوالين اسمك — بتتشرى من متجر الشارات برصيد الـ XP اللي كسبته من التحدي اليومي.', icon: '⭐', rarity: 'common', conditionType: 'purchase', threshold: 150, sort: 6 },
+  { id: 'badge_shop_crown', name: 'تاج الملوك 👑', desc: 'تاج فخم لمتصفحين لوحة الشرف — شرطه الوحيد رصيدك يوصل للسعر.', icon: '👑', rarity: 'rare', conditionType: 'purchase', threshold: 400, sort: 7 },
+  { id: 'badge_shop_diamond', name: 'ألماسة النخبة 💠', desc: 'أندر شارة في المتجر — للطلاب اللي جابوا XP كتير من التحدي اليومي وستريك طويل.', icon: '💠', rarity: 'legendary', conditionType: 'purchase', threshold: 900, sort: 8 },
 ]
 
 /** زرع الشارات الافتراضية لو مش موجودة + تنظيف المقامر الشجاع لو موجود من قديم */
@@ -858,6 +862,35 @@ export async function getStudentBadges(studentId: string): Promise<any[]> {
   } catch (e) { return [] }
 }
 
+/* ----------------------------- (ر23) متجر الشارات -----------------------------
+ * طلب المستر الحرفي: «عايزك تضيف لي برده شويه شارات نشتريها» — شارات
+ * بتتشرى بالـ XP اللي الطالب كسبه من التحدي اليومي. الشارة بتتعمل من
+ * الأدمن بشرط «purchase» والـ threshold بيكون سعرها بالـ XP.
+ * -------------------------------------------------------------------------- */
+export async function buyBadge(opts: { studentId: string; grade?: string; badgeId: string }): Promise<any> {
+  await ensureGamifyTables()
+  var profile: any = await getOrCreateProfile(opts.studentId, opts.grade)
+  var rows: any = await db.$queryRawUnsafe('SELECT * FROM Badge WHERE id = ? LIMIT 1', String(opts.badgeId)) || []
+  if (!rows || !rows.length) return { ok: false, error: 'الشارة دي مش موجودة' }
+  var badge = rows[0]
+  if (!badge.active) return { ok: false, error: 'الشارة دي موقوفة دلوقتي' }
+  if (String(badge.conditionType) !== 'purchase') return { ok: false, error: 'الشارة دي بت تتفتح بالإنجاز — مش للبيع' }
+  var price = Math.max(1, Math.floor(Number(badge.threshold) || 1))
+  var owned: any = await db.$queryRawUnsafe('SELECT id FROM StudentBadge WHERE studentId = ? AND badgeId = ? LIMIT 1', opts.studentId, String(badge.id)) || []
+  if (owned && owned.length) return { ok: false, error: 'معاك الشارة دي أصلًا 👑' }
+  if (Number(profile.xp) < price) return { ok: false, error: 'رصيدك (' + Math.floor(Number(profile.xp) || 0) + ' XP) مش كفاية — السعر ' + price + ' XP' }
+  /* خصم السعر فورًا + فتح الشارة + تسجيلها في دفتر الـ XP */
+  await awardXp(opts.studentId, 'badge_purchase', -price, 'شراء شارة: ' + String(badge.name || '').slice(0, 60))
+  await db.$executeRawUnsafe(
+    'INSERT OR IGNORE INTO StudentBadge (id, studentId, badgeId) VALUES (?, ?, ?)',
+    id(), opts.studentId, String(badge.id)
+  )
+  try {
+    await notifyStudent(opts.studentId, 'gamify_badge', '🏅 اشتريت شارة: ' + String(badge.name), String(badge.desc || 'شارتك الجديدة ظاهرة في معرض شاراتك — مبروك!'))
+  } catch (e) {}
+  return { ok: true, price: price, badgeName: String(badge.name || ''), xpLeft: Math.max(0, Number(profile.xp) - price) }
+}
+
 /** محرك فتح الشارات — بيقيّم كل الشارات ويفتح الجديدة + يبعت إشعار */
 export async function checkBadges(studentId: string, grade?: string): Promise<void> {
   try {
@@ -899,6 +932,8 @@ export async function checkBadges(studentId: string, grade?: string): Promise<vo
       if (have.has(String(b.id))) continue
       var ok = false
       var ct = String(b.conditionType)
+      /* (ر23) شارات المتجر — بتتشرى بالـ XP من seekBuyBadge — عمرها ما بتفتح تلقائي */
+      if (ct === 'purchase') continue
       if (ct === 'streak_days') ok = streak >= (Number(b.threshold) || 7)
       else if (ct === 'xp_total') ok = xp >= (Number(b.threshold) || 500)
       else if (ct === 'accuracy') ok = totalAttempts >= 15 && accuracy >= (Number(b.threshold) || 90)

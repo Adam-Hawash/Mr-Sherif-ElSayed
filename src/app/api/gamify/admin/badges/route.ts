@@ -17,7 +17,8 @@ async function guardAdmin(req: NextRequest, body?: any): Promise<boolean> {
   return isAdmin(adminId)
 }
 
-var CONDITIONS = ['streak_days', 'accuracy', 'homework_speed', 'xp_total', 'challenge_days']
+/* (ر23) purchase = شارة متجر — بتتشرى بالـ XP والـ threshold هو السعر */
+var CONDITIONS = ['streak_days', 'accuracy', 'homework_speed', 'xp_total', 'challenge_days', 'purchase']
 
 export async function GET(req: NextRequest) {
   try {
