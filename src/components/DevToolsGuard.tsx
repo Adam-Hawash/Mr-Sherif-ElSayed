@@ -182,45 +182,10 @@ export function DevToolsGuard() {
       return null
     }
 
-    /* الأدمن مستثنى بس لو مفيش جلسة طالب على نفس المتصفح — لو الطالب
-       مسجّل، الحارس شغال عادي (حماية الحساب أهم) */
-    if (hasAdminKey() && !readStudent()) return
-
-    /* تاب متقفل نهائي من نسخ قديمة (الرفض حصل قبل ر15 في نفس التاب) —
-       بنحترمه عشان قرار قديم ما يتراجعش بنفس التاب */
-    try {
-      var lockedVal = sessionStorage.getItem(LOCK_KEY) || ''
-      if (lockedVal === 'rejected') { renderFinal('rejected'); return }
-      if (lockedVal === '1') { renderFinal('locked'); return }
-    } catch (e) {}
-
-    /* ===== الإعداد: مهلة العدّ الاستعراضي من لوحة الأدمن (افتراضي 8) ===== */
-    var countMs = GUARD_COUNTDOWN_DEFAULT * 1000
-    try {
-      fetch('/api/site-config')
-        .then(function (r) { return r.json() })
-        .then(function (arr: any) {
-          if (!Array.isArray(arr)) return
-          for (var i = 0; i < arr.length; i++) {
-            var c = arr[i]
-            if (c && c.key === GUARD_COUNTDOWN_KEY && c.value !== '' && c.value != null) {
-              var n = parseInt(String(c.value), 10)
-              if (isNaN(n)) return
-              if (n < 3) n = 3
-              if (n > 120) n = 120
-              countMs = n * 1000
-            }
-          }
-        })
-        .catch(function () {})
-    } catch (e) {}
-
-    /* ===== (ر20) قفل مدخلات المتصفح — طلب المستر الحرفي:
-       «أنا مش عايز أفتح كليك يمين ومش عايز أفتح الديفلوبر تولز» =====
-       كليك يمين + F12 + Ctrl/Cmd+Shift+I/J/C + Ctrl/Cmd+U مقفولين
-       بتنبيه لطيف بيتشال لوحده — من غير أي رفض ولا عقوبة ولا
-       تسجيل مخالفة. الأدمن مستثنى زي باقي الحارس. اللي يفتح الأدوات
-       من التلات نقط أو أي طريق تاني بيمسكه كشف الفجوة/الكونسول فوق. */
+    /* ===== (ر21) قفل مدخلات المتصفح — للكل حتى الأدمن بطلب المستر الحرفي:
+       «لما بضغط كليك يمين أو بفتح الديفلوبر تولز بتتفتح عادي وبتفضل
+       متاحة — عايزك تقفلها لي» — الاستثناء القديم كان بيفكّ الحارس كله
+       على متصفح المستر فالكليك يمين والـ F12 بيفضلوا مفتوحين معاه. ===== */
     function gentleNotice() {
       try {
         var old = document.getElementById('mg-input-notice')
@@ -255,6 +220,37 @@ export function DevToolsGuard() {
       document.addEventListener('contextmenu', onCtxMenu, true)
       document.addEventListener('keydown', onKeyDown, true)
     } catch (e) {}
+
+
+    /* تاب متقفل نهائي من نسخ قديمة (الرفض حصل قبل ر15 في نفس التاب) —
+       بنحترمه عشان قرار قديم ما يتراجعش بنفس التاب */
+    try {
+      var lockedVal = sessionStorage.getItem(LOCK_KEY) || ''
+      if (lockedVal === 'rejected') { renderFinal('rejected'); return }
+      if (lockedVal === '1') { renderFinal('locked'); return }
+    } catch (e) {}
+
+    /* ===== الإعداد: مهلة العدّ الاستعراضي من لوحة الأدمن (افتراضي 8) ===== */
+    var countMs = GUARD_COUNTDOWN_DEFAULT * 1000
+    try {
+      fetch('/api/site-config')
+        .then(function (r) { return r.json() })
+        .then(function (arr: any) {
+          if (!Array.isArray(arr)) return
+          for (var i = 0; i < arr.length; i++) {
+            var c = arr[i]
+            if (c && c.key === GUARD_COUNTDOWN_KEY && c.value !== '' && c.value != null) {
+              var n = parseInt(String(c.value), 10)
+              if (isNaN(n)) return
+              if (n < 3) n = 3
+              if (n > 120) n = 120
+              countMs = n * 1000
+            }
+          }
+        })
+        .catch(function () {})
+    } catch (e) {}
+
 
     /* ===== الحالة ===== */
     var done = false
@@ -421,7 +417,6 @@ export function DevToolsGuard() {
     function arm() {
       if (done) return
       if (running) return
-      if (!readStudent()) return
       running = true
       deadline = Date.now() + countMs
       armedDurMs = countMs
@@ -458,14 +453,13 @@ export function DevToolsGuard() {
          والأدوات تفضل معروفة مفتوحة لحد القفل الحقيقي */
       if (!running) updateBaselines()
 
-      var isStudent = !!readStudent()
       var gap = gapNow()
 
       if (!running) {
         /* 1) الفوري: فجوة فوق الأساس = أدوات مفتوحة الآن */
         if (gap) {
           arm()
-        } else if (!noAutomation && isStudent) {
+        } else if (!noAutomation) {
           /* 2) (ر18) فخ الكونسول الصامت — المكشف الوحيد المتبقي غير
              الفجوي (undocked) — من غير أي debugger خالص:
              إشارة خلال آخر 3 ثواني = كونسول بيتفحص فعلًا → شاشة فورية.
@@ -592,7 +586,7 @@ export function DevToolsGuard() {
        فيه إنذار لحظي بيتصلح فورًا أول ما يقفله (الفجوة الخام ترجع
        → مراقبة loadArmed بتعمل forgive). المسامحة هنا مربوطة
        بالفجوة الخام نفسها — مفيش أي Continue ولا توقّف في الحساب. */
-    if (!noAutomation && readStudent() && desktopFine()) {
+    if (!noAutomation && desktopFine()) {
       setTimeout(function () {
         if (done || running) return
         try {
