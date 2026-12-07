@@ -384,7 +384,7 @@ export async function notifyParentsOfSubmission(opts: { studentId: string; kind:
    المشتركة (ParentPushSubscription) — نفس نمط إشعارات التسليم
    بالظبط، وأي فشل = لوج بس والعملية الأساسية سليمة أبدًا.
    ============================================================ */
-export async function notifyParentsOfNewContent(opts: { studentIds?: string[]; grade?: string; kind: 'exam' | 'homework' | 'announcement' | 'book'; title: string; body?: string; siteUrl?: string }): Promise<void> {
+export async function notifyParentsOfNewContent(opts: { studentIds?: string[]; grade?: string; kind: 'exam' | 'homework' | 'announcement' | 'book' | 'video'; title: string; body?: string; siteUrl?: string }): Promise<void> {
   try {
     if (!opts || !opts.title) return
     await ensureParentNotificationsTable()
@@ -431,9 +431,9 @@ export async function notifyParentsOfNewContent(opts: { studentIds?: string[]; g
     if (!targets.length) return /* مفيش أولياء أمور مربوطين — مفيش إشعار (مش مشكلة) */
 
     /* 3) نص الرسالة والـ Push — نفس قوالب إشعارات التسليم */
-    var kindLabel = opts.kind === 'homework' ? 'واجب جديد 📚' : opts.kind === 'exam' ? 'امتحان جديد 📝' : opts.kind === 'book' ? 'كتاب جديد 📖' : 'إعلان جديد 📣'
+    var kindLabel = opts.kind === 'homework' ? 'واجب جديد 📚' : opts.kind === 'exam' ? 'امتحان جديد 📝' : opts.kind === 'book' ? 'كتاب جديد 📖' : opts.kind === 'video' ? 'فيديو جديد 🎬' : 'إعلان جديد 📣'
     var gradeLabel = String(opts.grade || '')
-    var message = 'في ' + kindLabel.replace(/ 📚| 📝| 📖| 📣/g, '') + ': ' + String(opts.title || '').slice(0, 110) + (gradeLabel ? ' — الصف: ' + gradeLabel : '')
+    var message = 'في ' + kindLabel.replace(/ 📚| 📝| 📖| 🎬| 📣/g, '') + ': ' + String(opts.title || '').slice(0, 110) + (gradeLabel ? ' — الصف: ' + gradeLabel : '')
     var icon = '/push-icon.png'
     try { icon = await resolveParentPushIcon() } catch (eI) {}
     var payload = {
@@ -480,5 +480,42 @@ export async function notifyParentsOfGamify(opts: { studentId: string; studentNa
     })
   } catch (e) {
     console.error('[parent-notify] gamify notify failed (ignored):', e)
+  }
+}
+
+/* ============================================================
+   (2026-دفع) إشعار ولي الأمر بنتيجة مراجعة الدفع — طلب المستر:
+   «لما الطالب يدفع والدفع بتاعه يتقبل يجي له إشعار على الموبايل
+   للطالب وولي الأمر» — القبول والرفض كل واحد بنصه، وبيوصل
+   إشعار داخلي + Web Push بصورة المنصة. أي فشل بيتلقط بصمت.
+   ============================================================ */
+export async function notifyParentsOfPayment(opts: { studentId: string; approved: boolean; amount?: string | number; method?: string }): Promise<void> {
+  try {
+    if (!opts || !opts.studentId) return
+    await ensureParentNotificationsTable()
+    var studentName = ''
+    try {
+      var stu: any = await db.$queryRawUnsafe('SELECT name FROM Student WHERE id = ? LIMIT 1', String(opts.studentId))
+      stu = stu || []
+      if (stu.length) studentName = String(stu[0].name || '')
+    } catch (eS) {}
+    var targets = await collectParentTargets(String(opts.studentId), '')
+    if (!targets.length) return
+    var amount = String(opts.amount || '')
+    var method = String(opts.method || '')
+    var message = opts.approved
+      ? 'تم قبول دفع ابنك' + (studentName ? ' (' + studentName + ')' : '') + (amount ? ' بمبلغ ' + amount + ' جنيه' : '') + (method ? ' عن طريق ' + method : '') + ' — المحتوى المدفوع بقى متاح لحسابه.'
+      : 'اترفض دفع ابنك' + (studentName ? ' (' + studentName + ')' : '') + (amount ? ' بمبلغ ' + amount + ' جنيه' : '') + ' — كلم المستر لو حابب تراجع معاه.'
+    var icon = '/push-icon.png'
+    try { icon = await resolveParentPushIcon() } catch (eI) {}
+    await dispatchParentNotice(targets, studentName || 'ولي الأمر', message, {
+      title: opts.approved ? '✅ تم قبول الدفع' : '❌ الدفع اترفض',
+      body: message,
+      url: '/#parent-login',
+      tag: 'parent-payment-' + (opts.approved ? 'ok' : 'no') + '-' + Date.now(),
+      icon: icon,
+    })
+  } catch (e) {
+    console.error('[parent-notify] payment notify failed (ignored):', e)
   }
 }

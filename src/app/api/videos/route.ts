@@ -9,6 +9,8 @@
 // عمليات الكتابة (POST) للأدمن بس.
 // ============================================================
 import { NextRequest, NextResponse } from 'next/server'
+import { notifyStudents } from '@/lib/notify'
+import { notifyParentsOfNewContent } from '@/lib/parent-notify'
 import { db, safeWrite } from '@/lib/db'
 import { isAdmin, getStudentAnyStatus, safeThumb, getYouTubeId, mediaIdFromPath, ensureVideoTable } from '@/lib/video-guard-server'
 import crypto from 'crypto'
@@ -277,6 +279,13 @@ export async function POST(request: NextRequest) {
       }
       return errOut('الفيديو ما اتضافش — السبب التقني: ' + (raw.slice(0, 160) || 'غير معروف'), 500)
     }
+
+    /* (2026-فيديو) إشعار فيديو جديد — للطلاب وأولياء الأمور في صف الفيديو.
+       أي فشل صامت — الفيديو اضاف أصلًا */
+    try {
+      await notifyStudents({ grade: String(grade || ''), type: 'video', title: '🎬 فيديو جديد: ' + String(title).trim(), body: 'اتضاف فيديو جديد لصفك — الحق اتفرج عليه من تاب الدروس' })
+      await notifyParentsOfNewContent({ grade: String(grade || ''), kind: 'video', title: String(title).trim(), body: 'نزل فيديو جديد لصف ابنك — شوفه من شاشة ولي الأمر' })
+    } catch (nE) {}
 
     return NextResponse.json({ message: 'Video added', video }, { status: 201 })
   } catch (error: any) {
