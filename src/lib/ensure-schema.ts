@@ -208,8 +208,19 @@ var SCHEMA_FIXES = [
   // طلب المستر حرفيًا: «شيل كلمة ui-check دي واكتب تحت اسم المنصة أو اسم المستر:
   // الماث أسهل مع مستر شريف» — الترحيل بيتنفذ **مرة واحدة بس** (فلاغ في SiteConfig)،
   // وبعدها أي تعديل من الأدمن على navbar_subtitle بيفضل زي ما هو (من غير إجبار)
-  "INSERT OR IGNORE INTO SiteConfig (id, key, value) VALUES ('cfg_navsub_w8', 'navbar_subtitle_set_w8', '1')",
+  // (2026-ر26) إصلاح ترتيب ر25: التحديث لازم يجي **قبل** حطّ الفلاغ — الترتيب المعكوس
+  // كان بيخلي شرط NOT EXISTS فاشل دايمًا (الفلاغ بيتزرع الأول فبيوجود الخدمة) فالوصف
+  // الجديد «الماث أسهل مع مستر شريف» عمره ما كان هيتركب على داتابيز الإنتاج أصلًا،
+  // والمستر كان هيلاقي «الماث أصعب [ui-check]» زي ما هي حتى بعد النشر.
   "UPDATE SiteConfig SET value = 'الماث أسهل مع مستر شريف', updatedAt = CURRENT_TIMESTAMP WHERE key = 'navbar_subtitle' AND NOT EXISTS (SELECT 1 FROM SiteConfig WHERE key = 'navbar_subtitle_set_w8')",
+  "INSERT OR IGNORE INTO SiteConfig (id, key, value) VALUES ('cfg_navsub_w8', 'navbar_subtitle_set_w8', '1')",
+  // ===== (2026-ر26) تنظيف أثر «[ui-check]» من قيم الكونفج المخزّنة في الداتابيز =====
+  // المستر شايف «Mr. Sherif ElSayed [ui-check]» و«الماث أصعب [ui-check]» على كل متصفح
+  // وجهاز — الأثر مش في الكود خالص (اتأكدنا على النسخة المرفوعة origin/main)، ده مخزّن
+  // في جدول SiteConfig نفسه. التنظيف idempotent بالكامل: لما الأثر يختفي شرط LIKE
+  // مش هيلاقي حاجة تاني فتعديلات الأدمن اللي جاية بتفضل زي ما هي — ولو القيمة بقت
+  // فاضية بعد التنظيف النافبار بيرجع للفولباك الأصلي تلقائيًا (|| 'Mr. Sherif ElSayed').
+  "UPDATE SiteConfig SET value = TRIM(REPLACE(value, '[ui-check]', '')), updatedAt = CURRENT_TIMESTAMP WHERE value LIKE '%[ui-check]%'",
 
 ]
 
