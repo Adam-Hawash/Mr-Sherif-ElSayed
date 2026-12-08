@@ -1,19 +1,26 @@
 // ============================================================
-// (2026-ر25) تحدي XP اليومي — طلب المستر حرفيًا:
-//  «عاوزك تضيف لي تحدي XP عشان بيقول لي ما فيش تحديات — 10 أسئلة زي
-//   الستريك اليومي، السؤال الأول يبدأ سؤال سهل مثلا مسألة ضرب، بس كله
-//   ماث طبعا، وبعدها الأسئلة تتصعب تدريجيًا، والجائزة تكون 200 جنيه من
-//   مستر شريف، وتفتح كل يوم»
-//  • 10 أسئلة ماث MCQ كل يوم — الصعوبة بتزيد سؤال بسؤال (سهل → أسطوري)
-//  • بتفتح أوتوماتيك كل يوم من غير أي تدخل — سيت مختلف كل يوم
-//    (دورة أسبوعية من 7 سيتات × 10 أسئلة = 70 سؤال ماث)
-//  • XP متدرج: 10 → 50 حسب صعوبة السؤال + مكافأة إتمام 50 XP ليوم الـ 10/10
-//  • الجايزة: 200 جنيه كاش من مستر شريف — اللي يجيب 10/10 بيدخل ترتيب الجايزة
-//  • الستريك بيتغذى من التحدي ده برضه (أول إجابة صح في اليوم بتحديثه —
-//    نفس منطق التحدي اليومي بالظبط)
-//  • الشارات: اليوم المثالي 💯 / نجم التحدي 🌟 / أسطورة الـ XP ⚡ / صائد الـ XP 🪙
-//    (بتتزرع ذاتيًا في Badge وبتتفتح بمحرك checkBadges الموجود)
-//  • ممنوع الإجابة الصح ترجع للطالب في أي نداء (أمان زي باقي المنصة)
+// (2026-ر29) تحدي الستريك اليومي — سؤال واحد في اليوم × 10 أيام
+// طلب المستر حرفيًا:
+//  «اول ما الطالب يفتح المنصه يجيله شاشه في نص الشاشه مربع كبير فيه السؤال،
+//   والاسئله بالانجليزي، سؤال واحد في اليوم — دوريه بعدد الايام 1 2 3 4
+//   لحد 10 — اللي هيجمع اكبر عدد نقط هيكسب 200 جنيه، صح بياخد 20 نقطه،
+//   غلط بياخد 5 نقط، وبيحاول مرتين، ولو فوت يوم بيعيد من الاول»
+//
+// دروس البحث الحقيقي (FIFA FUT Daily Login + Duolingo streaks):
+//  - أشهر شكوى في فيفا: «ضيّعت استريك 335 يوم لأنني نسيت أدّعي الهدية!» —
+//    الحل الجذري: المودال بيتفتح لوحده أول ما الطالب يخش المنصة (مستحيل ينسى)
+//  - الدايلي جيفت في فيفا بيقفل وبيفتح 12 بالليل بالظبط — عندنا 12 بالليل بتوقيت القاهرة
+//  - عدّاد أيام مرئي 1..10 زي كروت الهدايا + عدّاد تنازلي حي للسؤال الجاي
+//  - فوّت يوم = إعادة من الأول (قاعدة المستر الصريحة — زي FUT Daily Login Completionist)
+//
+// النقاط (طلب المستر بالحرف):
+//  • صح من أول محاولة = 20 نقطه
+//  • صح من المحاولة التانية (بعد غلط) = 10 نقط
+//  • الغلط النهائي (المحاولتين خلصوا) = 5 نقط — اليوم بيتقفل على أي حال
+//  • أي إجابة بتقفل اليوم وتقدّم الستريك — الفوت بس هو اللي بيفضّ الستريك
+//  • النقط هي نفسها الـ XP — بيغذّوا رصيد الطالب وترتيب جايزة الـ 200 جنيه
+//  • الأسئلة إنجليزي ماث MCQ — 10 مستويات صعوبة (يوم 1 سهل → يوم 10 أبطال) × 5 نُسخ
+//  • ممنوع الإجابة الصح ترجع للطالب قبل إقفال اليوم (أمان زي باقي المنصة)
 //  • الجداول بتتعمل ذاتيًا (CREATE IF NOT EXISTS) — نفس نمط الشفاء الذاتي
 // ============================================================
 
@@ -24,143 +31,125 @@ import { notifyParentsOfGamify } from '@/lib/parent-notify'
 
 /* ----------------------------- إعدادات التحدي ----------------------------- */
 
-/** XP كل سؤال حسب موقعه (الموقع الأصعب = XP أكتر) — مجموع اليوم = 235 XP */
-export var XP_BY_POSITION = [10, 10, 15, 15, 20, 20, 25, 30, 40, 50]
+/** عدد أيام الدورة — طلب المستر: «1 2 3 4 لحد 10» */
+export var XP_STREAK_DAYS = 10
 
-/** مكافأة إتمام التحدي — 10 من 10 صح في نفس اليوم */
-export var XP_DAILY_QUIZ_BONUS = 50
+/** صح من أول محاولة = 20 نقطه — طلب المستر: «جابه صح بياخد مثلا 20 نقطه» */
+export var XP_STREAK_PTS_FIRST_TRY = 20
 
-/** عدد أسئلة التحدي اليومي */
-export var XP_DAILY_QUIZ_TOTAL = 10
+/** صح من المحاولة التانية = 10 نقط (منتصف بين الكمال والمشاركة) */
+export var XP_STREAK_PTS_SECOND_TRY = 10
 
-/** نص الجايزة — طلب المستر: «الجائزة تكون 200 جنيه من مستر شريف» */
-export var XP_DAILY_QUIZ_PRIZE = '💰 جايزة تحدي الـ XP: 200 جنيه كاش من مستر شريف السيد — اللي يجيب 10 من 10 بيدخل ترتيب الجايزة!'
+/** الغلط النهائي = 5 نقط — طلب المستر: «جابه غلط فبياخد خمس نقط» */
+export var XP_STREAK_PTS_WRONG = 5
 
-/* ----------------------------- بنك الأسئلة ----------------------------- */
-/* 7 سيتات × 10 أسئلة — كل سيت بيشتغل يوم كامل بالتناوب (تفتح كل يوم)
-   السؤال الأول دايمًا سهل (مسألة ضرب زي ما المستر طلب) والأسئلة بتتصعب تدريجيًا.
-   كل الأسئلة ماث — حساب ذهني / كسور / نسب مئوية / هندسة بسيطة / ذكاء رياضي */
+/** الجايزة — طلب المستر: «اللي هيجمع اكبر عدد نقط هيكسب 200 جنيه» */
+export var XP_STREAK_PRIZE = '💰 جايزة الستريك: 200 جنيه كاش من مستر شريف السيد — اللي يجمع أكبر عدد نقط بيكسب!'
+export var XP_STREAK_PRIZE_AMOUNT = 200
 
-export interface XpQuestion {
+/* ----------------------------- بنك الأسئلة — إنجليزي ----------------------------- */
+/* 10 مستويات (يوم كل مستوى) × 5 نُسخ — الإجابات كلها متحققة حسابيًا.
+   اليوم 1 يبدأ بضرب سهل زي ما المستر طلب ر25 «الأول سهل مثلا مسألة ضرب»
+   والصعوبة بتزيد يوم بيوم لحد يوم الأبطال 10. النص إنجليزي بالحرف. */
+
+export interface XpStreakQuestion {
   text: string
   options: string[]
   correct: number
 }
 
-export interface XpDailySet {
-  title: string
-  questions: XpQuestion[]
-}
-
-export var XP_SETS: XpDailySet[] = [
-  {
-    title: 'انطلاقة الأسبوع',
-    questions: [
-      { text: 'احسب: 7 × 8', options: ['48', '54', '56', '64'], correct: 2 },
-      { text: 'احسب: 9 × 12', options: ['108', '99', '106', '118'], correct: 0 },
-      { text: 'احسب: 15 + 27 − 12', options: ['20', '30', '24', '40'], correct: 1 },
-      { text: 'احسب: 144 ÷ 12', options: ['16', '10', '14', '12'], correct: 3 },
-      { text: 'لو معاك 60 جنيه وصرفت النصف، فاضل معاك كام؟', options: ['20 جنيه', '15 جنيه', '35 جنيه', '30 جنيه'], correct: 3 },
-      { text: 'احسب: 25% من 200', options: ['25', '75', '50', '100'], correct: 2 },
-      { text: 'احسب: 3/4 من 80', options: ['40', '60', '50', '70'], correct: 1 },
-      { text: 'مربع طول ضلعه 9 سم — احسب محيطه', options: ['27 سم', '81 سم', '36 سم', '45 سم'], correct: 2 },
-      { text: 'لو 5 أقلام سعرهم 35 جنيه، يبقى 8 أقلام بنفس السعر بـ كام؟', options: ['48 جنيه', '63 جنيه', '54 جنيه', '56 جنيه'], correct: 3 },
-      { text: 'أكمل المتتالية: 2، 6، 12، 20، ...', options: ['26', '28', '30', '32'], correct: 2 },
-    ],
-  },
-  {
-    title: 'تحدي الارتفاع',
-    questions: [
-      { text: 'احسب: 6 × 9', options: ['45', '54', '56', '63'], correct: 1 },
-      { text: 'احسب: 8 × 11', options: ['80', '96', '88', '108'], correct: 2 },
-      { text: 'احسب: 100 − 36', options: ['64', '54', '66', '74'], correct: 0 },
-      { text: 'احسب: 17 × 5', options: ['75', '80', '95', '85'], correct: 3 },
-      { text: 'ثلث الرقم 90 كام؟', options: ['20', '30', '25', '45'], correct: 1 },
-      { text: 'احسب: 50% من 86', options: ['34', '48', '38', '43'], correct: 3 },
-      { text: 'احسب: 2/5 من 45', options: ['9', '15', '18', '27'], correct: 2 },
-      { text: 'مستطيل طوله 12 سم وعرضه 7 سم — احسب مساحته', options: ['84 سم²', '74 سم²', '96 سم²', '86 سم²'], correct: 0 },
-      { text: 'رقمان متتاليان مجموعهما 47 — إيه هو الأكبر؟', options: ['22', '23', '25', '24'], correct: 3 },
-      { text: 'لو 3 كتب بـ 48 جنيه، يبقى 7 كتب بـ كام؟', options: ['96 جنيه', '112 جنيه', '104 جنيه', '120 جنيه'], correct: 1 },
-    ],
-  },
-  {
-    title: 'منتصف الطريق',
-    questions: [
-      { text: 'احسب: 12 × 4', options: ['38', '48', '44', '58'], correct: 1 },
-      { text: 'احسب: 7 × 7', options: ['42', '47', '56', '49'], correct: 3 },
-      { text: 'احسب: 63 + 28', options: ['81', '91', '89', '101'], correct: 1 },
-      { text: 'احسب: 96 ÷ 8', options: ['10', '14', '12', '16'], correct: 2 },
-      { text: 'ربع الرقم 120 كام؟', options: ['20', '25', '30', '40'], correct: 2 },
-      { text: 'احسب: 10% من 450', options: ['45', '35', '40', '55'], correct: 0 },
-      { text: 'احسب: 3/8 من 64', options: ['16', '21', '32', '24'], correct: 3 },
-      { text: 'مستطيل طوله 10 سم وعرضه 4 سم — احسب محيطه', options: ['14 سم', '24 سم', '28 سم', '40 سم'], correct: 2 },
-      { text: 'احسب: 15% من 200', options: ['20', '30', '25', '35'], correct: 1 },
-      { text: 'أكمل المتتالية: 1، 4، 9، 16، ...', options: ['20', '24', '25', '36'], correct: 2 },
-    ],
-  },
-  {
-    title: 'تحدي الذكاء',
-    questions: [
-      { text: 'احسب: 5 × 13', options: ['55', '65', '60', '75'], correct: 1 },
-      { text: 'احسب: 11 × 6', options: ['56', '60', '76', '66'], correct: 3 },
-      { text: 'احسب: 200 − 145', options: ['45', '55', '65', '75'], correct: 1 },
-      { text: 'احسب: 72 ÷ 6', options: ['13', '10', '12', '14'], correct: 2 },
-      { text: 'تذكرة الحصة بـ 25 جنيه — لو حجزت 4 تذاكر، هتدفع كام؟', options: ['75 جنيه', '90 جنيه', '125 جنيه', '100 جنيه'], correct: 3 },
-      { text: 'احسب: 75% من 80', options: ['40', '50', '60', '70'], correct: 2 },
-      { text: 'احسب: 5/8 من 96', options: ['60', '48', '54', '66'], correct: 0 },
-      { text: 'مربع طول ضلعه 12 سم — احسب مساحته', options: ['24 سم²', '120 سم²', '144 سم²', '148 سم²'], correct: 2 },
-      { text: 'الشكل السداسي المنتظم ليه 6 أضلاع وكل زاوية داخلية فيه 120° — إيه مجموع زواياه؟', options: ['600°', '680°', '720°', '780°'], correct: 2 },
-      { text: 'لو 40% من رقم يساوي 36، يبقى الرقم إيه؟', options: ['80', '85', '90', '96'], correct: 2 },
-    ],
-  },
-  {
-    title: 'قمة التحدي',
-    questions: [
-      { text: 'احسب: 9 × 9', options: ['63', '72', '99', '81'], correct: 3 },
-      { text: 'احسب: 10 × 14', options: ['104', '114', '140', '410'], correct: 2 },
-      { text: 'احسب: 135 + 65', options: ['190', '199', '210', '200'], correct: 3 },
-      { text: 'احسب: 108 ÷ 9', options: ['11', '12', '13', '18'], correct: 1 },
-      { text: 'احسب: 1.5 × 20', options: ['20', '25', '30', '35'], correct: 2 },
-      { text: 'احسب: 20% من 150', options: ['25', '30', '20', '35'], correct: 1 },
-      { text: 'احسب: 7/10 من 250', options: ['150', '165', '175', '185'], correct: 2 },
-      { text: 'أصغر مضاعف مشترك بين 4 و 6 إيه؟', options: ['6', '12', '18', '24'], correct: 1 },
-      { text: 'لو نصف رقم + 8 يساوي 20، يبقى الرقم إيه؟', options: ['20', '22', '24', '28'], correct: 2 },
-      { text: 'أكمل المتتالية: 3، 6، 12، 24، ...', options: ['30', '36', '44', '48'], correct: 3 },
-    ],
-  },
-  {
-    title: 'تحدي الأبطال',
-    questions: [
-      { text: 'احسب: 8 × 8', options: ['48', '56', '64', '72'], correct: 2 },
-      { text: 'احسب: 6 × 15', options: ['80', '90', '85', '96'], correct: 1 },
-      { text: 'احسب: 300 − 178', options: ['112', '132', '122', '128'], correct: 2 },
-      { text: 'احسب: 91 ÷ 7', options: ['11', '12', '14', '13'], correct: 3 },
-      { text: 'اشتريت حاجة بـ 60 جنيه وبعتها بـ 75 جنيه — ربحك كام؟', options: ['10 جنيه', '15 جنيه', '20 جنيه', '25 جنيه'], correct: 1 },
-      { text: 'احسب: 30% من 90', options: ['17', '24', '27', '30'], correct: 2 },
-      { text: 'احسب: 2/3 من 87', options: ['29', '58', '48', '66'], correct: 1 },
-      { text: 'مثلث متساوي الساقين زاويته الرأسية 40° — قياس كل زاوية من الزاويتين القاعدتين؟', options: ['50°', '60°', '70°', '80°'], correct: 2 },
-      { text: 'درجاتك كانت 80 و 90 و 100 — احسب المتوسط', options: ['80', '85', '90', '95'], correct: 2 },
-      { text: 'لو 25% من رقم يساوي 18، يبقى الرقم إيه؟', options: ['64', '68', '81', '72'], correct: 3 },
-    ],
-  },
-  {
-    title: 'أسطورة الأسبوع',
-    questions: [
-      { text: 'احسب: 12 × 5', options: ['50', '55', '60', '65'], correct: 2 },
-      { text: 'احسب: 7 × 14', options: ['84', '91', '98', '105'], correct: 2 },
-      { text: 'احسب: 47 + 58', options: ['95', '104', '115', '105'], correct: 3 },
-      { text: 'احسب: 84 ÷ 12', options: ['6', '7', '8', '9'], correct: 1 },
-      { text: 'ربع الرقم 200 كام؟', options: ['25', '40', '50', '60'], correct: 2 },
-      { text: 'احسب: 60% من 50', options: ['20', '25', '35', '30'], correct: 3 },
-      { text: 'احسب: 3/5 من 120', options: ['60', '66', '72', '80'], correct: 2 },
-      { text: 'مثلث قاعدته 12 سم وارتفاعه 8 سم — احسب مساحته', options: ['96 سم²', '48 سم²', '40 سم²', '44 سم²'], correct: 1 },
-      { text: 'إيه مجموع زوايا الشكل الرباعي؟', options: ['180°', '270°', '360°', '540°'], correct: 2 },
-      { text: 'لو 6 عمال بيخلصوا شغل في 10 أيام، يبقى 12 عامل بيخلصوه في كام يوم؟', options: ['4 أيام', '5 أيام', '6 أيام', '8 أيام'], correct: 1 },
-    ],
-  },
+/** T1..T10 — كل مستوى 5 أسئلة، التناوب بيحدد نسخة اليوم */
+export var XP_STREAK_QUESTIONS: XpStreakQuestion[][] = [
+  /* T1 — اليوم 1: ضرب سهل (Easy Multiplication) */
+  [
+    { text: 'What is 7 × 8?', options: ['48', '54', '56', '64'], correct: 2 },
+    { text: 'What is 9 × 6?', options: ['45', '54', '56', '63'], correct: 1 },
+    { text: 'What is 8 × 7?', options: ['54', '56', '58', '64'], correct: 1 },
+    { text: 'What is 6 × 9?', options: ['54', '45', '56', '63'], correct: 0 },
+    { text: 'What is 12 × 5?', options: ['50', '55', '60', '65'], correct: 2 },
+  ],
+  /* T2 — اليوم 2: عمليات مختلطة (Mixed Operations) */
+  [
+    { text: 'What is 15 + 27 − 12?', options: ['20', '30', '24', '40'], correct: 1 },
+    { text: 'What is 144 ÷ 12?', options: ['10', '12', '14', '16'], correct: 1 },
+    { text: 'What is 100 − 36?', options: ['54', '64', '66', '74'], correct: 1 },
+    { text: 'What is 63 + 28?', options: ['81', '89', '91', '101'], correct: 2 },
+    { text: 'What is 96 ÷ 8?', options: ['10', '12', '14', '16'], correct: 1 },
+  ],
+  /* T3 — اليوم 3: كسور ونسب مئوية (Fractions & Percentages) */
+  [
+    { text: 'What is 25% of 200?', options: ['25', '50', '75', '100'], correct: 1 },
+    { text: 'What is 3/4 of 80?', options: ['40', '50', '60', '70'], correct: 2 },
+    { text: 'What is 50% of 86?', options: ['34', '38', '43', '48'], correct: 2 },
+    { text: 'What is 2/5 of 45?', options: ['9', '15', '18', '27'], correct: 2 },
+    { text: 'What is 10% of 450?', options: ['35', '40', '45', '55'], correct: 2 },
+  ],
+  /* T4 — اليوم 4: مسائل كلامية (Word Problems) */
+  [
+    { text: 'You have 60 EGP and spend half of it. How much is left?', options: ['15 EGP', '20 EGP', '30 EGP', '35 EGP'], correct: 2 },
+    { text: 'A pen costs 7 EGP. How much do 5 pens cost?', options: ['30 EGP', '32 EGP', '35 EGP', '40 EGP'], correct: 2 },
+    { text: 'A ticket costs 25 EGP. How much do 4 tickets cost?', options: ['75 EGP', '90 EGP', '100 EGP', '125 EGP'], correct: 2 },
+    { text: 'You buy an item for 60 EGP and sell it for 75 EGP. What is your profit?', options: ['10 EGP', '15 EGP', '20 EGP', '25 EGP'], correct: 1 },
+    { text: 'One third of 90 is?', options: ['20', '25', '30', '45'], correct: 2 },
+  ],
+  /* T5 — اليوم 5: هندسة أساسية (Geometry Basics) */
+  [
+    { text: 'A square has a side of 9 cm. What is its perimeter?', options: ['27 cm', '36 cm', '45 cm', '81 cm'], correct: 1 },
+    { text: 'A rectangle is 12 cm long and 7 cm wide. What is its area?', options: ['74 cm²', '84 cm²', '86 cm²', '96 cm²'], correct: 1 },
+    { text: 'A rectangle is 10 cm long and 4 cm wide. What is its perimeter?', options: ['14 cm', '24 cm', '28 cm', '40 cm'], correct: 2 },
+    { text: 'A square has a side of 12 cm. What is its area?', options: ['24 cm²', '120 cm²', '144 cm²', '148 cm²'], correct: 2 },
+    { text: 'A triangle has a base of 12 cm and a height of 8 cm. What is its area?', options: ['40 cm²', '44 cm²', '48 cm²', '96 cm²'], correct: 2 },
+  ],
+  /* T6 — اليوم 6: متتاليات ومنطق (Sequences & Logic) */
+  [
+    { text: 'Complete the sequence: 2, 6, 12, 20, ...', options: ['26', '28', '30', '32'], correct: 2 },
+    { text: 'Complete the sequence: 1, 4, 9, 16, ...', options: ['20', '24', '25', '36'], correct: 2 },
+    { text: 'Complete the sequence: 3, 6, 12, 24, ...', options: ['30', '36', '44', '48'], correct: 3 },
+    { text: 'Two consecutive numbers add up to 47. What is the larger one?', options: ['22', '23', '24', '25'], correct: 2 },
+    { text: 'What is the smallest common multiple of 4 and 6?', options: ['6', '12', '18', '24'], correct: 1 },
+  ],
+  /* T7 — اليوم 7: كسور عشرية ونسب أصعب (Decimals & Percentages) */
+  [
+    { text: 'What is 0.4 × 0.25?', options: ['0.01', '0.1', '1', '10'], correct: 1 },
+    { text: 'What is 1.5 × 20?', options: ['20', '25', '30', '35'], correct: 2 },
+    { text: 'What is 15% of 200?', options: ['20', '25', '30', '35'], correct: 2 },
+    { text: 'What is 75% of 80?', options: ['40', '50', '60', '70'], correct: 2 },
+    { text: 'What is 30% of 90?', options: ['17', '24', '27', '30'], correct: 2 },
+  ],
+  /* T8 — اليوم 8: جبر (Algebra) */
+  [
+    { text: 'If 3x − 5 = 16, what is x?', options: ['5', '6', '7', '8'], correct: 2 },
+    { text: 'If half a number plus 8 equals 20, what is the number?', options: ['20', '22', '24', '28'], correct: 2 },
+    { text: 'If 40% of a number equals 36, what is the number?', options: ['80', '85', '90', '96'], correct: 2 },
+    { text: 'If 25% of a number equals 18, what is the number?', options: ['64', '68', '72', '81'], correct: 2 },
+    { text: 'If x + 2x = 15, what is x?', options: ['3', '4', '5', '6'], correct: 2 },
+  ],
+  /* T9 — اليوم 9: تناسب ونِسب (Ratio & Proportion) */
+  [
+    { text: 'If 5 pens cost 35 EGP, how much do 8 pens cost?', options: ['48 EGP', '54 EGP', '56 EGP', '63 EGP'], correct: 2 },
+    { text: 'If 3 books cost 48 EGP, how much do 7 books cost?', options: ['96 EGP', '104 EGP', '112 EGP', '120 EGP'], correct: 2 },
+    { text: 'If 6 workers finish a job in 10 days, how long do 12 workers need?', options: ['4 days', '5 days', '6 days', '8 days'], correct: 1 },
+    { text: 'If 4 pens cost 36 EGP, how much do 7 pens cost?', options: ['54 EGP', '56 EGP', '63 EGP', '72 EGP'], correct: 2 },
+    { text: 'The angles of a triangle are x, 2x and 3x. What is x?', options: ['20°', '30°', '40°', '60°'], correct: 1 },
+  ],
+  /* T10 — اليوم 10: الأبطال (Champions) */
+  [
+    { text: 'What is 2³ × 2⁴?', options: ['64', '128', '256', '512'], correct: 1 },
+    { text: 'If f(x) = 2x² − 3x + 1, what is f(4)?', options: ['19', '21', '23', '25'], correct: 1 },
+    { text: 'An isosceles triangle has a vertex angle of 40°. What is each base angle?', options: ['50°', '60°', '70°', '80°'], correct: 2 },
+    { text: 'What is the sum of the interior angles of a hexagon?', options: ['600°', '680°', '720°', '780°'], correct: 2 },
+    { text: 'Your scores were 80, 90 and 100. What is the average?', options: ['80', '85', '90', '95'], correct: 2 },
+  ],
 ]
 
-/** تاريخ YYYY-MM-DD → رقم يوم مطلق (للتناوب على السيتات) */
+/** وصف مستوى اليوم — للعرض في المودال والكارت */
+export var XP_STREAK_TIER_LABELS = [
+  'Day 1 · Warm Up', 'Day 2 · Mixed Ops', 'Day 3 · Fractions & %', 'Day 4 · Word Problems',
+  'Day 5 · Geometry', 'Day 6 · Sequences', 'Day 7 · Decimals & %', 'Day 8 · Algebra',
+  'Day 9 · Ratio & Proportion', 'Day 10 · Champions',
+]
+
+/** تاريخ YYYY-MM-DD → رقم يوم مطلق */
 function dayNumber(dateKey: string): number {
   try {
     var t = new Date(String(dateKey) + 'T00:00:00Z').getTime()
@@ -169,15 +158,38 @@ function dayNumber(dateKey: string): number {
   } catch (e) { return 0 }
 }
 
-/** سيت النهاردة — سيت مختلف كل يوم (دورة أسبوعية) */
-export function todaySetIndex(dateKey?: string): number {
-  var dn = dayNumber(dateKey || cairoDateKey())
-  var n = XP_SETS.length
-  return ((dn % n) + n) % n
+/** نسخة السؤال بتاع يوم معين في مستوى معين — تتغير يوميًا (تناوب على الـ 5 نُسخ) */
+export function pickQuestionIndex(dateKey: string, cycleDay: number): number {
+  var tier = Math.min(Math.max(Math.floor(cycleDay) || 1, 1), XP_STREAK_DAYS)
+  var idx = (dayNumber(dateKey) + tier) % XP_STREAK_QUESTIONS[tier - 1].length
+  return ((idx % XP_STREAK_QUESTIONS[tier - 1].length) + XP_STREAK_QUESTIONS[tier - 1].length) % XP_STREAK_QUESTIONS[tier - 1].length
 }
 
-function newId(): string {
-  return 'xpdq' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+/** الفرق بالأيام بين تاريخين YYYY-MM-DD (لنقطة القاهرة) */
+function gapDays(fromKey: string, toKey: string): number {
+  return dayNumber(toKey) - dayNumber(fromKey)
+}
+
+/** ثواني باقية لحد 12 بالليل بتوقيت القاهرة — للعدّاد التنازلي الحي */
+export function secondsToCairoMidnight(): number {
+  try {
+    var parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    }).formatToParts(new Date())
+    var h = 0, m = 0, s = 0
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].type === 'hour') h = parseInt(parts[i].value, 10) || 0
+      else if (parts[i].type === 'minute') m = parseInt(parts[i].value, 10) || 0
+      else if (parts[i].type === 'second') s = parseInt(parts[i].value, 10) || 0
+    }
+    if (h === 24) h = 0
+    var passed = h * 3600 + m * 60 + s
+    return Math.max(1, 86400 - passed)
+  } catch (e) { return 3600 }
+}
+
+function newId(prefix: string): string {
+  return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 }
 
 /* ----------------------------- الشفاء الذاتي ----------------------------- */
@@ -186,224 +198,362 @@ var _tablesReady = false
 export async function ensureXpDailyQuizTables(): Promise<void> {
   if (_tablesReady) return
   var DDL = [
-    // محاولات تحدي XP — صف واحد لكل (طالب، يوم، سؤال) — بيحدّث مع كل محاولة
-    'CREATE TABLE IF NOT EXISTS XpDailyQuizAttempt (id TEXT PRIMARY KEY, studentId TEXT NOT NULL, dateKey TEXT NOT NULL, qIndex INTEGER NOT NULL DEFAULT 0, correct INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, xp REAL NOT NULL DEFAULT 0, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
-    'CREATE UNIQUE INDEX IF NOT EXISTS idx_xpdq_attempt_unique ON XpDailyQuizAttempt(studentId, dateKey, qIndex)',
-    'CREATE INDEX IF NOT EXISTS idx_xpdq_student_date ON XpDailyQuizAttempt(studentId, dateKey)',
+    // حالة الستريك — صف واحد لكل طالب
+    'CREATE TABLE IF NOT EXISTS XpStreakState (id TEXT PRIMARY KEY, studentId TEXT NOT NULL, currentDay INTEGER NOT NULL DEFAULT 1, cyclePoints INTEGER NOT NULL DEFAULT 0, totalPoints INTEGER NOT NULL DEFAULT 0, bestDay INTEGER NOT NULL DEFAULT 0, completedCycles INTEGER NOT NULL DEFAULT 0, lastAnsweredDate TEXT, lastResetDate TEXT, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_xpstreak_state_unique ON XpStreakState(studentId)',
+    'CREATE INDEX IF NOT EXISTS idx_xpstreak_state_total ON XpStreakState(totalPoints)',
+    // سجل المحاولات — صف لكل محاولة (أقصى 2 في اليوم)
+    'CREATE TABLE IF NOT EXISTS XpStreakAttempt (id TEXT PRIMARY KEY, studentId TEXT NOT NULL, dateKey TEXT NOT NULL, cycleDay INTEGER NOT NULL DEFAULT 1, questionId TEXT, attemptNo INTEGER NOT NULL DEFAULT 1, correct INTEGER NOT NULL DEFAULT 0, points INTEGER NOT NULL DEFAULT 0, choiceIndex INTEGER NOT NULL DEFAULT -1, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_xpstreak_attempt_unique ON XpStreakAttempt(studentId, dateKey, attemptNo)',
+    'CREATE INDEX IF NOT EXISTS idx_xpstreak_attempt_student_date ON XpStreakAttempt(studentId, dateKey)',
   ]
   for (var i = 0; i < DDL.length; i++) {
-    try { await db.$executeRawUnsafe(DDL[i]) } catch (e) { console.error('[xp-challenge] DDL fail #' + i, e) }
+    try { await db.$executeRawUnsafe(DDL[i]) } catch (e) { console.error('[xp-streak] DDL fail #' + i, e) }
   }
   _tablesReady = true
 }
 
-/* ----------------------------- حالة النهاردة ----------------------------- */
+/* ----------------------------- حالة الطالب ----------------------------- */
 
-/** حالة تحدي XP للطالب النهاردة — من غير الإجابة الصح أبدًا (أمان) */
-export async function computeXpDailyQuizState(studentId: string): Promise<any> {
+interface StreakRow {
+  id: string; studentId: string; currentDay: number; cyclePoints: number; totalPoints: number
+  bestDay: number; completedCycles: number; lastAnsweredDate: string | null; lastResetDate: string | null
+}
+
+/** تحميل/إنشاء حالة الطالب + كشف الفوت (لو فات يوم من غير إجابة → إعادة من الأول) */
+async function loadState(studentId: string): Promise<{ row: StreakRow; resetToday: boolean }> {
+  var today = cairoDateKey()
+  var rows: any = await db.$queryRawUnsafe('SELECT * FROM XpStreakState WHERE studentId = ? LIMIT 1', studentId) || []
+  var row: StreakRow
+  if (!rows.length) {
+    var id = newId('xps')
+    await db.$executeRawUnsafe(
+      'INSERT INTO XpStreakState (id, studentId) VALUES (?, ?)', id, studentId
+    )
+    row = { id, studentId, currentDay: 1, cyclePoints: 0, totalPoints: 0, bestDay: 0, completedCycles: 0, lastAnsweredDate: null, lastResetDate: null }
+  } else {
+    var r = rows[0]
+    row = {
+      id: String(r.id), studentId: String(r.studentId),
+      currentDay: Math.min(Math.max(Number(r.currentDay) || 1, 1), XP_STREAK_DAYS),
+      cyclePoints: Number(r.cyclePoints) || 0,
+      totalPoints: Number(r.totalPoints) || 0,
+      bestDay: Number(r.bestDay) || 0,
+      completedCycles: Number(r.completedCycles) || 0,
+      lastAnsweredDate: r.lastAnsweredDate ? String(r.lastAnsweredDate) : null,
+      lastResetDate: r.lastResetDate ? String(r.lastResetDate) : null,
+    }
+  }
+
+  // كشف الفوت — طلب المستر: «لو فوت يوم فبيعيد من الاول»
+  // (آخر إجابة من أمس أو النهاردة = ستريك سليم — فات يوم كامل أو أكتر = إعادة)
+  var resetToday = false
+  if (row.lastAnsweredDate) {
+    var gap = gapDays(row.lastAnsweredDate, today)
+    if (gap >= 2) {
+      // فات يوم من غير إجابة → الستريك اتفرّغ ودورة جديدة من اليوم 1
+      var cycleWas = row.currentDay > 1 || row.cyclePoints > 0
+      await db.$executeRawUnsafe(
+        'UPDATE XpStreakState SET currentDay = 1, cyclePoints = 0, lastResetDate = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
+        today, row.id
+      )
+      row.currentDay = 1
+      row.cyclePoints = 0
+      row.lastResetDate = today
+      resetToday = true
+      // إشعار واحد في يوم الإعادة بس — مش كل فتح للمنصة
+      if (cycleWas) {
+        try {
+          await notifyStudent(studentId, 'xp_streak',
+            '💥 الستريك اتفرّغ — فوت يوم من غير حل!',
+            'القاعدة: لو فوت يوم بيعيد من الأول. النهاردة بتبدأ دورة جديدة من اليوم 1 — حلي سؤال النهاردة على طول وكمّل الـ 10 أيام 🔥'
+          )
+        } catch (e) {}
+      }
+    }
+  }
+  return { row, resetToday }
+}
+
+/* ----------------------------- حالة النهاردة (GET) ----------------------------- */
+
+/** حالة تحدي الستريك — من غير الإجابة الصح قبل إقفال اليوم (أمان) */
+export async function computeXpStreakState(studentId: string): Promise<any> {
   await ensureXpDailyQuizTables()
   var today = cairoDateKey()
-  var setIndex = todaySetIndex(today)
-  var set = XP_SETS[setIndex]
-  var total = set.questions.length
+  var { row, resetToday } = await loadState(studentId)
+  var answeredToday = !!row.lastAnsweredDate && row.lastAnsweredDate === today
 
-  var rows: any = []
+  // محاولات النهاردة
+  var todayAttempts: any[] = []
   try {
-    rows = await db.$queryRawUnsafe(
-      'SELECT qIndex, correct, xp FROM XpDailyQuizAttempt WHERE studentId = ? AND dateKey = ?',
+    todayAttempts = await db.$queryRawUnsafe(
+      'SELECT attemptNo, correct, points, choiceIndex FROM XpStreakAttempt WHERE studentId = ? AND dateKey = ? ORDER BY attemptNo',
       studentId, today
     ) || []
-  } catch (e) { rows = [] }
+  } catch (e) { todayAttempts = [] }
+  var attemptsUsed = todayAttempts.length
 
-  var byIndex: Record<number, { correct: boolean; xp: number }> = {}
-  for (var r of rows) {
-    byIndex[Number(r.qIndex)] = { correct: Number(r.correct) === 1, xp: Number(r.xp) || 0 }
+  // اليوم اللي بيتلعب دلوقتي
+  var playedDay = answeredToday
+    ? (todayAttempts.length ? Math.min(Math.max(Number(todayAttempts[0].cycleDay) || 1, 1), XP_STREAK_DAYS) : 1)
+    : row.currentDay
+  var closed = answeredToday
+  var qIdx = pickQuestionIndex(today, playedDay)
+  var q = XP_STREAK_QUESTIONS[playedDay - 1][qIdx]
+
+  var todayInfo: any = {
+    closed,
+    cycleDay: playedDay,
+    tierLabel: XP_STREAK_TIER_LABELS[playedDay - 1] || ('Day ' + playedDay),
+    attemptsUsed,
+    pointsRules: { firstTry: XP_STREAK_PTS_FIRST_TRY, secondTry: XP_STREAK_PTS_SECOND_TRY, wrong: XP_STREAK_PTS_WRONG },
   }
-
-  var answeredCount = 0
-  var earnedToday = 0
-  var nextIndex = -1
-  var questions: any[] = []
-  for (var i = 0; i < total; i++) {
-    var a = byIndex[i]
-    var q = set.questions[i]
-    if (a && a.correct) {
-      answeredCount++
-      earnedToday += a.xp
-    } else if (nextIndex === -1) {
-      nextIndex = i // أول سؤال لسه ما اتحلّش — هو المطلوب دلوقتي (بتتصعب تدريجيًا)
+  if (closed) {
+    // اليوم مقفول — نعرض النتيجة والإجابة الصح (بيتعلم منها — آمن لأن المحاولات خلصت)
+    var lastA = todayAttempts.length ? todayAttempts[todayAttempts.length - 1] : null
+    var bestAttempt = todayAttempts.find(function (a: any) { return Number(a.correct) === 1 }) || lastA
+    todayInfo.question = { index: qIdx, text: String(q.text), options: q.options, correctIndex: Number(q.correct) }
+    todayInfo.result = {
+      points: bestAttempt ? Number(bestAttempt.points) || 0 : 0,
+      correct: !!(lastA && Number(lastA.correct) === 1) || !!(bestAttempt && Number(bestAttempt.correct) === 1),
+      myChoice: lastA ? Number(lastA.choiceIndex) : -1,
+      attemptNo: todayAttempts.length,
+      firstTry: todayAttempts.length ? Number(todayAttempts[0].correct) === 1 : false,
     }
-    questions.push({
-      index: i,
-      text: String(q.text || ''),
-      options: Array.isArray(q.options) ? q.options : [],
-      xp: XP_BY_POSITION[i] || 10,
-      difficulty: i < 2 ? 'easy' : i < 5 ? 'normal' : 'hard',
-      correct: !!(a && a.correct),
-      xpEarned: a ? a.xp : 0,
-      tries: a ? 1 : 0,
-    })
+  } else {
+    // السؤال من غير الإجابة الصح أبدًا
+    todayInfo.question = { index: qIdx, text: String(q.text), options: q.options }
+    todayInfo.result = null
   }
-  var completed = answeredCount >= total
 
-  // مكافأة الإتمام اتحسبت النهاردة؟ (سجلها في دفتر XP بتاريخ اليوم)
-  var bonusPaid = false
+  // لوحة الصدارة — أعلى جامعي النقط (طلاب حقيقيين بس)
+  var leaderboard: any[] = []
+  var myRank = 0
   try {
-    var bonusRows: any = await db.$queryRawUnsafe(
-      "SELECT 1 AS x FROM XpLedger WHERE studentId = ? AND source = 'xp_daily_quiz_bonus' AND note = ? LIMIT 1",
-      studentId, today
+    var lb: any = await db.$queryRawUnsafe(
+      'SELECT st.studentId AS sid, s.name AS name, s.grade AS grade, st.totalPoints AS tp, st.currentDay AS cd FROM XpStreakState st INNER JOIN Student s ON s.id = st.studentId ORDER BY st.totalPoints DESC, st.updatedAt ASC LIMIT 50'
     ) || []
-    bonusPaid = bonusRows.length > 0
+    var all: any = await db.$queryRawUnsafe(
+      'SELECT st.studentId AS sid, st.totalPoints AS tp FROM XpStreakState st INNER JOIN Student s ON s.id = st.studentId ORDER BY st.totalPoints DESC'
+    ) || []
+    var shown = 0
+    for (var i = 0; i < all.length; i++) {
+      var sid = String(all[i].sid)
+      var isMe = sid === String(studentId)
+      if (!isMe && shown >= 5) continue
+      if (isMe) myRank = i + 1
+      if (shown < 5 || isMe) {
+        if (shown < 5) {
+          leaderboard.push({
+            rank: i + 1,
+            name: String(lb.find(function (x: any) { return String(x.sid) === sid })?.name || 'طالب'),
+            grade: String(lb.find(function (x: any) { return String(x.sid) === sid })?.grade || ''),
+            totalPoints: Number(all[i].tp) || 0,
+            isMe,
+          })
+        }
+        shown++
+      }
+    }
+    // لو أنا مش في الخمسة أوله — أضف صفّي في الآخر
+    if (myRank > 5) {
+      var meRow: any = await db.$queryRawUnsafe(
+        'SELECT s.name AS name, s.grade AS grade, st.totalPoints AS tp FROM XpStreakState st INNER JOIN Student s ON s.id = st.studentId WHERE st.studentId = ?',
+        studentId
+      ) || []
+      if (meRow.length) {
+        leaderboard.push({ rank: myRank, name: String(meRow[0].name), grade: String(meRow[0].grade), totalPoints: Number(meRow[0].tp) || 0, isMe: true })
+      }
+    }
   } catch (e) {}
 
   return {
     ok: true,
     dateKey: today,
-    setIndex,
-    setTitle: String(set.title || ''),
-    prize: XP_DAILY_QUIZ_PRIZE,
-    prizeAmount: 200,
-    bonusXp: XP_DAILY_QUIZ_BONUS,
-    bonusPaid,
-    total,
-    answeredCount,
-    earnedToday,
-    completed,
-    nextIndex: completed ? -1 : nextIndex,
-    questions,
+    today: todayInfo,
+    streak: {
+      currentDay: row.currentDay,
+      cyclePoints: row.cyclePoints,
+      totalPoints: row.totalPoints,
+      bestDay: row.bestDay,
+      completedCycles: row.completedCycles,
+      answeredToday,
+      resetToday,
+    },
+    secondsToNext: secondsToCairoMidnight(),
+    prize: { text: XP_STREAK_PRIZE, amount: XP_STREAK_PRIZE_AMOUNT },
+    days: XP_STREAK_DAYS,
+    leaderboard,
+    myRank,
   }
 }
 
-/* ----------------------------- تسجيل إجابة ----------------------------- */
+/* ----------------------------- تسجيل إجابة (POST) ----------------------------- */
 
 /**
- * إجابة سؤال من تحدي XP — صح = XP متدرج + ستريك + مكافأة إتمام عند 10/10
- * غلط = مفيش XP + رسالة تشجيع + يقدر يحاول تاني (زي التحدي اليومي بالظبط)
+ * إجابة سؤال اليوم — المحاولة 1: صح = 20 نقطه وإقفال اليوم / غلط = محاولة تانية
+ * المحاولة 2: صح = 10 نقط / غلط = 5 نقط — واليوم بيتقفل على أي حال والستريك بيتقدّم
  */
-export async function answerXpDailyQuiz(opts: {
-  studentId: string; qIndex: number; choiceIndex: number
+export async function answerXpStreak(opts: {
+  studentId: string; choiceIndex: number
 }): Promise<any> {
   await ensureXpDailyQuizTables()
   var today = cairoDateKey()
-  var setIndex = todaySetIndex(today)
-  var set = XP_SETS[setIndex]
-  var qi = Math.floor(Number(opts.qIndex))
-  if (isNaN(qi) || qi < 0 || qi >= set.questions.length) return { ok: false, error: 'السؤال مش موجود في تحدي النهاردة' }
-  var q = set.questions[qi]
+  var { row } = await loadState(opts.studentId)
 
-  // محاولة سابقة؟ لو متكافأ عليها قبل كده → قفل
-  var prev: any = []
+  // اليوم مقفول خلاص؟
+  if (row.lastAnsweredDate === today) {
+    var st = await computeXpStreakState(opts.studentId)
+    return { ok: true, dayClosed: true, alreadyAnswered: true, correct: !!(st.today.result && st.today.result.correct), points: st.today.result ? st.today.result.points : 0, message: 'سؤال النهاردة خلص — السؤال الجاي بعد العدّاد ⏳' }
+  }
+
+  var playedDay = row.currentDay
+  var qIdx = pickQuestionIndex(today, playedDay)
+  var q = XP_STREAK_QUESTIONS[playedDay - 1][qIdx]
+
+  // محاولات مستخدمة (حد أقصى 2 — طلب المستر: «بيحاول مرتين»)
+  var attempts: any = []
   try {
-    prev = await db.$queryRawUnsafe(
-      'SELECT * FROM XpDailyQuizAttempt WHERE studentId = ? AND dateKey = ? AND qIndex = ?',
-      opts.studentId, today, qi
-    ) || []
-  } catch (e) { prev = [] }
-  if (prev && prev.length && Number(prev[0].correct) === 1) {
-    return { ok: true, correct: true, alreadyRewarded: true, xpEarned: Number(prev[0].xp) || 0, message: 'اتكافأت على السؤال ده قبل كده ✅' }
-  }
-
-  var correct = Math.floor(Number(opts.choiceIndex)) === Number(q.correct)
-  var xpEarned = correct ? (XP_BY_POSITION[qi] || 10) : 0
-
-  if (prev && prev.length) {
-    await db.$executeRawUnsafe(
-      'UPDATE XpDailyQuizAttempt SET correct = ?, tries = tries + 1, xp = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
-      correct ? 1 : 0, xpEarned, String(prev[0].id)
-    )
-  } else {
-    await db.$executeRawUnsafe(
-      'INSERT INTO XpDailyQuizAttempt (id, studentId, dateKey, qIndex, correct, tries, xp) VALUES (?, ?, ?, ?, ?, 1, ?)',
-      newId(), opts.studentId, today, qi, correct ? 1 : 0, xpEarned
-    )
-  }
-
-  if (correct && xpEarned > 0) {
-    await awardXp(opts.studentId, 'xp_daily_quiz', xpEarned, 'تحدي XP اليومي — سؤال ' + (qi + 1) + ' من ' + set.questions.length)
-  }
-
-  // الستريك — أول إجابة صح في اليوم بتحدّثه (نفس منطق التحدي اليومي بالظبط)
-  var profile: any = await getOrCreateProfile(opts.studentId)
-  var streakMsg = ''
-  if (correct) {
-    if (profile.lastActiveDate === today) {
-      // كمل — مفيش تغيير
-    } else if (profile.lastActiveDate === cairoYesterday()) {
-      var ns = Number(profile.streak) + 1
-      await db.$executeRawUnsafe(
-        'UPDATE GamifyProfile SET streak = ?, bestStreak = MAX(bestStreak, ?), lastActiveDate = ?, updatedAt = CURRENT_TIMESTAMP WHERE studentId = ?',
-        ns, ns, today, opts.studentId
-      )
-      streakMsg = ns >= 3 ? '🔥 ستريك ' + ns + ' أيام متتالية — كمّل!' : '🔥 بدأت ستريك جديد!'
-    } else {
-      await db.$executeRawUnsafe(
-        'UPDATE GamifyProfile SET streak = 1, bestStreak = MAX(bestStreak, 1), lastActiveDate = ?, updatedAt = CURRENT_TIMESTAMP WHERE studentId = ?',
-        today, opts.studentId
-      )
-      streakMsg = '🔥 بدأت ستريك جديد!'
-    }
-  }
-
-  // اكتمل التحدي؟ → مكافأة إتمام + دخول ترتيب جايزة الـ 200 جنيه (مرة واحدة في اليوم)
-  var completedNow = false
-  var bonusEarned = 0
-  if (correct) {
-    var cnt: any = await db.$queryRawUnsafe(
-      'SELECT COUNT(*) AS c FROM XpDailyQuizAttempt WHERE studentId = ? AND dateKey = ? AND correct = 1 AND qIndex < 90',
+    attempts = await db.$queryRawUnsafe(
+      'SELECT attemptNo, correct FROM XpStreakAttempt WHERE studentId = ? AND dateKey = ? ORDER BY attemptNo',
       opts.studentId, today
     ) || []
-    var solved = Number(cnt[0] && cnt[0].c) || 0
-    if (solved >= set.questions.length) {
-      completedNow = true
-      var alreadyBonus: any = []
-      try {
-        alreadyBonus = await db.$queryRawUnsafe(
-          "SELECT 1 AS x FROM XpLedger WHERE studentId = ? AND source = 'xp_daily_quiz_bonus' AND note = ? LIMIT 1",
-          opts.studentId, today
-        ) || []
-      } catch (e) {}
-      if (!alreadyBonus.length) {
-        bonusEarned = XP_DAILY_QUIZ_BONUS
-        await awardXp(opts.studentId, 'xp_daily_quiz_bonus', XP_DAILY_QUIZ_BONUS, 'إتمام تحدي XP كامل 10/10 — ' + today)
-        try {
-          await notifyStudent(
-            opts.studentId, 'xp_daily_quiz',
-            '🎉 خلّصت تحدي XP اليوم — 10 من 10!',
-            'التحدي كامل صح! +50 XP مكافأة إتمام — ودخلت ترتيب جايزة الـ 200 جنيه من مستر شريف 💰'
-          )
-        } catch (e) {}
-        try {
-          var st: any = await db.$queryRawUnsafe('SELECT name FROM Student WHERE id = ?', opts.studentId) || []
-          var sname = st && st.length ? String(st[0].name) : 'الطالب'
-          await notifyParentsOfGamify({
-            studentId: opts.studentId,
-            studentName: sname,
-            message: '🎉 ' + sname + ' خلّص تحدي XP النهاردة 10/10 صح ودخل ترتيب جايزة الـ 200 جنيه من مستر شريف!',
-          })
-        } catch (e) {}
+  } catch (e) { attempts = [] }
+  var attemptsUsed = attempts.length
+  if (attemptsUsed >= 2) {
+    return { ok: false, error: 'المحاولتين خلصوا النهاردة — السؤال الجاي بكرة ⏳' }
+  }
+  var attemptNo = attemptsUsed + 1
+  var choice = Math.floor(Number(opts.choiceIndex))
+  if (isNaN(choice) || choice < 0 || choice >= q.options.length) {
+    return { ok: false, error: 'اختيار غير صحيح' }
+  }
+  var correct = choice === Number(q.correct)
+
+  if (!correct && attemptNo === 1) {
+    // غلط أول محاولة — لسه في محاولة تانية (من غير نقاط لسه ومن غير كشف الإجابة)
+    try {
+      await db.$executeRawUnsafe(
+        'INSERT INTO XpStreakAttempt (id, studentId, dateKey, cycleDay, questionId, attemptNo, correct, points, choiceIndex) VALUES (?, ?, ?, ?, ?, 1, 0, 0, ?)',
+        newId('xpa'), opts.studentId, today, playedDay, playedDay + ':' + qIdx, choice
+      )
+    } catch (e) {
+      return { ok: false, error: 'تعذر تسجيل المحاولة — جرب تاني' }
+    }
+    return {
+      ok: true, correct: false, canRetry: true, dayClosed: false,
+      attemptsUsed: 1, cycleDay: playedDay,
+      message: '❌ غلط! عندك محاولة تانية — ركّز كده 💪',
+    }
+  }
+
+  // إقفال اليوم — صح أول = 20 / صح تاني = 10 / غلط تاني = 5
+  var points = correct
+    ? (attemptNo === 1 ? XP_STREAK_PTS_FIRST_TRY : XP_STREAK_PTS_SECOND_TRY)
+    : XP_STREAK_PTS_WRONG
+  try {
+    await db.$executeRawUnsafe(
+      'INSERT INTO XpStreakAttempt (id, studentId, dateKey, cycleDay, questionId, attemptNo, correct, points, choiceIndex) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      newId('xpa'), opts.studentId, today, playedDay, playedDay + ':' + qIdx, attemptNo, correct ? 1 : 0, points, choice
+    )
+  } catch (e) {
+    return { ok: false, error: 'تعذر تسجيل الإجابة — جرب تاني' }
+  }
+
+  // تحديث الحالة — النقط للدورة والإجمالي + تقدم اليوم + إتمام الدورة عند اليوم 10
+  var completedCycle = playedDay >= XP_STREAK_DAYS
+  var nextDay = completedCycle ? 1 : playedDay + 1
+  var bestDay = Math.max(Number(row.bestDay) || 0, playedDay)
+  var newCompletedCycles = row.completedCycles + (completedCycle ? 1 : 0)
+  var newCyclePoints = completedCycle ? 0 : (row.cyclePoints + points)
+  await db.$executeRawUnsafe(
+    'UPDATE XpStreakState SET currentDay = ?, cyclePoints = ?, totalPoints = totalPoints + ?, bestDay = ?, completedCycles = ?, lastAnsweredDate = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
+    nextDay, newCyclePoints, points, bestDay, newCompletedCycles, today, row.id
+  )
+
+  // النقط هي نفسها الـ XP — رصيد الطالب بيكبر بيوم بيوم
+  try {
+    await awardXp(opts.studentId, 'xp_streak', points, 'تحدي الستريك اليومي — يوم ' + playedDay + ' من ' + XP_STREAK_DAYS)
+  } catch (e) {}
+
+  // الستريك اليومي في البروفايل — نفس منطق التحدي اليومي بالظبط (إقفال اليوم = أول إنجاز في اليوم)
+  var streakMsg = ''
+  try {
+    var profile: any = await getOrCreateProfile(opts.studentId)
+    if (profile.lastActiveDate !== today) {
+      if (profile.lastActiveDate === cairoYesterday()) {
+        var ns = Number(profile.streak) + 1
+        await db.$executeRawUnsafe(
+          'UPDATE GamifyProfile SET streak = ?, bestStreak = MAX(bestStreak, ?), lastActiveDate = ?, updatedAt = CURRENT_TIMESTAMP WHERE studentId = ?',
+          ns, ns, today, opts.studentId
+        )
+        streakMsg = ns >= 3 ? '🔥 ستريك ' + ns + ' أيام متتالية!' : '🔥 ستريك جديد!'
+      } else {
+        await db.$executeRawUnsafe(
+          'UPDATE GamifyProfile SET streak = 1, bestStreak = MAX(bestStreak, 1), lastActiveDate = ?, updatedAt = CURRENT_TIMESTAMP WHERE studentId = ?',
+          today, opts.studentId
+        )
+        streakMsg = '🔥 ستريك جديد!'
       }
     }
+  } catch (e) {}
+
+  // إشعارات النتيجة
+  var msg = correct
+    ? ('✅ إجابة صحيحة! + ' + points + ' نقطه' + (streakMsg ? ' — ' + streakMsg : ''))
+    : ('سؤال اليوم خلص — + ' + points + ' نقطه مشاركة. بكرا سؤال جديد أهجه! 💪')
+  try {
+    await notifyStudent(opts.studentId, 'xp_streak',
+      correct ? ('✅ سؤال اليوم صح! +' + points + ' نقطه — اليوم ' + playedDay + ' من 10') : ('سؤال اليوم: + ' + points + ' نقطه — اليوم ' + playedDay + ' من 10'),
+      correct
+        ? ('كمّل الستريك يوم بيوم — الدورة كاملة = ترتيب جايزة الـ 200 جنيه من مستر شريف 💰')
+        : ('القاعدة: غلط = 5 نقط واليوم بيتقفل — بكرا سؤال جديد وفرصة تتصدر! 💪')
+    )
+  } catch (e) {}
+
+  // إتمام الدورة (اليوم 10) — إشعار للطالب وولي الأمر + دخول رسمي لترتيب الجايزة
+  if (completedCycle) {
+    try {
+      await awardXp(opts.studentId, 'xp_streak_cycle', 50, 'إتمام دورة الستريك كاملة 10 أيام — ' + today)
+    } catch (e) {}
+    try {
+      await notifyStudent(opts.studentId, 'xp_streak',
+        '🎉 كمّلت دورة الستريك كاملة — 10 أيام!',
+        'دورة كاملة من غير فوت! +50 XP مكافأة — وإجمالي نقطك ' + (row.totalPoints + points) + ' في ترتيب جايزة الـ 200 جنيه 💰 دورة جديدة هتبدأ بكرة!'
+      )
+    } catch (e) {}
+    try {
+      var st2: any = await db.$queryRawUnsafe('SELECT name FROM Student WHERE id = ?', opts.studentId) || []
+      var sname = st2 && st2.length ? String(st2[0].name) : 'الطالب'
+      await notifyParentsOfGamify({
+        studentId: opts.studentId,
+        studentName: sname,
+        message: '🎉 ' + sname + ' كمّل دورة تحدي الستريك كاملة (10 أيام متتالية) وإجمالي نقطه ' + (row.totalPoints + points) + ' في ترتيب جايزة الـ 200 جنيه من مستر شريف!',
+      })
+    } catch (e) {}
   }
 
   return {
     ok: true,
     correct,
-    xpEarned,
-    bonusEarned,
-    completedNow,
-    message: correct
-      ? ('✅ إجابة صحيحة! كسبت ' + xpEarned + ' XP' + (streakMsg ? ' — ' + streakMsg : ''))
-      : '❌ إجابة غير صحيحة — جرب تاني، مفيش حاجة بتضيع منك! 💪',
+    points,
+    dayClosed: true,
+    completedCycle,
+    attemptsUsed: attemptNo,
+    cycleDay: playedDay,
+    correctIndex: Number(q.correct), // الإجابة الصح بتتكشف بعد إقفال اليوم بس (آمن — المحاولات خلصت)
+    message: msg,
   }
 }
 
 /* ----------------------------- إحصائيات الشارات ----------------------------- */
 
-/** عدد الأيام اللي الطالب جاب فيها 10/10 في تحدي XP (لشارة اليوم المثالي وورثتها) */
+/** (ر29) عدد الدورات المكتملة — بديل أيام 10/10 القديمة — شارات 💯 🌟 ⚡ بتقراه */
 export async function xpPerfectDays(studentId: string): Promise<number> {
   try {
     var rows: any = await db.$queryRawUnsafe(
-      "SELECT COUNT(*) AS c FROM (SELECT dateKey FROM XpDailyQuizAttempt WHERE studentId = ? AND correct = 1 AND qIndex < 90 GROUP BY dateKey HAVING COUNT(*) >= 10)",
+      'SELECT completedCycles AS c FROM XpStreakState WHERE studentId = ? LIMIT 1',
       studentId
     ) || []
     return Number(rows[0] && rows[0].c) || 0

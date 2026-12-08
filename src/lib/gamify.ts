@@ -163,11 +163,11 @@ var DEFAULT_BADGES = [
   { id: 'badge_shop_star', name: 'نجمة المتألق ⭐', desc: 'شارة تتجمل بيها حوالين اسمك — بتتشرى من متجر الشارات برصيد الـ XP اللي كسبته من التحدي اليومي.', icon: '⭐', rarity: 'common', conditionType: 'purchase', threshold: 150, sort: 6 },
   { id: 'badge_shop_crown', name: 'تاج الملوك 👑', desc: 'تاج فخم لمتصفحين لوحة الشرف — شرطه الوحيد رصيدك يوصل للسعر.', icon: '👑', rarity: 'rare', conditionType: 'purchase', threshold: 400, sort: 7 },
   { id: 'badge_shop_diamond', name: 'ألماسة النخبة 💠', desc: 'أندر شارة في المتجر — للطلاب اللي جابوا XP كتير من التحدي اليومي وستريك طويل.', icon: '💠', rarity: 'legendary', conditionType: 'purchase', threshold: 900, sort: 8 },
-  // ===== (ر25) شارات تحدي XP اليومي — طلب المستر: «تعمل لي شوية شارات مثلا حلوة» —
-  //  أيام كاملة 10/10 في كويز الـ 10 أسئلة اللي بيفتح كل يوم (src/lib/xp-daily-quiz.ts)
-  { id: 'badge_perfect_day', name: 'اليوم المثالي 💯', desc: 'جبت 10 من 10 في تحدي XP اليومي في يوم واحد — كل الأسئلة صح ومكافأة الإتمام +50 XP!', icon: '💯', rarity: 'common', conditionType: 'xp_perfect_days', threshold: 1, sort: 9 },
-  { id: 'badge_rhythm_star', name: 'نجم التحدي 🌟', desc: '5 أيام كاملة 10/10 في تحدي XP اليومي — استمرارية دي بتخليك نجم غرفة التحدي!', icon: '🌟', rarity: 'rare', conditionType: 'xp_perfect_days', threshold: 5, sort: 10 },
-  { id: 'badge_xp_legend', name: 'أسطورة الـ XP ⚡', desc: '15 يوم كامل 10/10 في تحدي XP اليومي — المجموع ده معناه إنك أسطورة رسمية! 👑', icon: '⚡', rarity: 'legendary', conditionType: 'xp_perfect_days', threshold: 15, sort: 11 },
+  // ===== (ر29) شارات تحدي الستريك اليومي — طلب المستر: «تعمل لي شوية شارات مثلا حلوة» —
+  //  دورات كاملة (10 أيام متتالية من غير فوت) في سؤال اليوم بالإنجليزي (src/lib/xp-daily-quiz.ts)
+  { id: 'badge_perfect_day', name: 'اليوم المثالي 💯', desc: 'كمّلت دورة كاملة في تحدي الستريك — 10 أيام متتالية سؤال إنجليزي كل يوم من غير ما تفوّت يوم!', icon: '💯', rarity: 'common', conditionType: 'xp_perfect_days', threshold: 1, sort: 9 },
+  { id: 'badge_rhythm_star', name: 'نجم التحدي 🌟', desc: '3 دورات كاملة في تحدي الستريك — استمرارية دي بتخليك نجم غرفة التحدي!', icon: '🌟', rarity: 'rare', conditionType: 'xp_perfect_days', threshold: 3, sort: 10 },
+  { id: 'badge_xp_legend', name: 'أسطورة الـ XP ⚡', desc: '10 دورات كاملة في تحدي الستريك — المجموع ده معناه إنك أسطورة رسمية! 👑', icon: '⚡', rarity: 'legendary', conditionType: 'xp_perfect_days', threshold: 10, sort: 11 },
   { id: 'badge_hunter', name: 'صائد الـ XP 🪙', desc: 'رصيدك وصل 1000 XP من التحديات والصندوق والتوقعات — أعلى مستويات الصيادة!', icon: '🪙', rarity: 'rare', conditionType: 'xp_total', threshold: 1000, sort: 12 },
 ]
 
@@ -190,6 +190,18 @@ export async function seedDefaultBadges(): Promise<void> {
         await db.$executeRawUnsafe('UPDATE Badge SET desc = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?', b.desc, b.id)
       }
     } catch (e) { console.error('[gamify] seed badge fail', b.id, e) }
+  }
+  /* (ر29) شارات الستريك بتتزامن إجباريًا مع الكود — أوصاف وشروط «الدورات الكاملة»
+     الجديدة لازم توصل للداتابيز حتى لو الشارات موجودة من ر25 (شرط 10/10 القديم) */
+  for (var j = 0; j < DEFAULT_BADGES.length; j++) {
+    var sb = DEFAULT_BADGES[j]
+    if (sb.conditionType !== 'xp_perfect_days') continue
+    try {
+      await db.$executeRawUnsafe(
+        'UPDATE Badge SET name = ?, desc = ?, icon = ?, threshold = ?, sort = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
+        sb.name, sb.desc, sb.icon, sb.threshold, sb.sort, sb.id
+      )
+    } catch (e) { console.error('[gamify] streak badge sync fail', sb.id, e) }
   }
 }
 
