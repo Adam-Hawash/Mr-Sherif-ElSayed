@@ -12,6 +12,14 @@ import { FloatingInstallButton } from "@/components/InstallPwaButton";
 import { DeviceMessages } from "@/components/DeviceMessages";
 import { LangBoot } from "@/lib/i18n";
 
+/* (2026-ر28) الصفحات كلها ديناميكية — الكونفج اللي بيتحقن في window.__INITIAL_CONFIG__
+   بيتقرا من الداتابيز لحظة الطلب — نفس حل منصة مستر محمد صبري بالحرف (Z-30-f).
+   علة ر27 المُتحققة لايف: صفحة الهبوط كانت استاتيكية (prerendered وقت البناء) فقيم
+   الكونفج وقت البناء بتتحبس في HTML — حتى بعد ما ترحيل ر27 نضّف الداتابيز وسببت
+   /api/config ترجع القيم النضيفة، الـ SSR شِل فضل يحقن القيم القديمة لحد بناء جديد.
+   من أول ر28: أي تعديل من الأدمن على الكونفج بيظهر على الرئيسية فورًا من غير بناء. */
+export const dynamic = 'force-dynamic';
+
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
