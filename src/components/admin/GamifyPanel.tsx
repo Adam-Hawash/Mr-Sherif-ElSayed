@@ -221,6 +221,20 @@ export function GamifyPanel({ adminId = '' }: { adminId?: string }) {
   const [nagMsg, setNagMsg] = useState('')
   const [nagBusy, setNagBusy] = useState(false)
 
+  /* (ر24) تاب تحدي نقاط الـXP — الجايزة الكبرى (افتراضيًا 200 جنيه من مستر شريف) */
+  const [xpCh, setXpCh] = useState<any>(null)
+  const [xpChTop, setXpChTop] = useState<any[]>([])
+  const [xpChCount, setXpChCount] = useState(0)
+  const [xpChLoading, setXpChLoading] = useState(true)
+  const [xpChBusy, setXpChBusy] = useState('')
+  /* فورم تحدي الـXP */
+  const [xTitle, setXTitle] = useState('تحدي نقاط الـXP')
+  const [xPrize, setXPrize] = useState('200')
+  const [xTarget, setXTarget] = useState('500')
+  const [xEnds, setXEnds] = useState('')
+  const [xActive, setXActive] = useState(true)
+  const [crownConfirmOpen, setCrownConfirmOpen] = useState(false)
+
   /* ============================================================
      التحميل — GETs
      ============================================================ */
@@ -272,18 +286,115 @@ export function GamifyPanel({ adminId = '' }: { adminId?: string }) {
     setBoardLoading(false)
   }, [])
 
+  const loadXpCh = useCallback(async function () {
+    try {
+      const res = await fetch(adminQAppend('/api/gamify/admin/xp-challenge'))
+      const data = await res.json().catch(function () { return null })
+      if (res.ok && data && data.challenge) {
+        setXpCh(data.challenge)
+        setXpChTop(Array.isArray(data.top) ? data.top : [])
+        setXpChCount(Number(data.participants) || 0)
+        setXTitle(String(data.challenge.title || 'تحدي نقاط الـXP'))
+        setXPrize(String(Number(data.challenge.prize) || 200))
+        setXTarget(String(Number(data.challenge.targetXp) || 0))
+        setXEnds(String(data.challenge.endsAt || ''))
+        setXActive(!!data.challenge.active)
+      } else {
+        toast.error(String((data && data.error) || 'مشكلة في تحميل تحدي الـXP'))
+      }
+    } catch (e) {
+      toast.error('مشكلة في الاتصال — جرب تاني')
+    }
+    setXpChLoading(false)
+  }, [])
+
   useEffect(function () {
     /* تأجيل أول تحميل — setState المتزامن جوه الـ effect بيولّد cascading renders */
-    const kick = setTimeout(function () { load(); loadBadges(); loadBoard() }, 0)
+    const kick = setTimeout(function () { load(); loadBadges(); loadBoard(); loadXpCh() }, 0)
     return function () { clearTimeout(kick) }
-  }, [load, loadBadges, loadBoard])
+  }, [load, loadBadges, loadBoard, loadXpCh])
 
   /* تحديث شامل — زرار التحديث في الهيدر */
   const refreshAll = async function () {
     setRefreshing(true)
-    await Promise.all([load(), loadBadges(), loadBoard()])
+    await Promise.all([load(), loadBadges(), loadBoard(), loadXpCh()])
     setRefreshing(false)
     toast.success('اتحدثت كل البيانات ✅')
+  }
+
+  /* ============================================================
+     (ر24) تحدي نقاط الـXP — حفظ/إعلان/تويج الفايز
+     ============================================================ */
+  const saveXpCh = async function () {
+    const prizeNum = Number(xPrize) || 0
+    if (prizeNum <= 0) { toast.error('اكتب جايزة صحيحة — الافتراضي 200 جنيه 💰'); return }
+    setXpChBusy('save')
+    try {
+      const res = await fetch(adminQAppend('/api/gamify/admin/xp-challenge'), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adminId: adminId, action: 'update',
+          title: xTitle, prize: prizeNum,
+          targetXp: Number(xTarget) || 0, endsAt: xEnds, active: xActive,
+        }),
+      })
+      const data = await res.json().catch(function () { return null })
+      if (res.ok && data && data.ok) {
+        toast.success('اتحفظ تحدي الـXP — الجايزة ' + prizeNum + ' جنيه من مستر شريف ✅')
+        await loadXpCh()
+      } else {
+        toast.error(String((data && data.error) || 'فشل الحفظ — جرب تاني'))
+      }
+    } catch (e) {
+      toast.error('مشكلة في الاتصال — جرب تاني')
+    } finally {
+      setXpChBusy('')
+    }
+  }
+
+  const announceXpCh = async function () {
+    setXpChBusy('announce')
+    try {
+      const res = await fetch(adminQAppend('/api/gamify/admin/xp-challenge'), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminId: adminId, action: 'announce' }),
+      })
+      const data = await res.json().catch(function () { return null })
+      if (res.ok && data && data.ok) {
+        toast.success('اتبعت إشعار تحدي الـXP لكل الطلاب 📣')
+      } else {
+        toast.error(String((data && data.error) || 'فشل الإعلان — جرب تاني'))
+      }
+    } catch (e) {
+      toast.error('مشكلة في الاتصال — جرب تاني')
+    } finally {
+      setXpChBusy('')
+    }
+  }
+
+  const crownXpCh = async function () {
+    setCrownConfirmOpen(false)
+    setXpChBusy('crown')
+    try {
+      const res = await fetch(adminQAppend('/api/gamify/admin/xp-challenge'), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminId: adminId, action: 'crown' }),
+      })
+      const data = await res.json().catch(function () { return null })
+      if (res.ok && data && data.ok) {
+        toast.success('اتعلن فايز تحدي الـXP: «' + String((data.winner && data.winner.name) || '') + '» 🏆')
+        await loadXpCh()
+      } else {
+        toast.error(String((data && data.error) || 'فشل إعلان الفايز — جرب تاني'))
+      }
+    } catch (e) {
+      toast.error('مشكلة في الاتصال — جرب تاني')
+    } finally {
+      setXpChBusy('')
+    }
   }
 
   /* ============================================================
@@ -860,6 +971,7 @@ export function GamifyPanel({ adminId = '' }: { adminId?: string }) {
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
         <TabsList className="flex flex-wrap h-auto gap-1 bg-muted/50 p-1">
           <TabsTrigger value="series" className="text-xs sm:text-sm gap-1 text-amber-600 dark:text-amber-400"><Zap className="h-4 w-4" />التحدي اليومي</TabsTrigger>
+          <TabsTrigger value="xp-challenge" className="text-xs sm:text-sm gap-1 text-amber-600 dark:text-amber-400"><Crown className="h-4 w-4" />تحدي الـXP</TabsTrigger>
           <TabsTrigger value="daily-info" className="text-xs sm:text-sm gap-1 text-sky-600 dark:text-sky-400"><Lightbulb className="h-4 w-4" />معلومة اليوم</TabsTrigger>
           <TabsTrigger value="badges" className="text-xs sm:text-sm gap-1 text-amber-600 dark:text-amber-400"><Medal className="h-4 w-4" />الشارات</TabsTrigger>
           <TabsTrigger value="board" className="text-xs sm:text-sm gap-1 text-amber-600 dark:text-amber-400"><Trophy className="h-4 w-4" />لوحة الترتيب</TabsTrigger>
@@ -1245,6 +1357,126 @@ export function GamifyPanel({ adminId = '' }: { adminId?: string }) {
         </TabsContent>
 
         {/* ============ تاب معلومة اليوم (ت4) ============ */}
+        {/* ============ (ر24) تاب تحدي نقاط الـXP — الجايزة الكبرى ============ */}
+        <TabsContent value="xp-challenge" className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* إعدادات التحدي */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                  <Crown className="h-4 w-4 text-amber-600" />
+                  تحدي نقاط الـXP — الجايزة الكبرى
+                  <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                    {xpCh ? (Number(xpCh.prize) || 200) + ' جنيه من مستر شريف 💰' : '…'}
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {xpChLoading ? (
+                  <div className="space-y-2">
+                    {[0, 1, 2, 3].map(function (i) { return <Skeleton key={i} className="h-10 w-full rounded-md" /> })}
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="mb-1.5 block text-sm font-medium">عنوان التحدي</label>
+                      <Input value={xTitle} onChange={function (e) { setXTitle(e.target.value) }} placeholder="تحدي نقاط الـXP" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1.5 block text-sm font-medium">الجايزة (جنيه) 💰</label>
+                        <Input inputMode="numeric" value={xPrize} onChange={function (e) { setXPrize(e.target.value) }} placeholder="200" />
+                        <p className="mt-1 text-[10px] text-muted-foreground">افتراضي 200 جنيه كاش من مستر شريف السيد</p>
+                      </div>
+                      <div>
+                        <label className="mb-1.5 block text-sm font-medium">هدف الـXP (اختياري) 🎯</label>
+                        <Input inputMode="numeric" value={xTarget} onChange={function (e) { setXTarget(e.target.value) }} placeholder="500" />
+                        <p className="mt-1 text-[10px] text-muted-foreground">لو فاضي → التحدي على أعلى XP من غير هدف</p>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-sm font-medium">تاريخ القفل (اختياري) 📅</label>
+                      <Input type="date" value={xEnds} onChange={function (e) { setXEnds(e.target.value) }} />
+                      <p className="mt-1 text-[10px] text-muted-foreground">لو تحدد → الطلاب يشوفوا العدّ التنازلي بالأيام</p>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 rounded-xl border p-3">
+                      <div>
+                        <p className="text-sm font-semibold">التحدي ظاهر للطلاب</p>
+                        <p className="text-[11px] text-muted-foreground">لو مطفي — بطاقة الجايزة بتختفي من غرفة التحدي</p>
+                      </div>
+                      <Switch checked={xActive} onCheckedChange={setXActive} aria-label="تشغيل تحدي الـXP" />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                      <Button onClick={saveXpCh} disabled={xpChBusy === 'save'} className="gap-1.5 bg-amber-600 text-white hover:bg-amber-700">
+                        {xpChBusy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                        حفظ التحدي
+                      </Button>
+                      <Button variant="outline" onClick={announceXpCh} disabled={xpChBusy === 'announce'} className="gap-1.5">
+                        {xpChBusy === 'announce' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                        أعلن للطلاب
+                      </Button>
+                      <p className="text-[10px] text-muted-foreground">«أعلن للطلاب» بيبعت إشعار للكل بالتحدي والجايزة</p>
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* الوقفة الحالية + تويج الفايز */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                  <Trophy className="h-4 w-4 text-amber-600" />
+                  وقفة التحدي دلوقتي
+                  <span className="text-xs font-normal text-muted-foreground">({xpChCount} طالب شارك بالـXP)</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {xpChLoading ? (
+                  <div className="space-y-1.5">
+                    {[0, 1, 2, 3, 4].map(function (i) { return <Skeleton key={i} className="h-9 w-full rounded-md" /> })}
+                  </div>
+                ) : xpChTop.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-muted-foreground">لسه مفيش طالب جمع XP — أول اللي يحل سؤال اليوم هيظهر هنا 🚀</p>
+                ) : (
+                  <div className="max-h-72 space-y-1.5 overflow-y-auto pl-1">
+                    {xpChTop.map(function (r: any, i: number) {
+                      return (
+                        <div key={i} className={'flex items-center justify-between gap-2 rounded-lg border px-3 py-2 ' + (r.rank === 1 ? 'border-amber-500/50 bg-amber-500/10' : '')}>
+                          <span className="flex items-center gap-2">
+                            <span className="w-6 text-center text-sm font-bold text-muted-foreground">{MEDALS[r.rank - 1] || r.rank}</span>
+                            <span className="truncate text-sm font-bold">{r.name}</span>
+                            <span className="text-[10px] text-muted-foreground">{r.grade}</span>
+                          </span>
+                          <span className="flex items-center gap-1 text-sm font-extrabold text-amber-700 dark:text-amber-300">
+                            {r.xp} XP
+                            {Number(r.streak) > 0 && <span className="text-[10px] text-orange-500">🔥{r.streak}</span>}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+                {xpChTop.length > 0 && (
+                  <div className="space-y-1.5 border-t pt-3">
+                    <Button variant="destructive" onClick={function () { setCrownConfirmOpen(true) }} disabled={xpChBusy === 'crown'} className="w-full gap-1.5">
+                      {xpChBusy === 'crown' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crown className="h-4 w-4" />}
+                      أعلن «{xpChTop[0] ? xpChTop[0].name : 'الفايز'}» فايز بالجايزة
+                    </Button>
+                    <p className="text-[10px] leading-relaxed text-muted-foreground">
+                      بيتعلن صاحب أعلى XP دلوقتي فايز بجايزة التحدي — بيتحفظ اسمه كفايز التحدي الماضي ويتبعت إشعار لكل الطلاب.
+                      متبقاش بيها غير لما التحدي يخلص فعلًا.
+                    </p>
+                    {xpCh && xpCh.winnerName ? (
+                      <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">آخر فايز معلن: {xpCh.winnerName} 🏆</p>
+                    ) : null}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
         <TabsContent value="daily-info" className="space-y-4">
           <DailyInfoAdmin adminId={adminId} />
         </TabsContent>
@@ -1612,6 +1844,27 @@ export function GamifyPanel({ adminId = '' }: { adminId?: string }) {
             <AlertDialogCancel>سيبك — متمسحوش</AlertDialogCancel>
             <AlertDialogAction onClick={function (e) { e.preventDefault(); deleteBadge() }} className="bg-destructive text-white hover:bg-destructive/90">
               <Trash2 className="h-4 w-4 ml-1.5" />امسحها نهائيًا
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* (ر24) تأكيد إعلان فايز تحدي الـXP */}
+      <AlertDialog open={crownConfirmOpen} onOpenChange={setCrownConfirmOpen}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-amber-600 dark:text-amber-400">تعلن فايز تحدي الـXP دلوقتي؟ 🏆</AlertDialogTitle>
+            <AlertDialogDescription className="leading-relaxed">
+              {xpChTop[0]
+                ? 'هيتعلن «' + xpChTop[0].name + '» (رصيد ' + xpChTop[0].xp + ' XP) فايز بجايزة ' + (Number(xPrize) || 200) + ' جنيه من مستر شريف — ويتبعت إشعار لكل الطلاب.'
+                : 'مفيش مشاركين بالـXP لسه.'}
+              الاسم بيتحفظ كفايز التحدي الماضي وبيظهر للطلاب أسبوع بعد الإعلان — استخدمها لما التحدي يخلص فعلًا.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>لا — استنى</AlertDialogCancel>
+            <AlertDialogAction onClick={function (e) { e.preventDefault(); crownXpCh() }} disabled={xpChBusy === 'crown'} className="bg-amber-600 text-white hover:bg-amber-700">
+              <Crown className="h-4 w-4 ml-1.5" />أيوه — أعلن الفايز
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

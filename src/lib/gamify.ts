@@ -133,6 +133,10 @@ export async function ensureGamifyTables(): Promise<void> {
     'CREATE TABLE IF NOT EXISTS GamifyPopupDismissal (studentId TEXT NOT NULL, seriesId TEXT NOT NULL, day INTEGER NOT NULL, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(studentId, seriesId, day))',
     // علامة تصفير لوحة الترتيب الدراسية — طلب المستر «تمسح حاليًا وبعدها تشتغل عادي»
     'CREATE TABLE IF NOT EXISTS LeaderboardReset (id TEXT PRIMARY KEY, resetAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+    // (ر24) تحدي نقاط الـXP — طلب المستر: «التحدي بتاع نقاط الاكس بي — الجايزة
+    //   200 جنيه من مستر شريف» — صف واحد بس (id='main'): الجايزة بالجنيه +
+    //   هدف XP اختياري + تاريخ قفل اختياري + تشغيل/إيقاف
+    'CREATE TABLE IF NOT EXISTS XpChallenge (id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT "تحدي نقاط الـXP", prize REAL NOT NULL DEFAULT 200, prizeNote TEXT NOT NULL DEFAULT "جنيه كاش من مستر شريف السيد 💰", targetXp INTEGER NOT NULL DEFAULT 500, endsAt TEXT NOT NULL DEFAULT "", active INTEGER NOT NULL DEFAULT 1, winnerStudentId TEXT NOT NULL DEFAULT "", winnerName TEXT NOT NULL DEFAULT "", crownedAt DATETIME, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
   ]
   for (var i = 0; i < DDL.length; i++) {
     try { await db.$executeRawUnsafe(DDL[i]) } catch (e) { console.error('[gamify] DDL fail #' + i, e) }
@@ -976,6 +980,94 @@ export async function getLastLeaderboardReset(): Promise<string | null> {
     var rows: any = await db.$queryRawUnsafe("SELECT resetAt FROM LeaderboardReset WHERE id = 'reset' LIMIT 1") || []
     return rows.length ? String(rows[0].resetAt) : null
   } catch (e) { return null }
+}
+
+/* ----------------------------- (ر24) تحدي نقاط الـXP ----------------------------- */
+/* طلب المستر حرفيًا: «عايزك تضيف التحدي بتاع نقاط الاكس بي وتخلي الجايزة
+   على 200 جنيه من مستر شريف» — التحدي: اللي يجمع أعلى XP من غرفة التحدي
+   (سؤال اليوم + صندوق الكنز + ضاعف نقاطك) يكسب الجايزة الكاش. صف واحد
+   'main' بيتزرع تلقائيًا بجايزة 200 جنيه — المستر يقدر يغيّرها من
+   تاب «تحدي الـXP» في لوحة الجوائز والتحدي (GamifyPanel). */
+
+export interface XpChallengeRow {
+  active: boolean; title: string; prize: number; prizeNote: string
+  targetXp: number; endsAt: string
+  winnerStudentId: string; winnerName: string; crownedAt: string | null
+}
+
+/** بيانات التحدي — بيتزرع الافتراضي (200 جنيه) أول مرة لو مش موجود */
+export async function getXpChallenge(): Promise<XpChallengeRow> {
+  await ensureGamifyTables()
+  var row: any = null
+  try {
+    row = await db.$queryRawUnsafe('SELECT * FROM XpChallenge WHERE id = ? LIMIT 1', 'main')
+    row = row && row.length ? row[0] : null
+  } catch (e) { row = null }
+  if (!row) {
+    try {
+      await db.$executeRawUnsafe(
+        'INSERT INTO XpChallenge (id, title, prize, prizeNote, targetXp, endsAt, active) VALUES (?, ?, ?, ?, ?, "", 1)',
+        'main', 'تحدي نقاط الـXP', 200, 'جنيه كاش من مستر شريف السيد 💰', 500
+      )
+    } catch (e) { console.error('[gamify] xp-challenge seed fail', e) }
+    try {
+      row = await db.$queryRawUnsafe('SELECT * FROM XpChallenge WHERE id = ? LIMIT 1', 'main')
+      row = row && row.length ? row[0] : null
+    } catch (e2) { row = null }
+  }
+  return {
+    active: Number(row && row.active) === 1,
+    title: String((row && row.title) || 'تحدي نقاط الـXP'),
+    prize: Number(row && row.prize) || 200,
+    prizeNote: String((row && row.prizeNote) || 'جنيه كاش من مستر شريف السيد 💰'),
+    targetXp: Math.max(0, Number(row && row.targetXp) || 0),
+    endsAt: String((row && row.endsAt) || ''),
+    winnerStudentId: String((row && row.winnerStudentId) || ''),
+    winnerName: String((row && row.winnerName) || ''),
+    crownedAt: row && row.crownedAt ? String(row.crownedAt) : null,
+  }
+}
+
+/** تحديث التحدي من لوحة الأدمن — الجايزة بتفترض 200 لو مش مبعتة */
+export async function updateXpChallenge(patch: {
+  title?: string; prize?: number; prizeNote?: string; targetXp?: number
+  endsAt?: string; active?: boolean
+}): Promise<void> {
+  var cur = await getXpChallenge()
+  var title = String(patch.title !== undefined ? patch.title : cur.title).slice(0, 120) || 'تحدي نقاط الـXP'
+  var prize = Math.max(0, Number(patch.prize !== undefined ? patch.prize : cur.prize) || 0)
+  if (!prize) prize = 200
+  var prizeNote = String(patch.prizeNote !== undefined ? patch.prizeNote : cur.prizeNote).slice(0, 200) || 'جنيه كاش من مستر شريف السيد 💰'
+  var targetXp = Math.max(0, Math.round(Number(patch.targetXp !== undefined ? patch.targetXp : cur.targetXp) || 0))
+  var endsAt = String(patch.endsAt !== undefined ? patch.endsAt : cur.endsAt || '').slice(0, 10)
+  if (endsAt && !/^\d{4}-\d{2}-\d{2}$/.test(endsAt)) endsAt = ''
+  var active = patch.active !== undefined ? !!patch.active : cur.active
+  await db.$executeRawUnsafe(
+    'UPDATE XpChallenge SET title = ?, prize = ?, prizeNote = ?, targetXp = ?, endsAt = ?, active = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
+    title, prize, prizeNote, targetXp, endsAt, active ? 1 : 0, 'main'
+  )
+}
+
+/** منظر الطالب للتحدي — الجايزة + مكانه + ترتيبه + الخمسة الأوائل */
+export async function getXpChallengeView(studentId: string): Promise<any> {
+  var challenge = await getXpChallenge()
+  var myXp = 0
+  var myRank = 0
+  var profile: any = null
+  try {
+    profile = await db.$queryRawUnsafe('SELECT xp FROM GamifyProfile WHERE studentId = ? LIMIT 1', studentId)
+  } catch (e) { profile = null }
+  myXp = Math.round(Number(profile && profile.length ? profile[0].xp : 0) || 0)
+  try {
+    var ahead: any = await db.$queryRawUnsafe(
+      'SELECT COUNT(*) AS c FROM GamifyProfile gp INNER JOIN Student s ON s.id = gp.studentId ' +
+      "WHERE s.status IN ('approved','paid') AND gp.xp > ?",
+      myXp + 0.0001
+    )
+    myRank = Number(ahead && ahead.length ? ahead[0].c : 0) + (myXp > 0 ? 1 : 0)
+  } catch (e) { myRank = myXp > 0 ? 1 : 0 }
+  var top = await xpLeaderboard(5)
+  return { challenge: challenge, myXp: myXp, myRank: myRank, top: top }
 }
 
 /* ----------------------------- تصفير لوحة الترتيب ----------------------------- */
