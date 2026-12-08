@@ -13,6 +13,9 @@ import dynamic from 'next/dynamic'
 import { useEffect, useState, useRef } from 'react'
 import { PlatformLoader } from '@/components/PlatformLoader'
 
+/* (ر29) شاشة تحدي الستريك اليومي — بتفتح لوحدها أول ما الطالب يخش لو سؤال اليوم لسه ما اتحلش */
+const XpStreakModal = dynamic(() => import('@/components/student/gamify/XpStreakModal').then(function (m) { return { default: m.XpStreakModal } }), { ssr: false })
+
 const HeroSection = dynamic(() => import('@/components/landing/HeroSection'), {
   loading: () => <div className="min-h-[70vh] bg-background" />,
 })
@@ -217,6 +220,12 @@ export default function HomePage() {
           جنب الهيرو سيكشن حتى اللي مش مسجلين، وبتفضل ثابتة معاه حتى بعد تسجيل
           الدخول — وبتتقفل بس لما يدوس على الـ X — من غير أي وقت خالص */}
       {currentView !== 'admin-dashboard' && <DailyInfoToast />}
+
+      {/* (ر29) تحدي الستريك اليومي — شاشة السؤال في نص الشاشة أول ما الطالب يخش
+          للطلاب بس (مش للأدمن) — بتقرا الحالة لوحدها وبتفتح لو سؤال اليوم لسه ما اتحلش */}
+      {store.currentStudent && !store.isAdminLoggedIn && currentView !== 'admin-dashboard' && (
+        <XpStreakModal studentId={String(store.currentStudent.id || '')} />
+      )}
 
       {currentView === 'landing' && (
         <main className="flex-1">
