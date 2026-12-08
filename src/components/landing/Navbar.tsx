@@ -62,8 +62,9 @@ export function Navbar() {
      والأدمن يقدر يغيرها من لوحة التحكم (profile_photo) */
   const instructorPhoto = cfg.profile_photo || '/images/instructor.png'
   const youtubeLink = cfg.social_youtube || ''
+  /* (2026-و8) الوصف تحت اسم المستر — طلب المستر: «الماث أسهل مع مستر شريف» */
   const navBrand = cfg.navbar_brand || 'Mr. Sherif ElSayed'
-  const navSubtitle = cfg.navbar_subtitle || 'الرياضيات بقت أسهل'
+  const navSubtitle = cfg.navbar_subtitle || 'الماث أسهل مع مستر شريف'
 
   const isAuthenticated = !!currentStudent || isAdminLoggedIn
   const isAuthPage = currentView === 'auth-login' || currentView === 'auth-register'

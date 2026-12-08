@@ -86,6 +86,9 @@ export function GamifyHub({ studentId, grade, onNavigate }: GamifyHubProps) {
       {/* 0) (ر24) تحدي نقاط الـXP — الجايزة الكبرى أول حاجة في الغرفة */}
       <XpChallengeCard studentId={studentId} />
 
+      {/* 0-ب) (ر25) تحدي XP اليومي — كويز 10 أسئلة ماث بيفتح أوتوماتيك كل يوم */}
+      <XpDailyQuizCard studentId={studentId} onChanged={refresh} />
+
       {/* سكيليتون أول تحميل */}
       {loading && !state && <HubSkeleton />}
 
@@ -133,6 +136,262 @@ export function GamifyHub({ studentId, grade, onNavigate }: GamifyHubProps) {
 }
 
 /* ============================================================
+ * 0) تحدي XP اليومي (2026-ر25) — طلب المستر حرفيًا:
+ *    «عاوزك تضيف لي تحدي XP عشان بيقول لي ما فيش تحديات — 10 أسئلة زي
+ *    الستريك اليومي، السؤال الأول سهل مثلا مسألة ضرب، بس كله ماث طبعا،
+ *    وبعدها الأسئلة تتصعب تدريجيًا، والجائزة تكون 200 جنيه من مستر شريف،
+ *    وتفتح كل يوم»
+ *    • بتفتح أوتوماتيك كل يوم — سيت مختلف كل يوم (دورة أسبوعية من 7 سيتات)
+ *    • السؤال بيتعرض واحد واحد بترتيب الصعوبة — صح = اللي بعده يفتح فورًا
+ *    • غلط = تحاول تاني (مفيش XP بيتضيع — الإجابة الصح هي اللي بتتكافأ)
+ *    • 10/10 = مكافأة إتمام +50 XP + دخول ترتيب جايزة الـ 200 جنيه
+ * ============================================================ */
+
+interface XpDailyQuizQuestion {
+  index: number
+  text: string
+  options: string[]
+  xp: number
+  difficulty: string
+  correct: boolean
+  xpEarned: number
+}
+
+interface XpDailyQuizState {
+  ok: boolean
+  dateKey: string
+  setTitle: string
+  prize: string
+  prizeAmount: number
+  bonusXp: number
+  bonusPaid: boolean
+  total: number
+  answeredCount: number
+  earnedToday: number
+  completed: boolean
+  nextIndex: number
+  questions: XpDailyQuizQuestion[]
+}
+
+function XpDailyQuizCard({ studentId, onChanged }: { studentId: string; onChanged: () => void }) {
+  const [xstate, setXstate] = useState<XpDailyQuizState | null>(null)
+  const [xloading, setXloading] = useState(true)
+  const [busyChoice, setBusyChoice] = useState<number | null>(null)
+  const [wrongChoice, setWrongChoice] = useState<number | null>(null)
+  const [wrongMsg, setWrongMsg] = useState('')
+
+  const load = useCallback(async function () {
+    try {
+      const res = await fetch('/api/gamify/xp-daily-quiz?studentId=' + encodeURIComponent(studentId), { cache: 'no-store' })
+      const data = await res.json()
+      if (res.ok && data && data.ok !== false) {
+        setXstate(data as XpDailyQuizState)
+        setWrongChoice(null)
+        setWrongMsg('')
+      }
+    } catch (e) {
+      /* صامت — القسم بيرندر فاضي بشكل لطيف */
+    } finally {
+      setXloading(false)
+    }
+  }, [studentId])
+
+  useEffect(function () {
+    if (!studentId) return
+    /* تأجيل أول تحميل — setState المتزامن جوه الـ effect بيولّد cascading renders */
+    const kick = setTimeout(function () { load() }, 0)
+    /* مزامنة فورية — أي إجراء في الغرفة بيحدّث التحدي لوحده */
+    const onSync = function () { load() }
+    window.addEventListener('gamify-state-updated', onSync)
+    return function () { clearTimeout(kick); window.removeEventListener('gamify-state-updated', onSync) }
+  }, [studentId, load])
+
+  async function answer(choiceIndex: number) {
+    if (!xstate || busyChoice !== null) return
+    const current = xstate.questions.find(function (q) { return !q.correct })
+    if (!current) return
+    setBusyChoice(choiceIndex)
+    try {
+      const res = await fetch('/api/gamify/xp-daily-quiz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentId, qIndex: current.index, choiceIndex }),
+      })
+      const data = await res.json()
+      if (!res.ok || !(data && data.ok)) throw new Error(String((data && data.error) || 'خطأ في تسجيل الإجابة'))
+      if (data.correct) {
+        toast.success('✅ إجابة صحيحة! +' + (Number(data.xpEarned) || 0) + ' XP')
+        if (Number(data.bonusEarned) > 0) {
+          toast('🎉 مكافأة إتمام التحدي +' + data.bonusEarned + ' XP — ودخلت ترتيب جايزة الـ 200 جنيه من مستر شريف 💰', { duration: 6000 })
+        }
+        setWrongChoice(null)
+        setWrongMsg('')
+        await load()
+        onChanged()
+        try { window.dispatchEvent(new Event('gamify-state-updated')) } catch (e) {}
+      } else {
+        setWrongChoice(choiceIndex)
+        setWrongMsg(String(data.message || 'إجابة غلط — جرب تاني 💪'))
+        toast.error('إجابة غلط — جرب تاني 💪')
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'خطأ في تسجيل الإجابة')
+    } finally {
+      setBusyChoice(null)
+    }
+  }
+
+  const totalXp = xstate ? xstate.questions.reduce(function (acc, q) { return acc + (Number(q.xp) || 0) }, 0) : 0
+  const pct = xstate && xstate.total > 0 ? Math.round((xstate.answeredCount / xstate.total) * 100) : 0
+  const current = xstate ? (xstate.questions.find(function (q) { return !q.correct }) || null) : null
+  const solved = xstate ? xstate.questions.filter(function (q) { return q.correct }) : []
+
+  if (xloading && !xstate) {
+    return <Skeleton className="h-56 w-full rounded-2xl bg-zinc-800/80" />
+  }
+  if (!xstate) return null
+
+  return (
+    <Card className="gap-3 rounded-2xl border-amber-500/35 bg-gradient-to-br from-amber-950/50 via-zinc-900/70 to-zinc-900 py-4 text-zinc-100 shadow-[0_0_30px_rgba(245,158,11,0.15)]">
+      <CardHeader className="gap-2 px-4 pb-0">
+        <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base font-extrabold text-amber-200">
+          <span className="flex flex-wrap items-center gap-2">
+            <Zap className="h-5 w-5 text-amber-400" />
+            تحدي XP اليومي
+            <Badge className="border-amber-500/40 bg-amber-500/15 text-[10px] font-bold text-amber-300">{xstate.setTitle}</Badge>
+          </span>
+          <Badge className="border-emerald-500/40 bg-emerald-500/15 text-emerald-300">⚡ في اليوم: {totalXp} XP</Badge>
+        </CardTitle>
+        {/* الجايزة — طلب المستر: «الجائزة تكون 200 جنيه من مستر شريف» */}
+        <div className="rounded-xl border border-amber-400/40 bg-gradient-to-l from-amber-500/20 to-orange-500/10 px-3 py-2.5 text-xs font-extrabold leading-relaxed text-amber-200">
+          🏆 جايزة التحدي: 200 جنيه كاش من مستر شريف السيد — اللي يجيب 10 من 10 بيدخل ترتيب الجايزة!
+          <span className="mt-0.5 block text-[11px] font-bold text-amber-300/90">
+            إتمام الـ 10 أسئلة صح = +{xstate.bonusXp} XP مكافأة إتمام • سيت جديد كل يوم • الأسئلة بتتصعب تدريجيًا 🔥
+          </span>
+        </div>
+        <div className="space-y-1.5">
+          <Progress
+            value={pct}
+            className="h-2.5 bg-zinc-800 [&_[data-slot=progress-indicator]]:bg-gradient-to-l [&_[data-slot=progress-indicator]]:from-amber-400 [&_[data-slot=progress-indicator]]:to-emerald-400"
+          />
+          <p className="text-xs text-zinc-400">
+            حلّيت <span className="font-bold text-amber-300">{xstate.answeredCount}</span> من{' '}
+            <span className="font-bold text-zinc-200">{xstate.total}</span> سؤال — كسبت{' '}
+            <span className="font-bold text-emerald-300">{xstate.earnedToday + (xstate.bonusPaid ? xstate.bonusXp : 0)} XP</span> النهاردة
+          </p>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3 px-4">
+        {/* خلّص التحدي — احتفال + دخول ترتيب الجايزة */}
+        {xstate.completed ? (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="flex flex-col items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-5 text-center"
+          >
+            <motion.span
+              className="text-5xl"
+              animate={{ scale: [1, 1.15, 1], rotate: [0, -6, 6, 0] }}
+              transition={{ repeat: Infinity, duration: 2.2, ease: 'easeInOut' }}
+            >
+              🏆
+            </motion.span>
+            <p className="text-base font-extrabold text-emerald-200">خلّصت تحدي النهاردة — 10 من 10! 🎉</p>
+            <p className="text-xs font-bold text-amber-300">
+              +{xstate.earnedToday + xstate.bonusXp} XP في جيبك (شامل مكافأة الإتمام +{xstate.bonusXp}) — ودخلت ترتيب جايزة الـ 200 جنيه من مستر شريف 💰
+            </p>
+            <p className="text-[11px] text-zinc-400">سيت جديد هيفتح بكرة — استعد! ⚡</p>
+          </motion.div>
+        ) : current ? (
+          <div className="rounded-xl border border-zinc-700/70 bg-zinc-900/70 p-3 sm:p-4">
+            {/* ترويسة السؤال — الرقم + الصعوبة + XP */}
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/20 text-xs font-extrabold text-amber-300">
+                  {current.index + 1}
+                </span>
+                <span className="text-[10px] text-zinc-500">سؤال {current.index + 1} من {xstate.total}</span>
+                <Badge variant="outline" className={cn('border text-[10px]', difficultyInfo(current.difficulty).cls)}>
+                  {difficultyInfo(current.difficulty).label}
+                </Badge>
+                {current.index >= 5 && (
+                  <span className="text-[10px] font-bold text-orange-300">الصعوبة بتزيد 🔥</span>
+                )}
+              </div>
+              <Badge className="border-amber-500/40 bg-amber-500/15 text-amber-300">+{current.xp} XP</Badge>
+            </div>
+
+            {/* نص السؤال */}
+            <p className="mb-3 whitespace-pre-wrap text-sm font-bold leading-relaxed text-zinc-100 sm:text-base">{current.text}</p>
+
+            {/* اختيارات كبيرة — نفس ستايل سؤال اليوم بالظبط (A=أ,B=ب,C=ج,D=د) */}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {current.options.map(function (opt, i) {
+                const isWrong = wrongChoice === i
+                return (
+                  <button
+                    key={i}
+                    onClick={() => answer(i)}
+                    disabled={busyChoice !== null}
+                    className={cn(
+                      'flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-right text-sm transition-all',
+                      isWrong
+                        ? 'border-orange-500/70 bg-orange-500/15 text-orange-100'
+                        : 'border-zinc-700 bg-zinc-800/60 text-zinc-100 hover:border-amber-400/70 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-extrabold',
+                        isWrong ? 'border-orange-400 bg-orange-500 text-zinc-950' : 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+                      )}
+                    >
+                      {CHOICE_LETTERS[i] || String(i + 1)}
+                    </span>
+                    <span className="min-w-0 flex-1 break-words">{opt}</span>
+                    {busyChoice === i && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-300" />}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* رسالة الغلط — برتقالي + تشجيع يحاول تاني */}
+            <AnimatePresence>
+              {wrongMsg && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  className="mt-3 rounded-xl border border-orange-500/50 bg-orange-500/15 px-4 py-3 text-sm font-bold text-orange-200"
+                >
+                  💪 {wrongMsg}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        ) : null}
+
+        {/* الأسئلة المحلولة — شرائط مضغوطة بيورّي التقدم */}
+        {solved.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {solved.map(function (q) {
+              return (
+                <span
+                  key={q.index}
+                  className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-300"
+                >
+                  ✅ سؤال {q.index + 1} — +{q.xpEarned} XP
+                </span>
+              )
+            })}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/* ============================================================
  * 1) سؤال اليوم — الهيرو
  * ============================================================ */
 
@@ -156,8 +415,9 @@ function HeroSection({ state, studentId, onResult, onNavigate }: {
           >
             🛌
           </motion.span>
-          <p className="text-base font-extrabold text-zinc-200">مفيش تحدي شغال دلوقتي</p>
-          <p className="text-xs text-zinc-400">استعد للتحدي الجاي — أول ما مستر شريف يفتحه هتلاقيه هنا فورًا 💪</p>
+          {/* (ر25) رسالة محدثة — تحدي XP اليومي فوق شغال كل يوم أوتوماتيك */}
+          <p className="text-base font-extrabold text-zinc-200">تحدي السلسلة الخاص بالمستر مقفول حاليًا</p>
+          <p className="text-xs text-zinc-400">بس ماتقلقش — تحدي XP اليومي فوق شغال كل يوم بـ 10 أسئلة ماث وجايزة 200 جنيه ⚡</p>
           {onNavigate && (
             <Button
               onClick={() => onNavigate('videos')}
@@ -605,6 +865,8 @@ const STUDENT_COND_LABELS: Record<string, string> = {
   homework_speed: 'تسليم واجب بدرجة 70%+ خلال أول 24 ساعة',
   xp_total: 'مجموع XP',
   challenge_days: 'أيام تحدي مكتملة',
+  // (ر25) شارات تحدي XP اليومي
+  xp_perfect_days: 'أيام كاملة 10/10 في تحدي XP اليومي',
 }
 
 function BadgeWall({ studentId, grade, xp, badges, progress, onBought }: {
