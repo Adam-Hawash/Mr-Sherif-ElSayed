@@ -3,6 +3,8 @@
 // ============================================================
 // FILE: src/components/student/gamify/GamifyHub.tsx
 // PURPOSE: (2026-غ1) «غرفة التحدي» — جسم تاب التحدي اليومي بالكامل:
+//   0) (ر24) تحدي نقاط الـXP — بطاقة الجايزة الكبرى (200 جنيه من
+//      مستر شريف) — رصيدك/ترتيبك/الهدف + اللي قدّام + تاريخ القفل
 //   1) بطاقة سؤال اليوم (اختيارات كبيرة أو إجابة نصية + نتيجة فورية)
 //   2) صندوق الكنز — تفتيح بالأنيميشن + جوايز بالندرة + كولداون 24 ساعة
 //   3) حائط الشارات — مقفولة/مفتوحة بتوهج حسب الندرة
@@ -35,6 +37,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useGamifyState } from './useGamifyState'
 import type { GamifyQuestion, GamifyState } from './useGamifyState'
+import { XpChallengeCard } from './XpChallengeCard'
 
 /* حروف الاختيارات A=أ,B=ب,C=ج,D=د — 0-based زي choiceIndex */
 const CHOICE_LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و']
@@ -79,6 +82,9 @@ export function GamifyHub({ studentId, grade, onNavigate }: GamifyHubProps) {
           <StatChip icon={<Shield className="h-3.5 w-3.5" />} label="درع" value={Number(state.profile.shield) || 0} cls="border-violet-500/40 bg-violet-500/15 text-violet-300" />
         </div>
       )}
+
+      {/* 0) (ر24) تحدي نقاط الـXP — الجايزة الكبرى أول حاجة في الغرفة */}
+      <XpChallengeCard studentId={studentId} />
 
       {/* سكيليتون أول تحميل */}
       {loading && !state && <HubSkeleton />}
