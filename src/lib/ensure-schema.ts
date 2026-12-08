@@ -204,6 +204,13 @@ var SCHEMA_FIXES = [
   // بنحتفظ بأحدث صف لكل مفتاح (أكبر rowid) — لو مفيش تكرار الاستعلام مش بيمسح حاجة (idempotent)
   'DELETE FROM SiteConfig WHERE rowid NOT IN (SELECT MAX(rowid) FROM SiteConfig GROUP BY key)',
 
+  // ===== (2026-و8) وصف المنصة الجديد تحت اسم المستر — لمرة واحدة (idempotent بفلاغ) =====
+  // طلب المستر حرفيًا: «شيل كلمة ui-check دي واكتب تحت اسم المنصة أو اسم المستر:
+  // الماث أسهل مع مستر شريف» — الترحيل بيتنفذ **مرة واحدة بس** (فلاغ في SiteConfig)،
+  // وبعدها أي تعديل من الأدمن على navbar_subtitle بيفضل زي ما هو (من غير إجبار)
+  "INSERT OR IGNORE INTO SiteConfig (id, key, value) VALUES ('cfg_navsub_w8', 'navbar_subtitle_set_w8', '1')",
+  "UPDATE SiteConfig SET value = 'الماث أسهل مع مستر شريف', updatedAt = CURRENT_TIMESTAMP WHERE key = 'navbar_subtitle' AND NOT EXISTS (SELECT 1 FROM SiteConfig WHERE key = 'navbar_subtitle_set_w8')",
+
 ]
 
 /* ============================================================

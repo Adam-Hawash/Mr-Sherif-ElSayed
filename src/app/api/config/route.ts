@@ -4,8 +4,10 @@ import { db, safeWrite } from '@/lib/db'
 
 var DEFAULTS = {
   // === Navbar ===
+  // (2026-و8) وصف المنصة تحت اسم المستر — طلب المستر حرفيًا:
+  // «اكتب تحت اسم المنصة أو اسم المستر: الماث أسهل مع مستر شريف»
   navbar_brand: 'Mr. Sherif ElSayed',
-  navbar_subtitle: 'الرياضيات بقت أسهل',
+  navbar_subtitle: 'الماث أسهل مع مستر شريف',
 
   // === Hero Section ===
   hero_badge: '🎓 تعلّم الرياضيات بطريقة عامة وممتعة!',

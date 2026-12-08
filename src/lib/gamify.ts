@@ -77,8 +77,8 @@ function daysBetween(a: string, b: string): number {
   } catch (e) { return 0 }
 }
 
-/** أمس بتوقيت القاهرة */
-function cairoYesterday(): string {
+/** أمس بتوقيت القاهرة — (ر25) بقى exported عشان تحدي XP اليومي بيستخدمه للستريك */
+export function cairoYesterday(): string {
   var d = new Date()
   d.setDate(d.getDate() - 1)
   return cairoDateKey(d)
@@ -163,6 +163,12 @@ var DEFAULT_BADGES = [
   { id: 'badge_shop_star', name: 'نجمة المتألق ⭐', desc: 'شارة تتجمل بيها حوالين اسمك — بتتشرى من متجر الشارات برصيد الـ XP اللي كسبته من التحدي اليومي.', icon: '⭐', rarity: 'common', conditionType: 'purchase', threshold: 150, sort: 6 },
   { id: 'badge_shop_crown', name: 'تاج الملوك 👑', desc: 'تاج فخم لمتصفحين لوحة الشرف — شرطه الوحيد رصيدك يوصل للسعر.', icon: '👑', rarity: 'rare', conditionType: 'purchase', threshold: 400, sort: 7 },
   { id: 'badge_shop_diamond', name: 'ألماسة النخبة 💠', desc: 'أندر شارة في المتجر — للطلاب اللي جابوا XP كتير من التحدي اليومي وستريك طويل.', icon: '💠', rarity: 'legendary', conditionType: 'purchase', threshold: 900, sort: 8 },
+  // ===== (ر25) شارات تحدي XP اليومي — طلب المستر: «تعمل لي شوية شارات مثلا حلوة» —
+  //  أيام كاملة 10/10 في كويز الـ 10 أسئلة اللي بيفتح كل يوم (src/lib/xp-daily-quiz.ts)
+  { id: 'badge_perfect_day', name: 'اليوم المثالي 💯', desc: 'جبت 10 من 10 في تحدي XP اليومي في يوم واحد — كل الأسئلة صح ومكافأة الإتمام +50 XP!', icon: '💯', rarity: 'common', conditionType: 'xp_perfect_days', threshold: 1, sort: 9 },
+  { id: 'badge_rhythm_star', name: 'نجم التحدي 🌟', desc: '5 أيام كاملة 10/10 في تحدي XP اليومي — استمرارية دي بتخليك نجم غرفة التحدي!', icon: '🌟', rarity: 'rare', conditionType: 'xp_perfect_days', threshold: 5, sort: 10 },
+  { id: 'badge_xp_legend', name: 'أسطورة الـ XP ⚡', desc: '15 يوم كامل 10/10 في تحدي XP اليومي — المجموع ده معناه إنك أسطورة رسمية! 👑', icon: '⚡', rarity: 'legendary', conditionType: 'xp_perfect_days', threshold: 15, sort: 11 },
+  { id: 'badge_hunter', name: 'صائد الـ XP 🪙', desc: 'رصيدك وصل 1000 XP من التحديات والصندوق والتوقعات — أعلى مستويات الصيادة!', icon: '🪙', rarity: 'rare', conditionType: 'xp_total', threshold: 1000, sort: 12 },
 ]
 
 /** زرع الشارات الافتراضية لو مش موجودة + تنظيف المقامر الشجاع لو موجود من قديم */
@@ -495,6 +501,17 @@ export async function computeStudentState(studentId: string, grade: string): Pro
       challenge_days: Number(daysP[0] && daysP[0].d) || 0,
       homework_speed: hwFast.length > 0 ? 1 : 0,
     }
+    // (ر25) أيام تحدي XP اليومي الكاملة — 10/10 في يوم واحد (جدول
+    //       XpDailyQuizAttempt بيتعمل ذاتيًا في src/lib/xp-daily-quiz.ts)
+    var perfectDays = 0
+    try {
+      var pd: any = await db.$queryRawUnsafe(
+        "SELECT COUNT(*) AS c FROM (SELECT dateKey FROM XpDailyQuizAttempt WHERE studentId = ? AND correct = 1 AND qIndex < 90 GROUP BY dateKey HAVING COUNT(*) >= 10)",
+        studentId
+      ) || []
+      perfectDays = Number(pd[0] && pd[0].c) || 0
+    } catch (e) {}
+    badgeProgress.xp_perfect_days = perfectDays
   } catch (e) {}
 
   return {
@@ -927,6 +944,16 @@ export async function checkBadges(studentId: string, grade?: string): Promise<vo
       ) || []
       rocketOk = fast.length > 0
     } catch (e) {}
+    // (ر25) أيام تحدي XP اليومي الكاملة — 10/10 في يوم واحد (جدول XpDailyQuizAttempt
+    //      بيتعمل ذاتيًا في xp-daily-quiz.ts — لو مش موجود لسه النتيجة صفر)
+    var perfectDays = 0
+    try {
+      var pd: any = await db.$queryRawUnsafe(
+        "SELECT COUNT(*) AS c FROM (SELECT dateKey FROM XpDailyQuizAttempt WHERE studentId = ? AND correct = 1 AND qIndex < 90 GROUP BY dateKey HAVING COUNT(*) >= 10)",
+        studentId
+      ) || []
+      perfectDays = Number(pd[0] && pd[0].c) || 0
+    } catch (e) {}
 
     var unlockedNow: any = await db.$queryRawUnsafe('SELECT badgeId FROM StudentBadge WHERE studentId = ?', studentId) || []
     var have = new Set(unlockedNow.map(function (r: any) { return String(r.badgeId) }))
@@ -943,6 +970,8 @@ export async function checkBadges(studentId: string, grade?: string): Promise<vo
       else if (ct === 'accuracy') ok = totalAttempts >= 15 && accuracy >= (Number(b.threshold) || 90)
       else if (ct === 'challenge_days') ok = challengeDays >= (Number(b.threshold) || 10)
       else if (ct === 'homework_speed') ok = rocketOk
+      // (ر25) شارات تحدي XP اليومي — أيام كاملة 10/10 في اليوم الواحد
+      else if (ct === 'xp_perfect_days') ok = perfectDays >= Math.max(1, Number(b.threshold) || 1)
       if (!ok) continue
       await db.$executeRawUnsafe(
         'INSERT OR IGNORE INTO StudentBadge (id, studentId, badgeId) VALUES (?, ?, ?)',
