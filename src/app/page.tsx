@@ -57,6 +57,12 @@ const FloatingLoginButton = dynamic(() => import('@/components/landing/FloatingL
 const VideoProtection = dynamic(() => import('@/components/landing/VideoProtection').then(m => ({ default: m.VideoProtection })), {
   ssr: false,
 })
+/* (2026-وN8) سؤال اليوم بتاع الاستريك على الصفحة الرئيسية نفسها — طلب المستر
+   الحرفي: «السؤال يجي بره على الهيلو أول ما يفتح المنصة، مرة واحدة في اليوم،
+   للطالب اللي عامل حساب على الجهاز ده، والتفاصيل تفضل جوه صفحة الطالب» */
+const LandingDailyQuestion = dynamic(() => import('@/components/landing/LandingDailyQuestion'), {
+  ssr: false,
+})
 const StudentPortal = dynamic(() => import('@/components/student/StudentPortal').then(m => ({ default: (m as any).default || m.StudentPortal })), {
   loading: () => <div className="flex items-center justify-center py-20"><div className="animate-spin h-8 w-8 border-2 border-primary border-t-transparent rounded-full" /></div>,
 })
@@ -230,6 +236,11 @@ export default function HomePage() {
       {currentView === 'landing' && (
         <main className="flex-1">
           <HeroSection />
+          {/* (2026-وN8) سؤال اليوم للطالب المسجّل على الجهاز — بيطلع بره على
+              الرئيسية أول ما يفتح المنصة، مرة واحدة في اليوم (الإجابة أو
+              الـ ✕ بيخفيه لليوم)، ولو مفيش حساب متسجل على الجهاز ما يظهرش خالص.
+              غرفة التحدي والتفاصيل بتفضل جوه صفحة الطالب زي ما هي */}
+          <LandingDailyQuestion />
           {/* (و111-e) تأثير «لما بنزل الحاجات بتتكون» — كل قسم بيظهر بتلاشي وصعود (بدون الهيرو) */}
           {/* (ص119) الفيديو التعريفي — أول قسم بعد الهيرو مباشرة (نفس زيكولا) */}
           <Reveal><IntroVideoSection /></Reveal>

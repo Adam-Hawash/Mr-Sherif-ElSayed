@@ -237,7 +237,11 @@ export function XpStreakModal({ studentId }: { studentId: string }) {
       {!closed && !open && (
         <button
           onClick={function () { setOpen(true) }}
-          className="fixed bottom-4 left-4 z-[70] flex min-h-[44px] items-center gap-2 rounded-full border-2 border-amber-500/60 bg-gradient-to-l from-amber-500 to-orange-500 px-4 py-2 text-sm font-extrabold text-zinc-950 shadow-[0_4px_20px_rgba(245,158,11,0.45)] transition-transform hover:scale-105 active:scale-95"
+          /* (وN8) الكرة كانت bottom-4 left-4 — نفس مكان زرار «ثبّت التطبيق»
+             العايم (FloatingInstallButton في layout على كل الصفحات) فبتتغطي
+             وراه بالكامل تقريبًا — نفس صيغة وN14 لكارت معلومة اليوم:
+             فوق الزرار بالضبط 1rem + 44px = 3.75rem مع احترام الـ safe-area */
+          className="fixed left-4 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-[70] flex min-h-[44px] items-center gap-2 rounded-full border-2 border-amber-500/60 bg-gradient-to-l from-amber-500 to-orange-500 px-4 py-2 text-sm font-extrabold text-zinc-950 shadow-[0_4px_20px_rgba(245,158,11,0.45)] transition-transform hover:scale-105 active:scale-95"
           aria-label="افتح سؤال تحدي الستريك النهاردة"
         >
           <Flame className="h-4 w-4 animate-pulse" />
