@@ -839,9 +839,9 @@ function BetSection({ studentId, grade, onChanged }: {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 px-4">
-        {/* قواعد تحدي التوقع */}
+        {/* قواعد تحدي التوقع — (وN9) كل الواجبات ما حلهاش بتظهر هنا */}
         <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-200/90">
-          توقع نتيجة واجباتك وامتحاناتك 📚📝 — توقع تام = ضعف النقاط ×2 • فارق سؤال واحد = رجوع نقاطك • توقع بعيد = نقاط المشاركة بتحرق 🔥
+          كل واجباتك وامتحاناتك اللي ما حلهاش متاحة للتوقع 📚📝 — توقع تام = ضعف النقاط ×2 • فارق سؤال واحد = رجوع نقاطك • توقع بعيد = نقاط المشاركة بتحرق 🔥
         </div>
 
         {/* المتاح للتوقع — واجبات وامتحانات (الاثنين مع بعض بطلب المستر) */}
@@ -854,20 +854,25 @@ function BetSection({ studentId, grade, onChanged }: {
           <p className="py-2 text-center text-xs text-zinc-500">مفيش واجبات أو امتحانات متاحة للتوقع دلوقتي — أول ما المستر ينزل حاجة هتلاقيها هنا 👀</p>
         ) : (
           <div className="space-y-3">
-            {/* (ج2) مجموعتين واضحتين: واجبات 📚 وامتحانات 📝 — سهلة الفهم */}
+            {/* (ج2) مجموعتين واضحتين: واجبات 📚 وامتحانات 📝 — سهلة الفهم
+                (وN9) كل الواجبات غير المحلولة بتظهر دلوقتي — القايمة الطويلة
+                بتتمر جوه حد ارتفاع بتمرير نضيف عشان الصفحة ما تطلعش لتحت للأبد */}
             {(['exam', 'homework'] as const).map(function (groupType) {
               const group = available.filter(function (a) { return (a.type || 'exam') === groupType })
               if (group.length === 0) return null
+              const longList = group.length > 3
               return (
                 <div key={groupType} className="space-y-2">
                   <p className="text-[11px] font-extrabold text-zinc-400">
-                    {groupType === 'exam' ? '📝 امتحانات' : '📚 واجبات'}
+                    {groupType === 'exam' ? '📝 امتحانات' : '📚 واجبات ما حلهاش'}
                     <span className="text-zinc-600"> ({group.length})</span>
                   </p>
-                  {group.map(function (ex) { return (
-                    <BetTargetCard key={ex.id} ex={ex} xp={xp} placing={placing} stakes={stakes} preds={preds}
-                      setStakes={setStakes} setPreds={setPreds} placeBet={placeBet} />
-                  )})}
+                  <div className={longList ? 'max-h-[26rem] space-y-2 overflow-y-auto custom-scrollbar pr-1' : 'space-y-2'}>
+                    {group.map(function (ex) { return (
+                      <BetTargetCard key={ex.id} ex={ex} xp={xp} placing={placing} stakes={stakes} preds={preds}
+                        setStakes={setStakes} setPreds={setPreds} placeBet={placeBet} />
+                    )})}
+                  </div>
                 </div>
               )
             })}

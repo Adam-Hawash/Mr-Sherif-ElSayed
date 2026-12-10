@@ -228,9 +228,13 @@ export default function HomePage() {
       {currentView !== 'admin-dashboard' && <DailyInfoToast />}
 
       {/* (ر29) تحدي الستريك اليومي — شاشة السؤال في نص الشاشة أول ما الطالب يخش
-          للطلاب بس (مش للأدمن) — بتقرا الحالة لوحدها وبتفتح لو سؤال اليوم لسه ما اتحلش */}
+          للطلاب بس (مش للأدمن) — بتقرا الحالة لوحدها وبتفتح لو سؤال اليوم لسه ما اتحلش
+          (وN9-ب) كارت الترحيب باسم الطالب — «أهلا واسم الطالب» — وكل حساب مستقل */}
       {store.currentStudent && !store.isAdminLoggedIn && currentView !== 'admin-dashboard' && (
-        <XpStreakModal studentId={String(store.currentStudent.id || '')} />
+        <XpStreakModal
+          studentId={String(store.currentStudent.id || '')}
+          studentName={String((store.currentStudent as any).name || '')}
+        />
       )}
 
       {currentView === 'landing' && (
