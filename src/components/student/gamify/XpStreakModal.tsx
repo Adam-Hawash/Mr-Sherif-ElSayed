@@ -137,6 +137,7 @@ export function XpStreakModal({ studentId, studentName, onSettled }: {
   const [secondsLeft, setSecondsLeft] = useState(0)
   const skipKeyRef = useRef('')
   const settledRef = useRef(false)
+  const answeredHereRef = useRef(false)
   const onSettledRef = useRef<(() => void) | undefined>(onSettled)
   onSettledRef.current = onSettled
 
@@ -164,9 +165,11 @@ export function XpStreakModal({ studentId, studentName, onSettled }: {
             setTimeout(function () { setOpen(true) }, 1500)
           }
         } else {
-          /* الحساب محلّي النهاردة أصلًا → مفيش كارت يظهر — ننقل الطلبية
-             للحساب الجاي على طول (أو ننتهي لو آخر واحد) */
-          fireSettled()
+          /* الحساب محلّي النهاردة أصلًا (من الأول — حل في البورتال/جهاز تاني) →
+             مفيش كارت يظهر — ننقل الطلبية للحساب الجاي على طول.
+             لكن لو الحل حصل جوه المونت ده نفسه → النتيجة لازم تتشاف الأول
+             والإنهاء بيجي من قفل الكارت مش من هنا */
+          if (!answeredHereRef.current) fireSettled()
         }
         return data
       }
@@ -238,6 +241,8 @@ export function XpStreakModal({ studentId, studentName, onSettled }: {
         })
       } else {
         // اليوم اتقفل — نجيب الحالة الكاملة ونعرض النتيجة
+        // (النتيجة بتتشاف هنا — الإنهاء/الانتقال للحساب الجاي عند القفل بس)
+        answeredHereRef.current = true
         setWrongIdx(null)
         setRetryMsg('')
         await load()
