@@ -16,6 +16,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Flame, Gift, Timer, X, Zap } from 'lucide-react'
+/* (وN9-ب) تحية الكارت باسم الطالب — «الكارت يكون مكتوب أهلا واسم الطالب» */
+import { Hand } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 
@@ -117,7 +119,16 @@ function DayChips({ playedDay, days, closed }: { playedDay: number; days: number
   )
 }
 
-export function XpStreakModal({ studentId }: { studentId: string }) {
+/* (وN9-ب) المودال بقى بيدعم:
+   • studentName — كارت الترحيب «أهلا يا فلان» باسم صاحب الحساب نفسه
+   • onSettled — الكارت خلص (حل/قفل) أو الحساب محلّي أصلًا → قايمة حسابات
+     الجهاز على الصفحة الرئيسية بتنتقل للحساب الجاي («كل حساب يبقى مستقل —
+     يجي له مرة ومرة للحساب التاني») — اختياري: التركيب العادي مش بيمرره */
+export function XpStreakModal({ studentId, studentName, onSettled }: {
+  studentId: string
+  studentName?: string
+  onSettled?: () => void
+}) {
   const [state, setState] = useState<StreakState | null>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<number | null>(null)
@@ -125,6 +136,16 @@ export function XpStreakModal({ studentId }: { studentId: string }) {
   const [retryMsg, setRetryMsg] = useState('')
   const [secondsLeft, setSecondsLeft] = useState(0)
   const skipKeyRef = useRef('')
+  const settledRef = useRef(false)
+  const onSettledRef = useRef<(() => void) | undefined>(onSettled)
+  onSettledRef.current = onSettled
+
+  /* إبلاغ قايمة الحسابات إن الكارت ده خلص — مرة واحدة لكل مونت */
+  const fireSettled = useCallback(function () {
+    if (settledRef.current) return
+    settledRef.current = true
+    try { if (onSettledRef.current) onSettledRef.current() } catch (e) {}
+  }, [])
 
   /* تحميل الحالة — لو سؤال اليوم لسه ما اتحلّش المودال بيفتح لوحده (درس فيفا) */
   const load = useCallback(async function () {
@@ -135,17 +156,23 @@ export function XpStreakModal({ studentId }: { studentId: string }) {
       if (res.ok && data && data.ok !== false) {
         setState(data as StreakState)
         setSecondsLeft(Number(data.secondsToNext) || 0)
-        skipKeyRef.current = 'xp_streak_skip_' + String(data.dateKey)
+        /* (وN9-ب) مفتاح الإخفاء لكل حساب — الحسابين على نفس الجهاز كل واحد
+           ليه ظهوره المستقل «مرة واحدة في اليوم» */
+        skipKeyRef.current = 'xp_streak_skip_' + String(studentId) + '_' + String(data.dateKey)
         if (!data.streak.answeredToday) {
           if (typeof window !== 'undefined' && !window.sessionStorage.getItem(skipKeyRef.current)) {
             setTimeout(function () { setOpen(true) }, 1500)
           }
+        } else {
+          /* الحساب محلّي النهاردة أصلًا → مفيش كارت يظهر — ننقل الطلبية
+             للحساب الجاي على طول (أو ننتهي لو آخر واحد) */
+          fireSettled()
         }
         return data
       }
     } catch (e) { /* صامت — المنصة شغالة من غير المودال */ }
     return null
-  }, [studentId])
+  }, [studentId, fireSettled])
 
   useEffect(function () {
     if (!studentId) return
@@ -186,6 +213,8 @@ export function XpStreakModal({ studentId }: { studentId: string }) {
     if (state && !state.streak.answeredToday && skipKeyRef.current) {
       try { window.sessionStorage.setItem(skipKeyRef.current, '1') } catch (e) {}
     }
+    /* (وN9-ب) الكارت خلص — قايمة حسابات الجهاز تنتقل للحساب الجاي */
+    fireSettled()
   }
 
   async function answer(choiceIndex: number) {
@@ -245,7 +274,7 @@ export function XpStreakModal({ studentId }: { studentId: string }) {
           aria-label="افتح سؤال تحدي الستريك النهاردة"
         >
           <Flame className="h-4 w-4 animate-pulse" />
-          <span>اليوم {playedDay} من {state.days} — حل سؤال النهاردة!</span>
+          <span>{studentName ? 'أهلا يا ' + studentName + ' — ' : ''}اليوم {playedDay} من {state.days} — حل سؤال النهاردة!</span>
         </button>
       )}
 
@@ -280,6 +309,14 @@ export function XpStreakModal({ studentId }: { studentId: string }) {
                     <p className="text-[10px] text-zinc-500">سؤال واحد كل يوم × {state.days} أيام — بالإنجليزي 🇬🇧</p>
                   </div>
                 </div>
+                {/* (وN9-ب) كارت الترحيب باسم صاحب الحساب — «أهلا واسم الطالب الأول بس —
+                    كل حساب مستقل» — كل كارت بيحيي بصاحبه هو */}
+                {studentName ? (
+                  <span className="flex max-w-[45%] items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-extrabold text-emerald-200">
+                    <Hand className="h-3 w-3 shrink-0" />
+                    <span className="truncate">أهلا يا {studentName}</span>
+                  </span>
+                ) : null}
                 <button
                   onClick={close}
                   className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-700 bg-zinc-800/80 text-zinc-400 transition-colors hover:bg-zinc-700 hover:text-zinc-100"

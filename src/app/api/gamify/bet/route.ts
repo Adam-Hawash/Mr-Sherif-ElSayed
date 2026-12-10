@@ -5,6 +5,12 @@
 // (2026-ج2) «التوقعات تبقى على الواجبات والامتحانات، تبقى على الاثنين»:
 //   • GET  ?studentId= → توقعاته + المتاح (امتحانات + واجبات من نفس الصف وماحلهاش)
 //   • POST → تسجيل التوقع (توقع تام = ضعف النقاط، فارق سؤال = رجوع النقاط)
+// (وN9 — طلب المستر الحرفي: «عاوزك تحط لي كل الواجبات اللي موجودة للمرحلة دي
+//  في المراهنات، كل الواجبات اللي الطالب محلهاش... ممكن يراهن عليها او يتوقع
+//  عليها يجمع ويكسب») — القديم كان بيجيب 4 واجبات بس LIMIT 15 وسقف عام 6 —
+//  دلوقتي: كل الواجبات غير المحلولة بتاعة صف الطالب بالحرف + نفس فلترة
+//  صفحة الواجبات (الجدولة + استهداف الطلاب/المجموعات + خطط المجموعات ز37)
+//  عشان الطالب ما يتوقعش على واجب مش ظاهر له أصلًا.
 import { NextRequest, NextResponse } from 'next/server'
 import { placeBet, getStudentBets, getOrCreateProfile } from '@/lib/gamify'
 import { db } from '@/lib/db'
@@ -17,23 +23,59 @@ function safeParse(raw: any, fallback: any): any {
   } catch (e) { return fallback }
 }
 
+/* تطبيع أسماء الصفوف — نفس منطق /api/homework بالحرف عشان الواجب
+   «الصف الثالث الاعدادي» يتلاقى مع طالب صفه «تالتة إعدادي» */
+function normalizeGrade(grade: string): string {
+  if (!grade) return ''
+  var g = String(grade).trim()
+  g = g.replace(/^الصف\s+/i, '')
+  g = g.replace(/الاعدادي/gi, 'إعدادي')
+  g = g.replace(/الإعدادي/gi, 'إعدادي')
+  g = g.replace(/البكالوريا/gi, 'بكالوريا')
+  g = g.replace(/بكالوريا/gi, 'بكالوريا')
+  if (g.indexOf('أولى') !== -1 || g.indexOf('اولى') !== -1 || g.indexOf('الأول') !== -1) g = 'أولى'
+  if (g.indexOf('تانية') !== -1 || g.indexOf('الثاني') !== -1) g = 'تانية'
+  if (g.indexOf('تالتة') !== -1 || g.indexOf('الثالث') !== -1) g = 'تالتة'
+  if (g.indexOf('الرابع') !== -1) g = 'الرابع'
+  if (g.indexOf('الخامس') !== -1) g = 'الخامس'
+  if (g.indexOf('السادس') !== -1) g = 'السادس'
+  if (g === 'أولى' && grade.indexOf('عداد') !== -1) g = 'أولى إعدادي'
+  if (g === 'تانية' && grade.indexOf('عداد') !== -1) g = 'تانية إعدادي'
+  if (g === 'تالتة' && grade.indexOf('عداد') !== -1) g = 'تالتة إعدادي'
+  if (g === 'أولى' && grade.indexOf('كالور') !== -1) g = 'أولى بكالوريا'
+  return g
+}
+
+function parseTargetIds(raw: unknown): string[] {
+  try { var p = JSON.parse(String(raw || '[]')); return Array.isArray(p) ? p : [] } catch (e) { return [] }
+}
+
 export async function GET(req: NextRequest) {
   try {
     var studentId = new URL(req.url).searchParams.get('studentId') || ''
     if (!studentId) return NextResponse.json({ error: 'studentId مطلوب' }, { status: 400 })
     var grade = ''
+    var studentGroup = ''
     try {
-      var st: any = await db.$queryRawUnsafe('SELECT grade FROM Student WHERE id = ? LIMIT 1', studentId)
-      if (st && st.length) grade = String(st[0].grade || '')
+      var st: any = await db.$queryRawUnsafe('SELECT grade, groupId FROM Student WHERE id = ? LIMIT 1', studentId)
+      if (st && st.length) {
+        grade = String(st[0].grade || '')
+        studentGroup = String(st[0].groupId || '')
+      }
     } catch (e) {}
     var profile: any = await getOrCreateProfile(studentId, grade)
     var bets = await getStudentBets(studentId)
 
-    // المتاح للتوقع: امتحانات + واجبات — نفس الصف + الطالب ما سلّمهاش + مفيش توقع مقفول عليها
     var available: any[] = []
-    // 📝 الامتحانات
+
+    // 📝 الامتحانات — نفس الصف (تطبيع) + ما حلهاش + مفيش توقع شغال عليها
     try {
-      var exams: any = await db.$queryRawUnsafe('SELECT id, title, questions, createdAt FROM Exam WHERE grade = ? ORDER BY createdAt DESC LIMIT 15', grade) || []
+      var gNorm = normalizeGrade(grade)
+      var gFirst = gNorm ? String(gNorm).split(' ')[0] : ''
+      var exams: any = await db.$queryRawUnsafe(
+        'SELECT id, title, questions, createdAt FROM Exam WHERE (grade = ? OR grade = ? OR (? <> \'\' AND grade LIKE ?)) ORDER BY createdAt DESC LIMIT 20',
+        grade, gNorm, gFirst, '%' + gFirst + '%'
+      ) || []
       for (var i = 0; i < exams.length; i++) {
         var ex = exams[i]
         var done: any = await db.$queryRawUnsafe('SELECT id FROM ExamResult WHERE examId = ? AND studentId = ? LIMIT 1', String(ex.id), studentId) || []
@@ -46,15 +88,59 @@ export async function GET(req: NextRequest) {
           totalQuestions: Array.isArray(qs) && qs.length ? qs.length : 10,
           type: 'exam',
         })
-        if (available.length >= 6) break
       }
     } catch (e) {}
-    // 📚 الواجبات — (ج2) الاثنين مع بعض
+
+    // 📚 الواجبات — (وN9) كل الواجبات غير المحلولة بتاعة صف الطالب بالحرف
+    // + نفس فلترة /api/homework بالحرف: الجدولة + الاستهداف + خطط المجموعات
     try {
-      var hws: any = await db.$queryRawUnsafe('SELECT id, title, questions, createdAt FROM Homework WHERE grade = ? ORDER BY createdAt DESC LIMIT 15', grade) || []
-      var hwCount = 0
-      for (var j = 0; j < hws.length && hwCount < 4; j++) {
-        var hw = hws[j]
+      var gNorm2 = normalizeGrade(grade)
+      var gFirst2 = gNorm2 ? String(gNorm2).split(' ')[0] : ''
+      var hws: any = await db.$queryRawUnsafe(
+        'SELECT id, title, questions, targetStudentIds, targetGroupIds, scheduledAt, createdAt FROM Homework WHERE (grade = ? OR grade = ? OR (? <> \'\' AND grade LIKE ?)) AND (scheduledAt IS NULL OR scheduledAt <= ?) ORDER BY createdAt DESC LIMIT 200',
+        grade, gNorm2, gFirst2, '%' + gFirst2 + '%', new Date()
+      ) || []
+
+      // خطط مجموعات الواجبات (ز37) — الجدولة هي الحاكمة زي الفيديوهات
+      var groupPlansByHw: Record<string, { groupId: string; unlockAt: string | null }[]> = {}
+      try {
+        var hgsRows = await db.$queryRawUnsafe('SELECT homeworkId, groupId, unlockAt FROM HomeworkGroupSchedule') || []
+        for (var hi = 0; hi < (hgsRows as any[]).length; hi++) {
+          var hRow = (hgsRows as any[])[hi]
+          var hwId = String(hRow.homeworkId || '')
+          if (!groupPlansByHw[hwId]) groupPlansByHw[hwId] = []
+          groupPlansByHw[hwId].push({ groupId: String(hRow.groupId || ''), unlockAt: hRow.unlockAt || null })
+        }
+      } catch (e2) { /* الجدول لسه متعملش */ }
+
+      var nowMs = Date.now()
+      for (var j = 0; j < (hws as any[]).length; j++) {
+        var hw = (hws as any[])[j]
+        // ===== فلترة الظهور — نفس منطق /api/homework بالحرف =====
+        var hPlans = groupPlansByHw[String(hw.id)]
+        if (hPlans && hPlans.length > 0) {
+          if (!studentGroup) continue // موجه لمجموعات والطالب مش في مجموعة
+          var planHit = false
+          for (var pi = 0; pi < hPlans.length; pi++) {
+            if (hPlans[pi].groupId !== studentGroup) continue
+            if (!hPlans[pi].unlockAt) { planHit = true; break }
+            var t = new Date(hPlans[pi].unlockAt).getTime()
+            if (isNaN(t)) { planHit = true; break }
+            planHit = nowMs >= t
+            break
+          }
+          if (!planHit) continue
+        } else {
+          // السلوك القديم: من غير استهداف = الكل — استهداف = الاسم/المجموعة بس
+          var tIds = parseTargetIds(hw.targetStudentIds)
+          var gIds = parseTargetIds(hw.targetGroupIds)
+          if (tIds.length > 0 || gIds.length > 0) {
+            var byStudent = tIds.indexOf(studentId) !== -1
+            var byGroup = !!studentGroup && gIds.indexOf(studentGroup) !== -1
+            if (!byStudent && !byGroup) continue
+          }
+        }
+        // ===== فلترة الحل والتوقع =====
         var hwDone: any = await db.$queryRawUnsafe('SELECT id FROM HomeworkResult WHERE homeworkId = ? AND studentId = ? LIMIT 1', String(hw.id), studentId) || []
         if (hwDone.length) continue
         var hwBetted: any = await db.$queryRawUnsafe("SELECT id FROM XpBet WHERE examId = ? AND studentId = ? AND status = 'locked' AND targetType = 'homework' LIMIT 1", String(hw.id), studentId) || []
@@ -66,9 +152,8 @@ export async function GET(req: NextRequest) {
           totalQuestions: hwQs.length,
           type: 'homework',
         })
-        hwCount++
       }
-    } catch (e) {}
+    } catch (e3) {}
     return NextResponse.json({ bets, available, xp: Number(profile.xp) || 0 })
   } catch (error) {
     console.error('gamify bet GET error:', error)

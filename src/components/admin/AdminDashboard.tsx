@@ -679,6 +679,63 @@ function StudentsManager({ onStatsRefresh, onViewImage }: { onStatsRefresh: () =
      من /api/admin/reports?type=student وبيملأ القالب بالبلايسهولدرز */
   const [waFor, setWaFor] = useState<Student | null>(null)
 
+  /* ===== (وN9 — طلب المستر الحرفي) أداة الحسابات المكررة من نفس الجهاز:
+     «اي حد عامل حسابين من نفس الجهاز امسحه من كل المنصات» —
+     فحص القاعدة + تجميع اللي بيشاركوا نفس هوية الجهاز/البصمة
+     + حذف نهائي بالحذف المتسلسل الكامل لكل بيانات الطالب ===== */
+  const currentAdminIdDup = useAppStore(function (s) { return (s.currentAdmin && s.currentAdmin.id) || '' })
+  const [dupOpen, setDupOpen] = useState(false)
+  const [dupLoading, setDupLoading] = useState(false)
+  const [dupGroups, setDupGroups] = useState<any[]>([])
+  const [dupBusy, setDupBusy] = useState<string>('')
+
+  const scanDuplicates = async () => {
+    setDupOpen(true); setDupLoading(true); setDupGroups([])
+    try {
+      const res = await fetch('/api/students/duplicates?adminId=' + encodeURIComponent(currentAdminIdDup))
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'خطأ في الفحص')
+      setDupGroups(Array.isArray(data.groups) ? data.groups : [])
+      if (!data.groups || data.groups.length === 0) toast.success('مفيش أي حسابات مكررة من نفس الجهاز — القاعدة نضيفة ✅')
+    } catch (e: any) { toast.error(e.message || 'خطأ في فحص الحسابات المكررة') }
+    setDupLoading(false)
+  }
+
+  const deleteDuplicateSet = async (groupId: number, deleteIds: string[]) => {
+    if (!deleteIds.length) return
+    if (!window.confirm('حذف ' + deleteIds.length + ' حساب مكرر نهائيًا؟ هيتتمسحوا من كل المنصة بكل بياناتهم (نقط/نتايج/إشعارات...) وما هيبقاش موجودين أصلًا.')) return
+    setDupBusy('g' + groupId)
+    try {
+      const res = await fetch('/api/students/duplicates', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminId: currentAdminIdDup, deleteIds }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.ok) throw new Error(data.error || 'خطأ في الحذف')
+      toast.success('تم حذف ' + (data.deleted || deleteIds.length) + ' حساب مكرر نهائيًا من كل المنصة 🗑️')
+      await scanDuplicates()
+      loadStudents(false); onStatsRefresh()
+    } catch (e: any) { toast.error(e.message || 'خطأ في حذف الحسابات المكررة') }
+    setDupBusy('')
+  }
+
+  const deleteOneDuplicate = async (mId: string, mName: string) => {
+    if (!window.confirm('حذف حساب «' + mName + '» نهائيًا؟ هيتتمسح من كل المنصة بكل بياناته وما هيبقاش موجود أصلًا.')) return
+    setDupBusy(mId)
+    try {
+      const res = await fetch('/api/students/duplicates', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminId: currentAdminIdDup, deleteIds: [mId] }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.ok) throw new Error(data.error || 'خطأ في الحذف')
+      toast.success('تم حذف الحساب نهائيًا')
+      await scanDuplicates()
+      loadStudents(false); onStatsRefresh()
+    } catch (e: any) { toast.error(e.message || 'خطأ في الحذف') }
+    setDupBusy('')
+  }
+
   const loadStudents = async (showLoader = true) => {
     if (showLoader) setLoading(true)
     try {
@@ -883,6 +940,17 @@ function StudentsManager({ onStatsRefresh, onViewImage }: { onStatsRefresh: () =
                 {autoApproveBar === null ? '...' : autoApproveBar ? 'مفعّل' : 'متقفل'}
               </span>
             </div>
+            {/* (وN9 — طلب المستر) أداة الحسابات المكررة من نفس الجهاز — فحص + حذف نهائي */}
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 gap-1 text-xs"
+              onClick={scanDuplicates}
+              title="فحص الطلاب اللي عندهم أكتر من حساب على نفس الجهاز"
+            >
+              <UsersRound className="h-3.5 w-3.5" />
+              حسابات مكررة
+            </Button>
             {/* (ز19) فلتر Rejected اتشال — الحذف بقى نهائي حقيقي ومفيش رفض خالص (طلب المستر) */}
           </div>
         </div>
@@ -978,6 +1046,78 @@ function StudentsManager({ onStatsRefresh, onViewImage }: { onStatsRefresh: () =
           </div>
         )}
       </CardContent>
+      {/* (وN9 — طلب المستر) دايلوج الحسابات المكررة من نفس الجهاز — الأدلة + الحذف */}
+      <Dialog open={dupOpen} onOpenChange={setDupOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto custom-scrollbar sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <UsersRound className="h-4 w-4 text-primary" />
+              الحسابات المكررة من نفس الجهاز
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            فحص كل الطلاب اللي بيشاركوا نفس هوية الجهاز أو نفس بصمة الجهاز. الاحتفاظ المقترح = الحساب الأصلي (الأقدم والأكثر دخولًا والمربوط فعلاً بالجهاز). الحذف نهائي من كل المنصة بكل بيانات الطالب.
+          </p>
+          {dupLoading ? (
+            <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
+          ) : dupGroups.length === 0 ? (
+            <p className="rounded-lg border border-emerald-200 bg-emerald-50 dark:border-emerald-900/40 dark:bg-emerald-950/30 px-4 py-6 text-center text-sm font-bold text-emerald-700 dark:text-emerald-300">
+              مفيش أي حسابات مكررة — كل طالب ليه جهازه بس ✅
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {dupGroups.map((g, gi) => (
+                <div key={gi} className="rounded-xl border bg-card p-3">
+                  <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                    <Badge variant="outline" className={g.strength === 'strong' ? 'border-red-300 text-red-600 dark:text-red-400' : 'border-amber-300 text-amber-600 dark:text-amber-400'}>
+                      {g.strength === 'strong' ? 'نفس هوية الجهاز' : 'بصمة متشابهة (محتاج تأكيدك)'}
+                    </Badge>
+                    {g.sameName && <Badge variant="outline" className="border-red-300 text-red-600 dark:text-red-400">نفس الاسم</Badge>}
+                    {g.sameParentPhone && <Badge variant="outline" className="border-red-300 text-red-600 dark:text-red-400">نفس ولي الأمر</Badge>}
+                    <span className="text-muted-foreground">{g.members.length} حسابات</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {g.members.map((m: any) => (
+                      <div key={m.id} className="flex items-center justify-between gap-2 rounded-lg border bg-muted/40 px-2.5 py-1.5">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 text-xs font-bold">
+                            {m.id === g.suggestedKeepId && <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">احتفظ</Badge>}
+                            {m.allowAllDevices && <Badge variant="outline" className="text-[9px]">سماح كل الأجهزة</Badge>}
+                            <span className="truncate">{m.name}</span>
+                            <span className="text-[10px] text-muted-foreground" dir="ltr">{m.phone}</span>
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">
+                            {m.grade || '—'} • {m.loginCount} دخول • اتعمل {m.createdAt ? new Date(m.createdAt).toLocaleDateString('ar-EG') : '—'}
+                          </div>
+                        </div>
+                        {m.id !== g.suggestedKeepId ? (
+                          <Button size="sm" variant="outline" className="h-7 shrink-0 gap-1 border-red-200 text-[11px] text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                            disabled={dupBusy === m.id || dupBusy === 'g' + gi}
+                            onClick={() => deleteOneDuplicate(m.id, m.name)}>
+                            {dupBusy === m.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                            حذف
+                          </Button>
+                        ) : (
+                          <Badge variant="outline" className="shrink-0 text-[9px] text-emerald-600 dark:text-emerald-400">الأصلي</Badge>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {g.suggestedDeleteIds.length > 0 && (
+                    <Button size="sm" variant="outline"
+                      className="mt-2 h-8 w-full gap-1 border-red-200 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                      disabled={dupBusy === 'g' + gi}
+                      onClick={() => deleteDuplicateSet(gi, g.suggestedDeleteIds)}>
+                      {dupBusy === 'g' + gi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                      احذف المكرر تلقائيًا ({g.suggestedDeleteIds.length})
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
       {/* (و81) رسالة واتساب لولي الأمر — نص جاهز قابل للتعديل + إرسال أو نسخ */}
       <WhatsAppParentDialog student={waFor} onOpenChange={(v) => { if (!v) setWaFor(null) }} />
     </Card>
