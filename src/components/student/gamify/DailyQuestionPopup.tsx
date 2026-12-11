@@ -35,11 +35,11 @@ export function DailyQuestionPopup({ studentId, grade, suppressed }: DailyQuesti
   const [result, setResult] = useState<null | { correct: boolean; message: string }>(null)
   const closedRef = useRef(false)
 
-  /* سؤال النهاردة = أول سؤال لسه مكافأتش (التقدم محفوظ من قبل) */
+  /* سؤال النهاردة = أول سؤال لسه مكتملش (اتكافأ أو قفل بالمحاولتين — وN8) */
   const series = state ? state.series : null
   const day = state ? Number(state.unlockedDay) || 0 : 0
   const pending: GamifyQuestion[] = state
-    ? (state.dayQuestions || []).filter(function (q) { return !q.alreadyRewarded })
+    ? (state.dayQuestions || []).filter(function (q) { return !q.alreadyRewarded && !q.locked })
     : []
 
   const dismissed = state ? !!state.popupDismissed : false
@@ -107,7 +107,7 @@ export function DailyQuestionPopup({ studentId, grade, suppressed }: DailyQuesti
           try {
             const re = await fetch('/api/gamify/state?studentId=' + encodeURIComponent(studentId), { cache: 'no-store' })
             const reData = await re.json()
-            const stillPending = (reData && reData.dayQuestions || []).filter(function (q: GamifyQuestion) { return !q.alreadyRewarded })
+            const stillPending = (reData && reData.dayQuestions || []).filter(function (q: GamifyQuestion) { return !q.alreadyRewarded && !q.locked })
             if (stillPending.length === 0) { closedRef.current = true; setVisible(false) }
           } catch (e) {}
         }, 1600)
@@ -150,6 +150,8 @@ export function DailyQuestionPopup({ studentId, grade, suppressed }: DailyQuesti
                 </p>
                 <p className="text-[10px] text-zinc-400 flex items-center gap-1 flex-wrap">
                   <span className="inline-flex items-center gap-0.5"><Zap className="h-3 w-3 text-amber-400" /> +{current.xpReward} XP لو صح</span>
+                  {/* (وN8) المحاولات المتبقية واضحة — طلب المستر: محاولتين لكل سؤال */}
+                  {typeof current.attemptsLeft === 'number' && current.attemptsLeft === 1 && <span className="font-bold text-orange-400">محاولة واحدة باقية!</span>}
                   {remaining > 1 && <span className="text-zinc-500">• باقي {remaining} أسئلة النهاردة</span>}
                 </p>
               </div>
@@ -163,6 +165,30 @@ export function DailyQuestionPopup({ studentId, grade, suppressed }: DailyQuesti
             >
               <X className="h-4 w-4 text-zinc-300" />
             </button>
+          </div>
+
+          {/* (وN8) شريط تقدم الدور — نقاط 1..10 زي طلب المستر: «حل دور» من 10 أيام */}
+          <div className="mb-2 flex items-center justify-center gap-1" aria-label={'تقدم الدور: اليوم ' + day + ' من ' + (series.totalDays || 10)}>
+            {Array.from({ length: Math.max(1, Math.min(20, Number(series.totalDays) || 10)) }, function (_, i) {
+              const n = i + 1
+              const done = n < day
+              const active = n === day
+              return (
+                <span
+                  key={'dot' + n}
+                  className={
+                    'flex h-5 min-w-5 items-center justify-center rounded-full border px-1 text-[9px] font-extrabold transition-colors ' +
+                    (active
+                      ? 'border-amber-400 bg-amber-400 text-zinc-950 shadow-[0_0_8px_rgba(245,158,11,0.6)]'
+                      : done
+                        ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
+                        : 'border-zinc-700 bg-zinc-900 text-zinc-600')
+                  }
+                >
+                  {done ? '✓' : n}
+                </span>
+              )
+            })}
           </div>
 
           {/* نتيجة الإجابة السابقة */}

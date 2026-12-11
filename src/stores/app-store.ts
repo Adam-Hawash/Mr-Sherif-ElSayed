@@ -309,7 +309,23 @@ export const useAppStore = create<AppState>((set) => ({
   setCurrentStudent: (student) => {
     try {
       if (typeof window !== 'undefined') {
-        if (student) localStorage.setItem('mg_student', JSON.stringify(student))
+        if (student) {
+          localStorage.setItem('mg_student', JSON.stringify(student))
+          /* (2026-وN8) ختم آخر يوم دخول بتوقيت القاهرة — عشان بوش السخّة
+             على الهيلو يعرف «الطلاب اللي ما فتحوش من النهارده» ويقولهم:
+             «اعمل تسجيل دخول دلوقتي، خش حل السؤال وهتكسب نقاط…» */
+          var cairoDay = ''
+          try {
+            cairoDay = new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'Africa/Cairo',
+              year: 'numeric', month: '2-digit', day: '2-digit',
+            }).format(new Date())
+          } catch (eD) {
+            cairoDay = new Date().toISOString().slice(0, 10)
+          }
+          localStorage.setItem('mg_last_login_day', cairoDay)
+          try { localStorage.removeItem('mg_teaser_dismiss_day') } catch (eR) {}
+        }
         else localStorage.removeItem('mg_student')
       }
     } catch (e) {}

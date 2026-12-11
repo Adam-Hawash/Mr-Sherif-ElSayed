@@ -127,6 +127,8 @@ export async function ensureGamifyTables(): Promise<void> {
     'CREATE INDEX IF NOT EXISTS idx_xp_ledger_student ON XpLedger(studentId, createdAt)',
     // رهانات XP — الطالب يتنبأ بعدد الإجابات الصحيحة قبل الامتحان **أو الواجب**
     // (ج2: «المراهنات تبقى على الواجبات والامتحانات، تبقى على الاثنين»)
+    // (وN8) قواعد سؤال اليوم بطلب المستر: الصح = 20 XP، الغلط = 5 XP تهدئة،
+    //   وكل سؤال له محاولتين بس — بعد تاني غلط السؤال يتقفل بيومه
     'CREATE TABLE IF NOT EXISTS XpBet (id TEXT PRIMARY KEY, studentId TEXT NOT NULL, examId TEXT NOT NULL, examTitle TEXT NOT NULL DEFAULT "", stake REAL NOT NULL DEFAULT 0, prediction REAL NOT NULL DEFAULT 0, totalQuestions INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT "locked", payout REAL NOT NULL DEFAULT 0, actual REAL, settledAt DATETIME, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     // (ج2) عمود نوع الهدف — exam أو homework — عمود متسامح للداتا القديمة (كلها امتحانات)
     // + جدول إخفاء إشعار السؤال بالـ X — «لما بدوس على الـ X ما بتبقاش موجودة»
@@ -146,6 +148,9 @@ export async function ensureGamifyTables(): Promise<void> {
   // (ت1) أيام المستر اليدوية — المستر بيحدد تاريخ كل يوم بإيده (طلب المستر:
   //   «عاوز احدد الايام بايدي الايام بتاعتي بايدي») — JSON {"1":"2026-10-25",...}
   try { await db.$executeRawUnsafe("ALTER TABLE ChallengeSeries ADD COLUMN dayDates TEXT NOT NULL DEFAULT ''") } catch (e) { /* موجود أصلًا */ }
+  // (وN8) محاولات السؤال + نقاط التهدئة — أعمدة متسامحة مع أي قاعدة قديمة
+  try { await db.$executeRawUnsafe('ALTER TABLE GamifyAttempt ADD COLUMN attemptCount INTEGER NOT NULL DEFAULT 0') } catch (e) { /* موجود أصلًا */ }
+  try { await db.$executeRawUnsafe('ALTER TABLE GamifyAttempt ADD COLUMN consoled INTEGER NOT NULL DEFAULT 0') } catch (e) { /* موجود أصلًا */ }
   _tablesReady = true
   try { await seedDefaultBadges() } catch (e) {}
 }
@@ -232,16 +237,99 @@ export async function getOrCreateProfile(studentId: string, grade?: string): Pro
 /** إضافة/خصم XP + كتابتها في الدفتر */
 export async function awardXp(studentId: string, source: string, amount: number, note?: string): Promise<void> {
   await ensureGamifyTables()
+  /* (وN12) درس اللوحة الفاضية والناس كتير حلت: الكتابتين كانوا في try واحد —
+     أي فشل في دفتر XpLedger (شكل قديم/جدول ناقص) كان بيفشّل تحديث رصيد
+     GamifyProfile كمان → الطالب بيحل ونقطه عمرها ما بتظهر في أي لوحة.
+     بقت كل كتابة متسامحة لوحدها + إصلاح شكل الدفتر ذاتيًا */
   try {
     await db.$executeRawUnsafe(
       'INSERT INTO XpLedger (id, studentId, source, amount, note) VALUES (?, ?, ?, ?, ?)',
       id(), studentId, source, amount, String(note || '').slice(0, 200)
     )
+  } catch (e) {
+    console.error('[gamify] XpLedger insert fail (healing):', e)
+    try { await ensureXpLedgerShape() } catch (eH) {}
+    try {
+      await db.$executeRawUnsafe(
+        'INSERT INTO XpLedger (id, studentId, source, amount, note) VALUES (?, ?, ?, ?, ?)',
+        id(), studentId, source, amount, String(note || '').slice(0, 200)
+      )
+    } catch (e2) {}
+  }
+  try {
+    /* (وN12) UPSERT — الطالب اللي بيحل التحدي الجديد قبل ما يمس أي حاجة
+       في النظام القديم عمره ما كان بيتعمل ليه صف GamifyProfile، فالـ UPDATE
+       بيتأثر بـ 0 صفوف ونقطه بتضيع من رصيده (واللوحة) — بنتأكد إن الصف موجود الأول */
+    await getOrCreateProfile(studentId)
     await db.$executeRawUnsafe(
       'UPDATE GamifyProfile SET xp = xp + ?, updatedAt = CURRENT_TIMESTAMP WHERE studentId = ?',
       amount, studentId
     )
-  } catch (e) { console.error('[gamify] awardXp fail', e) }
+  } catch (e) { console.error('[gamify] GamifyProfile xp update fail (ignored):', e) }
+}
+
+/* (وN12) شفاء شكل دفتر XP — لو الجدول القديم شكله مختلف الـ INSERT بيفشل
+   بصمت والأرصدة كلها بتقف — نفس درس Notification (و97) بالحرف.
+   الدفتر سجل فقط — أعادته بيخسرش أي رصيد (الأرصدة في GamifyProfile وXpStreakState) */
+var _xpLedgerHealed = false
+export async function ensureXpLedgerShape(force?: boolean): Promise<void> {
+  if (_xpLedgerHealed && !force) return
+  try {
+    var cols: any = await db.$queryRawUnsafe('PRAGMA table_info(XpLedger)')
+    var names: string[] = (cols || []).map(function (c: any) { return String(c && c.name || '').toLowerCase() })
+    var need = ['id', 'studentid', 'source', 'amount', 'note', 'createdat']
+    if (names.length > 0 && !need.every(function (n) { return names.indexOf(n) !== -1 })) {
+      console.warn('[gamify] XpLedger shape mismatch — rebuilding (cols: ' + names.join(',') + ')')
+      try { await db.$executeRawUnsafe('DROP TABLE XpLedger') } catch (eD) {}
+      try {
+        await db.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS XpLedger (id TEXT PRIMARY KEY, studentId TEXT NOT NULL, source TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT "", createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)')
+        try { await db.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS idx_xp_ledger_student ON XpLedger(studentId, createdAt)') } catch (eI) {}
+      } catch (eC) {}
+    }
+    _xpLedgerHealed = true
+  } catch (e) { /* أول فشل = الجدول ناقص أصلاً — ensureGamifyTables بيعمله */ }
+}
+
+/* (وN8) تطبيع الصف العربي — نفس منطق واجهة الواجبات بالحرف:
+   «الصف الثالث الاعدادي» = «تالتة إعدادي» = «تالتة اعدادي» */
+export function normalizeGradeAr(grade: string): string {
+  if (!grade) return ''
+  var g = String(grade).trim()
+  g = g.replace(/^الصف\s+/i, '')
+  g = g.replace(/الاعدادي/gi, 'إعدادي')
+  g = g.replace(/الإعدادي/gi, 'إعدادي')
+  g = g.replace(/الابتدائي/gi, 'ابتدائي')
+  g = g.replace(/الأبتدائي/gi, 'ابتدائي')
+  g = g.replace(/البكالوريا/gi, 'بكالوريا')
+  g = g.replace(/بكالوريا/gi, 'بكالوريا')
+  if (g.indexOf('أولى') !== -1 || g.indexOf('اولى') !== -1 || g.indexOf('الأول') !== -1) g = 'أولى'
+  if (g.indexOf('تانية') !== -1 || g.indexOf('الثاني') !== -1) g = 'تانية'
+  if (g.indexOf('تالتة') !== -1 || g.indexOf('التالث') !== -1 || g.indexOf('الثالث') !== -1) g = 'تالتة'
+  if (g.indexOf('الرابع') !== -1 || g.indexOf('رابعة') !== -1) g = 'الرابع'
+  if (g.indexOf('الخامس') !== -1 || g.indexOf('خامسة') !== -1) g = 'الخامس'
+  if (g.indexOf('السادس') !== -1 || g.indexOf('سادسة') !== -1) g = 'السادس'
+  if (g === 'أولى' && grade.indexOf('عداد') !== -1) g = 'أولى إعدادي'
+  if (g === 'تانية' && grade.indexOf('عداد') !== -1) g = 'تانية إعدادي'
+  if (g === 'تالتة' && grade.indexOf('عداد') !== -1) g = 'تالتة إعدادي'
+  if (g === 'أولى' && grade.indexOf('كالور') !== -1) g = 'أولى بكالوريا'
+  if (g === 'الرابع' && grade.indexOf('ابتداء') === -1 && grade.indexOf('كالور') === -1 && grade.indexOf('عداد') === -1) g = 'الرابع ابتدائي'
+  if (g === 'الخامس' && grade.indexOf('ابتداء') === -1 && grade.indexOf('كالور') === -1 && grade.indexOf('عداد') === -1) g = 'الخامس ابتدائي'
+  if (g === 'السادس' && grade.indexOf('ابتداء') === -1 && grade.indexOf('كالور') === -1 && grade.indexOf('عداد') === -1) g = 'السادس ابتدائي'
+  if (g === 'الرابع' && grade.indexOf('ابتدائ') !== -1) g = 'الرابع ابتدائي'
+  if (g === 'الخامس' && grade.indexOf('ابتدائ') !== -1) g = 'الخامس ابتدائي'
+  if (g === 'السادس' && grade.indexOf('ابتدائ') !== -1) g = 'السادس ابتدائي'
+  return g.trim()
+}
+
+/* (وN8) تطابق مرن بين صيغتين للصف — الكلمة المفتاحية الأولى تكفي */
+export function gradeNamesMatch(a: string, b: string): boolean {
+  var na = normalizeGradeAr(a)
+  var nb = normalizeGradeAr(b)
+  if (!na || !nb) return true /* فاضي = عام */
+  if (na === nb) return true
+  var fa = na.split(' ')[0]
+  var fb = nb.split(' ')[0]
+  return !!fa && !!fb && (fa === fb || na.indexOf(fb) !== -1 || nb.indexOf(fa) !== -1)
 }
 
 /* ----------------------------- السلسلة النشطة ----------------------------- */
@@ -249,17 +337,32 @@ export async function awardXp(studentId: string, source: string, amount: number,
 export async function getActiveSeries(grade: string): Promise<any | null> {
   await ensureGamifyTables()
   try {
-    var rows: any = await db.$queryRawUnsafe(
-      'SELECT * FROM ChallengeSeries WHERE grade = ? AND active = 1 ORDER BY createdAt DESC LIMIT 1',
-      grade
-    )
-    if (rows && rows.length) return rows[0]
-    // احتياطي: أول سلسلة نشطة عامة (لو المستر نزّلها لكل الصفوف)
-    var any: any = await db.$queryRawUnsafe(
-      "SELECT * FROM ChallengeSeries WHERE grade IN ('', '*', 'all') AND active = 1 ORDER BY createdAt DESC LIMIT 1"
-    )
-    return (any && any[0]) || null
+    var g = String(grade || '').trim()
+    /* 1) تطابق تام أولاً — أسرع مسار */
+    try {
+      var rows: any = await db.$queryRawUnsafe(
+        'SELECT * FROM ChallengeSeries WHERE grade = ? AND active = 1 ORDER BY createdAt DESC LIMIT 1',
+        g
+      )
+      if (rows && rows.length) return rows[0]
+    } catch (e0) {}
+    /* 2) (وN8) تطابق مرن — درجات الطلاب بتتخزن بصيغ مختلفة
+       («الصف الثالث الاعدادي» vs «تالتة إعدادي») والمطابقة الصارمة
+       كانت بتخلي التحدي **مخفي تمامًا** عن طلاب صحيحين — ده كان سبب
+       «اللوحة بتقول مفيش وفي ناس كتير حلت» */
+    try {
+      var all: any = await db.$queryRawUnsafe(
+        'SELECT * FROM ChallengeSeries WHERE active = 1 ORDER BY createdAt DESC LIMIT 30'
+      )
+      for (var i = 0; i < (all || []).length; i++) {
+        var s = all[i]
+        var sg = String(s.grade || '').trim()
+        if (sg === '' || sg === '*' || sg === 'all') return s /* سلسلة عامة */
+        if (g && gradeNamesMatch(sg, g)) return s
+      }
+    } catch (e1) {}
   } catch (e) { return null }
+  return null
 }
 
 export async function getSeriesQuestions(seriesId: string): Promise<any[]> {
@@ -292,6 +395,10 @@ export async function computeStudentState(studentId: string, grade: string): Pro
   var series = await getActiveSeries(grade)
   var byDay: Record<number, any[]> = {}
   var rewardedQids = new Set<string>()
+  // (وN8) المحاولات لكل سؤال + المكتمل (اتكافأ أو خلص محاولاته بالتهدئة) —
+  //   زي هدية FIFA اليومية: بتلعب تحدي اليوم بأي نتيجة → اليوم خلص والستريك بيتحفظ
+  var attemptByQ: Record<string, any> = {}
+  var completedQids = new Set<string>()
   var maxDay = 10
   var dayDates: Record<number, string> = {}
   var scheduledMode = false
@@ -302,13 +409,37 @@ export async function computeStudentState(studentId: string, grade: string): Pro
       if (!byDay[dn0]) byDay[dn0] = []
       byDay[dn0].push(q0)
     }
+    // (وN8) كل محاولات الحقبة — عشان المحاولات المتبقية + القفل بعد محاولتين
+    var attemptsLoaded = false
     try {
       var attempts0: any = await db.$queryRawUnsafe(
-        'SELECT questionId FROM GamifyAttempt WHERE seriesId = ? AND studentId = ? AND epoch = ? AND rewarded = 1',
+        'SELECT questionId, correct, rewarded, consoled, attemptCount FROM GamifyAttempt WHERE seriesId = ? AND studentId = ? AND epoch = ?',
         series.id, studentId, Number(profile.epoch) || 0
       ) || []
-      for (var a0 of attempts0) rewardedQids.add(String(a0.questionId))
+      for (var a0 of attempts0) {
+        var qid0 = String(a0.questionId)
+        var rc = Number(a0.rewarded) === 1
+        var cc = Number(a0.consoled) === 1
+        var ac = Number(a0.attemptCount) || 0
+        if (rc) rewardedQids.add(qid0)
+        attemptByQ[qid0] = { rewarded: rc, consoled: cc, attempts: ac }
+        if (rc || cc || ac >= MAX_ATTEMPTS_PER_QUESTION) completedQids.add(qid0)
+      }
+      attemptsLoaded = true
     } catch (e) {}
+    if (!attemptsLoaded) {
+      // احتياطي — قاعدة قديمة من غير الأعمدة الجديدة: نقرأ المكافأ بس
+      try {
+        var attempts2: any = await db.$queryRawUnsafe(
+          'SELECT questionId FROM GamifyAttempt WHERE seriesId = ? AND studentId = ? AND epoch = ? AND rewarded = 1',
+          series.id, studentId, Number(profile.epoch) || 0
+        ) || []
+        for (var a2 of attempts2) {
+          rewardedQids.add(String(a2.questionId))
+          completedQids.add(String(a2.questionId))
+        }
+      } catch (e2) {}
+    }
     maxDay = Number(series.totalDays) || 10
     dayDates = parseDayDates(series.dayDates)
     for (var k in dayDates) { if (String(dayDates[k] || '').length === 10) { scheduledMode = true; break } }
@@ -336,7 +467,7 @@ export async function computeStudentState(studentId: string, grade: string): Pro
         var mdn = Number(md)
         var med = effDayDate(mdn)
         if (!med || med <= profile.lastActiveDate || med >= today) continue
-        var solvedThatDay = (byDay[mdn] || []).some(function (qq: any) { return rewardedQids.has(String(qq.id)) })
+        var solvedThatDay = (byDay[mdn] || []).some(function (qq: any) { return completedQids.has(String(qq.id)) })
         if (!solvedThatDay) { missedScheduled = true; break }
       }
       if (!missedScheduled) gap = 1 // مفيش تحدي مطلوب فات — مفيش عقوبة
@@ -409,40 +540,39 @@ export async function computeStudentState(studentId: string, grade: string): Pro
       }
     } else {
       // التتابع القديم — أول يوم مش مكتمل في الحقبة الحالية
+      // (وN8) المكتمل = اتكافأ **أو** خلص محاولاته (تهدئة) — يوم التهدئة بيعدي عادي
       for (var d = 1; d <= maxDay; d++) {
         var dq = byDay[d] || []
         if (dq.length === 0) continue // يوم فاضي — نعدّي عليه
-        var allDone = dq.every(function (qq: any) { return rewardedQids.has(String(qq.id)) })
+        var allDone = dq.every(function (qq: any) { return completedQids.has(String(qq.id)) })
         if (!allDone) { unlockedDay = d; break }
         unlockedDay = d
       }
       if (unlockedDay < maxDay && unlockedDay >= 1 && (byDay[unlockedDay] || []).length) {
         // مكتمل؟ اللي بعده هو المفتوح
         var cur = byDay[unlockedDay] || []
-        var curAllDone = cur.every(function (qq: any) { return rewardedQids.has(String(qq.id)) })
+        var curAllDone = cur.every(function (qq: any) { return completedQids.has(String(qq.id)) })
         if (curAllDone && unlockedDay < maxDay) unlockedDay = unlockedDay + 1
       }
     }
     dayQuestions = (byDay[unlockedDay] || []).map(function (qq: any) {
       // الأمان: ممنوع نرجّع الإجابة الصح للطالب — نرجّع بس المحتوى
+      var att = attemptByQ[String(qq.id)]
+      var attCount = att ? Number(att.attempts) || 0 : 0
+      var isRewarded = rewardedQids.has(String(qq.id))
       return {
         id: String(qq.id), dayNumber: Number(qq.dayNumber), text: String(qq.text || ''),
         options: safeParse(qq.options, []), xpReward: Number(qq.xpReward) || 20,
         difficulty: String(qq.difficulty || 'normal'),
-        alreadyRewarded: rewardedQids.has(String(qq.id)),
+        alreadyRewarded: isRewarded,
+        // (وN8) قفل السؤال بعد المحاولتين — والتهدئة خُدت مرة واحدة بس
+        locked: completedQids.has(String(qq.id)),
+        attemptsLeft: Math.max(0, MAX_ATTEMPTS_PER_QUESTION - attCount),
       }
     })
     todayTotal = dayQuestions.length
-    // محاولات النهاردة على أسئلة اليوم المفتوح
-    var todayAttempts: any = []
-    try {
-      todayAttempts = await db.$queryRawUnsafe(
-        'SELECT questionId FROM GamifyAttempt WHERE seriesId = ? AND studentId = ? AND epoch = ? AND dateKey = ? AND correct = 1',
-        series.id, studentId, Number(profile.epoch) || 0, today
-      ) || []
-    } catch (e) {}
-    var todaySet = new Set(todayAttempts.map(function (a: any) { return String(a.questionId) }))
-    todayAnsweredCount = dayQuestions.filter(function (qq: any) { return todaySet.has(qq.id) }).length
+    // (وN8) المنتهي النهاردة = سؤال اتقفل (اتكافأ أو خلصت محاولاته بالتهدئة)
+    todayAnsweredCount = dayQuestions.filter(function (qq: any) { return qq.locked }).length
   }
 
   // 4) صندوق الكنز — كولداون 24 ساعة
@@ -568,7 +698,11 @@ export function parseDayDates(raw: any): Record<number, string> {
   return out
 }
 
-export var DEFAULT_PRIZE_TEXT = '⚠️ الأسئلة دي عليها جوائز مادية قوية من المستر — اللي يجمع أعلى نقاط يكسب الجائزة الكبرى من مستر شريف السيد 💰'
+/* (وN8) الجايزة بكلام المستر الحرفي — 200 جنيه كاش لأعلى واحد نقاط */
+export var DEFAULT_PRIZE_TEXT = '💰 جايزة الدور: 200 جنيه كاش من مستر شريف السيد — لأعلى واحد يجمع نقاط في نهاية الدور!'
+/* (وN8) قواعد المحاولات — بطلب المستر: كل سؤال له محاولتين، والغلط يجيب 5 نقاط تهدئة */
+export var MAX_ATTEMPTS_PER_QUESTION = 2
+export var CONSOLATION_XP = 5
 
 function safeParse(raw: any, fallback: any): any {
   try {
@@ -629,36 +763,55 @@ export async function answerQuestion(opts: {
     ) || []
   } catch (e) { prev = [] }
 
-  var xpEarned = 0
+  /* (وN8) قواعد المحاولتين بطلب المستر:
+     • الصح = 20 XP (أو مكافأة السؤال) — مرة واحدة لكل سؤال في الحقبة
+     • أول غلط = محاولة تانية متاحة، مفيش نقاط
+     • تاني غلط = 5 XP تهدئة (مرة واحدة) والسؤال يتقفل
+     • إتمام السؤال بأي نتيجة بيعدّ اليوم منتهي (الستريك بيتحفظ زي هدية FIFA) */
+  var prevCount = (prev && prev.length) ? (Number(prev[0].attemptCount) || 0) : 0
+  var prevConsoled = (prev && prev.length) ? (Number(prev[0].consoled) === 1) : false
   var alreadyRewarded = !!(prev && prev.length && Number(prev[0].rewarded) === 1)
+  var newCount = prevCount + 1
 
+  var xpEarned = 0
+  var consolation = false
   if (correct && !alreadyRewarded) {
     xpEarned = Number(q.xpReward) || 20
+  } else if (!correct && !alreadyRewarded && !prevConsoled && newCount >= MAX_ATTEMPTS_PER_QUESTION) {
+    xpEarned = CONSOLATION_XP
+    consolation = true
   }
+  var completed = correct || alreadyRewarded || consolation || prevConsoled
 
   if (prev && prev.length) {
     var newRewarded = (correct || alreadyRewarded) ? 1 : Number(prev[0].rewarded) || 0
     var newXp = alreadyRewarded ? Number(prev[0].xp) : xpEarned
+    var newConsoled = (prevConsoled || consolation) ? 1 : 0
     await db.$executeRawUnsafe(
-      'UPDATE GamifyAttempt SET correct = ?, rewarded = ?, xp = ?, dateKey = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
-      correct ? 1 : 0, newRewarded, newXp, today, String(prev[0].id)
+      'UPDATE GamifyAttempt SET correct = ?, rewarded = ?, xp = ?, consoled = ?, attemptCount = ?, dateKey = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
+      correct ? 1 : 0, newRewarded, newXp, newConsoled, newCount, today, String(prev[0].id)
     )
   } else {
     await db.$executeRawUnsafe(
-      'INSERT INTO GamifyAttempt (id, seriesId, studentId, questionId, dayNumber, epoch, correct, rewarded, xp, dateKey) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO GamifyAttempt (id, seriesId, studentId, questionId, dayNumber, epoch, correct, rewarded, xp, consoled, attemptCount, dateKey) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id(), opts.seriesId, opts.studentId, opts.questionId, Number(q.dayNumber) || 1, Number(profile.epoch) || 0,
-      correct ? 1 : 0, correct ? 1 : 0, xpEarned, today
+      correct ? 1 : 0, correct ? 1 : 0, xpEarned, consolation ? 1 : 0, newCount, today
     )
   }
 
-  // XP مرة واحدة بس لكل سؤال في الحقبة
+  // XP مرة واحدة بس لكل سؤال في الحقبة — صح كامل أو تهدئة بعد المحاولتين
   if (xpEarned > 0) {
-    await awardXp(opts.studentId, 'daily_challenge', xpEarned, 'سؤال اليوم ' + String(q.dayNumber))
+    await awardXp(
+      opts.studentId,
+      consolation ? 'daily_consolation' : 'daily_challenge',
+      xpEarned,
+      (consolation ? 'تهدئة سؤال اليوم ' : 'سؤال اليوم ') + String(q.dayNumber)
+    )
   }
 
-  // الستريك — أول إجابة صح في اليوم بتحدّثه
+  // (وN8) الستريك — إتمام السؤال بأي نتيجة (صح أو تهدئة) بيحدّثه زي هدية FIFA اليومية
   var streakMsg = ''
-  if (correct) {
+  if (completed) {
     if (profile.lastActiveDate === today) {
       // كمل — مفيش تغيير
     } else if (profile.lastActiveDate === cairoYesterday()) {
@@ -677,13 +830,26 @@ export async function answerQuestion(opts: {
     }
   }
 
+  var attemptsLeftAfter = Math.max(0, MAX_ATTEMPTS_PER_QUESTION - newCount)
+  var message: string
+  if (correct) {
+    message = xpEarned > 0
+      ? '✅ إجابة صحيحة! كسبت ' + xpEarned + ' XP' + (streakMsg ? ' — ' + streakMsg : '')
+      : '✅ إجابة صحيحة! (السؤال ده اتكافأت عليه قبل كده)'
+  } else if (consolation) {
+    message = '💪 خلصت المحاولتين — خدت ' + CONSOLATION_XP + ' XP تهدئة! راجع الدرس وارجع أقوى في سؤال بكرة 🎯' + (streakMsg ? ' ' + streakMsg : '')
+  } else {
+    message = '❌ إجابة غير صحيحة — ' + (attemptsLeftAfter === 1 ? 'باقي محاولة واحدة أخيرة، ركّز! 🔥' : 'جرّب تاني، الكسب لسه قدامك! 💪')
+  }
+
   return {
     ok: true, correct,
     xpEarned,
     alreadyRewarded,
-    message: correct
-      ? (xpEarned > 0 ? '✅ إجابة صحيحة! كسبت ' + xpEarned + ' XP' + (streakMsg ? ' — ' + streakMsg : '') : '✅ إجابة صحيحة! (السؤال ده اتكافأت عليه قبل كده)')
-      : '❌ إجابة غير صحيحة — مفيش XP النهاردة على السؤال ده. راجع وجرّب تاني، الكسب لسه قدامك! 💪',
+    consolation,
+    completed,
+    attemptsLeft: attemptsLeftAfter,
+    message,
   }
 }
 
@@ -767,27 +933,18 @@ export async function placeBet(opts: {
   if (Number(profile.xp) < stake) return { ok: false, error: 'مش معاك XP كفاية للمشاركة دي' }
 
   // الهدف لازم يكون من نفس الصف وماكانش الطالب سلّمه
-  var targetTitle = ''
-  var totalQ = 10
+  // (وN8) العدد من دالة مشتركة — واجب مكتوب من غير MCQ بيتقبل برضه (عدد افتراضي 10)
+  var targetInfo = await deriveTargetQuestionCount(targetType, opts.examId)
+  if (targetInfo.count <= 0) {
+    return { ok: false, error: targetType === 'homework' ? 'الواجب مش موجود' : 'الامتحان مش موجود' }
+  }
+  var targetTitle = targetInfo.title
+  var totalQ = targetInfo.count
   if (targetType === 'homework') {
-    var hwRows: any = await db.$queryRawUnsafe('SELECT id, title, questions FROM Homework WHERE id = ?', opts.examId)
-    if (!hwRows || !hwRows.length) return { ok: false, error: 'الواجب مش موجود' }
-    targetTitle = String(hwRows[0].title || 'واجب')
-    try {
-      var hwQs = safeParse(hwRows[0].questions, [])
-      if (Array.isArray(hwQs) && hwQs.length > 0) totalQ = hwQs.length
-    } catch (e) {}
     var hwDone: any = []
     try { hwDone = await db.$queryRawUnsafe('SELECT id FROM HomeworkResult WHERE homeworkId = ? AND studentId = ?', opts.examId, opts.studentId) } catch (e) {}
     if (hwDone && hwDone.length) return { ok: false, error: 'سلّمت الواجب ده بالفعل — التوقع بيقفل بعد التسليم!' }
   } else {
-    var examRows: any = await db.$queryRawUnsafe('SELECT id, title, questions FROM Exam WHERE id = ?', opts.examId)
-    if (!examRows || !examRows.length) return { ok: false, error: 'الامتحان مش موجود' }
-    targetTitle = String(examRows[0].title || 'امتحان')
-    try {
-      var qs = safeParse(examRows[0].questions, [])
-      if (Array.isArray(qs) && qs.length > 0) totalQ = qs.length
-    } catch (e) {}
     var hasResult: any = []
     try {
       hasResult = await db.$queryRawUnsafe('SELECT id FROM ExamResult WHERE examId = ? AND studentId = ?', opts.examId, opts.studentId)
@@ -998,21 +1155,121 @@ export async function checkBadges(studentId: string, grade?: string): Promise<vo
 
 /* ----------------------------- لوحات الترتيب ----------------------------- */
 
-/** لوحة XP — منفصلة تمامًا عن النقاط الدراسية */
+/** لوحة XP — منفصلة تمامًا عن النقاط الدراسية
+ *  (وN8) إصلاح «اللوحة بتاعت الاكس بي بتقول مفيش وفي ناس كتير حلت»:
+ *  3 محاولات قراءة متسامحة — أي مصدر فيه نقاط يرجّع ترتيب فوري:
+ *    1) كاش GamifyProfile (الأسرع)
+ *    2) دفتر XpLedger (مصدر كل نقطة — بيتصلح لو الكاش ناقص أو فاسد)
+ *    3) محاولات التحدي نفسها (GamifyAttempt) — آخر خط أمان
+ *  + توسيع حالات الطالب المقبولة ('approved','paid','active') زي باقي المنصة */
 export async function xpLeaderboard(limit?: number): Promise<any[]> {
+  var lim = Math.min(Number(limit) || 10, 50)
   try {
     await ensureGamifyTables()
-    var rows: any = await db.$queryRawUnsafe(
-      'SELECT s.name, s.grade, gp.xp, gp.streak, gp.bestStreak ' +
-      'FROM GamifyProfile gp INNER JOIN Student s ON s.id = gp.studentId ' +
-      "WHERE s.status IN ('approved','paid') AND gp.xp > 0 " +
-      'ORDER BY gp.xp DESC, gp.bestStreak DESC LIMIT ?',
-      Math.min(Number(limit) || 10, 50)
-    ) || []
-    return rows.map(function (r: any, i: number) {
-      return { rank: i + 1, name: String(r.name || 'طالب'), grade: String(r.grade || ''), xp: Math.round(Number(r.xp) || 0), streak: Number(r.streak) || 0, bestStreak: Number(r.bestStreak) || 0 }
-    })
+    /* المحاولة 1 — كاش الملف */
+    try {
+      var rows: any = await db.$queryRawUnsafe(
+        'SELECT s.name, s.grade, gp.xp, gp.streak, gp.bestStreak ' +
+        'FROM GamifyProfile gp INNER JOIN Student s ON s.id = gp.studentId ' +
+        "WHERE s.status IN ('approved','paid','active') AND gp.xp > 0 " +
+        'ORDER BY gp.xp DESC, gp.bestStreak DESC LIMIT ?',
+        lim
+      ) || []
+      if (rows.length) return rows.map(mapXpRow)
+    } catch (e1) {}
+    /* المحاولة 2 — دفتر XP (كل نقطة مسجلة هنا حتى لو الكاش ما اتحدثش) */
+    try {
+      var led: any = await db.$queryRawUnsafe(
+        'SELECT s.name, s.grade, SUM(xl.amount) AS xpTotal ' +
+        'FROM XpLedger xl INNER JOIN Student s ON s.id = xl.studentId ' +
+        "WHERE s.status IN ('approved','paid','active') " +
+        'GROUP BY xl.studentId, s.name, s.grade ' +
+        'HAVING SUM(xl.amount) > 0 ' +
+        'ORDER BY xpTotal DESC LIMIT ?',
+        lim
+      ) || []
+      if (led.length) {
+        return led.map(function (r: any, i: number) {
+          return { rank: i + 1, name: String(r.name || 'طالب'), grade: String(r.grade || ''), xp: Math.round(Number(r.xpTotal) || 0), streak: 0, bestStreak: 0 }
+        })
+      }
+    } catch (e2) {}
+    /* المحاولة 3 — من محاولات التحدي مباشرة (صح = نقاط السؤال، تهدئة = 5) */
+    try {
+      var att: any = await db.$queryRawUnsafe(
+        'SELECT s.name, s.grade, ' +
+        'SUM(CASE WHEN ga.correct = 1 THEN COALESCE(NULLIF(ga.xp, 0), 20) ELSE (CASE WHEN ga.consoled = 1 THEN 5 ELSE 0 END) END) AS xpTotal ' +
+        'FROM GamifyAttempt ga INNER JOIN Student s ON s.id = ga.studentId ' +
+        "WHERE s.status IN ('approved','paid','active') " +
+        'GROUP BY ga.studentId, s.name, s.grade ' +
+        'HAVING xpTotal > 0 ' +
+        'ORDER BY xpTotal DESC LIMIT ?',
+        lim
+      ) || []
+      if (att.length) {
+        return att.map(function (r: any, i: number) {
+          return { rank: i + 1, name: String(r.name || 'طالب'), grade: String(r.grade || ''), xp: Math.round(Number(r.xpTotal) || 0), streak: 0, bestStreak: 0 }
+        })
+      }
+    } catch (e3) {}
+    /* المحاولة 4 (وN12) — نقاط تحدي الستريك الجديد (XpStreakState) —
+       ده النظام اللي الطلاب بيحلوا فيه فعلًا (ر29)، فلو الكاش والدفتر
+       مش متخسنين لأي سبب، اللوحة بتظهر فورًا من نقاط النظام الجديد.
+       وبنجمع معها أي XP قديم موجود في الملف لو الملف شغال */
+    try {
+      var xs: any = await db.$queryRawUnsafe(
+        'SELECT s.name, s.grade, st.totalPoints AS xpTotal, st.currentDay, st.bestDay ' +
+        'FROM XpStreakState st INNER JOIN Student s ON s.id = st.studentId ' +
+        "WHERE s.status IN ('approved','paid','active') AND st.totalPoints > 0 " +
+        'ORDER BY st.totalPoints DESC LIMIT ?',
+        lim
+      ) || []
+      if (xs.length) {
+        return xs.map(function (r: any, i: number) {
+          return { rank: i + 1, name: String(r.name || 'طالب'), grade: String(r.grade || ''), xp: Math.round(Number(r.xpTotal) || 0), streak: Number(r.currentDay) || 0, bestStreak: Number(r.bestDay) || 0 }
+        })
+      }
+    } catch (e4) {}
+    return []
   } catch (e) { return [] }
+}
+
+function mapXpRow(r: any, i: number) {
+  return { rank: i + 1, name: String(r.name || 'طالب'), grade: String(r.grade || ''), xp: Math.round(Number(r.xp) || 0), streak: Number(r.streak) || 0, bestStreak: Number(r.bestStreak) || 0 }
+}
+
+/* (وN8) عدد أسئلة الهدف (امتحان/واجب) — مشترك بين GET الرهانات وplaceBet
+   عشان التوقع يفضل متسق: أسئلة MCQ → عددهم، نماذج الامتحان → أول نموذج،
+   واجب مكتوب من غير MCQ → 10 افتراضي (الحسم بالنسبة المئوية أصلاً) */
+export async function deriveTargetQuestionCount(targetType: string, targetId: string): Promise<{ count: number; title: string }> {
+  var count = 10
+  var title = targetType === 'homework' ? 'واجب' : 'امتحان'
+  try {
+    if (String(targetType) === 'homework') {
+      var hw: any = await db.$queryRawUnsafe('SELECT id, title, questions FROM Homework WHERE id = ? LIMIT 1', targetId) || []
+      if (!hw.length) return { count: 0, title }
+      title = String(hw[0].title || title)
+      var hwQs = safeParse(hw[0].questions, [])
+      if (Array.isArray(hwQs) && hwQs.length > 0) count = hwQs.length
+    } else {
+      var ex: any = await db.$queryRawUnsafe('SELECT id, title, questions, models FROM Exam WHERE id = ? LIMIT 1', targetId) || []
+      if (!ex.length) return { count: 0, title }
+      title = String(ex[0].title || title)
+      var qs = safeParse(ex[0].questions, [])
+      if (Array.isArray(qs) && qs.length > 0) count = qs.length
+      else {
+        // نماذج الامتحان — أول نموذج فيه أسئلة يحدد العدد
+        var models = safeParse(ex[0].models, [])
+        if (Array.isArray(models)) {
+          for (var i = 0; i < models.length; i++) {
+            var mq = models[i] && models[i].questions
+            if (Array.isArray(mq) && mq.length > 0) { count = mq.length; break }
+          }
+        }
+      }
+    }
+  } catch (e) {}
+  return { count: Math.max(1, count), title }
 }
 
 /** وقت آخر تصفير للوحة الدراسية — عشان الكاش يتلغي فورًا */

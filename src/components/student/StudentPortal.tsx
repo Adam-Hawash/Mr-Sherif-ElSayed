@@ -25,6 +25,8 @@ import { SecurePlayerModal } from '@/components/student/SecurePlayerModal'
 import { ExamResultViewer } from '@/components/student/ExamResultViewer'
 import { StudentComplaints } from '@/components/student/StudentComplaints'
 import { InstallPwaButton } from '@/components/InstallPwaButton'
+/* (2026-وN8) كارت تفعيل إشعارات الموبايل للطالب — 200 جنيه كاش لأعلى نقاط */
+import { StudentPushPrompt } from '@/components/student/StudentPushPrompt'
 /* (2026-و66) نظام منع الغش والتشتت الذكي — مراقبة مغادرة الامتحان */
 import { useAntiCheat, AntiCheatModal, AntiCheatBadge } from '@/components/student/useAntiCheat'
 /* (2026-و66) الميزات الجديدة — ساحة التحدي + الخرائط الذهنية — منقولة من Maths-Genius (و106) */
@@ -307,7 +309,6 @@ function StudentPortalInner() {
           <DailyQuestionPopup studentId={studentId} grade={grade} />
           {/* (وN11) معلومة/حكمة اليوم انتقلت لمستوى الصفحة (page.tsx) — تفضل ثابتة جوه البورتال كمان */}
 
-
           {/* Welcome Card + Quick Actions on top */}
           <Card className="bg-gradient-to-br from-primary/10 via-primary/5 to-transparent border-primary/20">
             <CardContent className="p-5">
@@ -472,6 +473,8 @@ function StudentPortalInner() {
       {/* (2026-ج2) إشعار سؤال اليوم — بيجي زي الإشعارات، وبيختفي خالص بالـ X — مخفي لو الطالب واقف في تاب التحدي نفسه */}
       <DailyQuestionPopup studentId={studentId} grade={grade} suppressed={activeTab === 'gamify'} />
       {/* (وN11) معلومة/حكمة اليوم انتقلت لمستوى الصفحة (page.tsx) — للكل ومن غير مؤقت */}
+      {/* (2026-وN11) كارت تفعيل إشعارات الموبايل — «أنت في التحدي واعلى نقاط تاخد 200 جنيه كاش» */}
+      <StudentPushPrompt studentId={studentId} />
 
 
       {/* Top Bar */}

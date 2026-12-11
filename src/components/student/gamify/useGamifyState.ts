@@ -19,6 +19,10 @@ export interface GamifyQuestion {
   xpReward: number
   difficulty: string
   alreadyRewarded: boolean
+  /* (2026-وN8) قواعد المحاولتين بطلب المستر: بعد محاولتين غلط السؤال يتقفل
+     ويجيب 5 XP تهدئة — attemptsLeft = المحاولات اللي فاضلة للسؤال ده */
+  locked?: boolean
+  attemptsLeft?: number
 }
 
 export interface GamifySeries {
