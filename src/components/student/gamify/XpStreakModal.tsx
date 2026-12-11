@@ -341,7 +341,7 @@ export function XpStreakModal({ studentId, studentName, onSettled }: {
                       <Zap className="mr-1 inline h-3 w-3" />نقط الدورة: {s.cyclePoints}
                     </span>
                     <span className="rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-zinc-300">
-                      إجمالي: {s.totalPoints}
+                      إجمالي التحدي: {s.totalPoints}
                     </span>
                     {s.completedCycles > 0 && (
                       <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
@@ -389,7 +389,7 @@ export function XpStreakModal({ studentId, studentName, onSettled }: {
                         : 'سؤال النهاردة خلص — + ' + result.points + ' نقطه مشاركة'}
                     </p>
                     <p className="text-[11px] font-bold text-zinc-400">
-                      اليوم {playedDay} من {state.days} — نقط الدورة: {s.cyclePoints} • الإجمالي: {s.totalPoints}
+                      اليوم {playedDay} من {state.days} — نقط الدورة: {s.cyclePoints} • إجمالي التحدي: {s.totalPoints}
                     </p>
                     {s.completedCycles > 0 && playedDay >= state.days && closed && (
                       <p className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-extrabold text-emerald-200">

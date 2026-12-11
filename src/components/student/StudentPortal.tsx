@@ -69,11 +69,13 @@ function mcqChoiceList(q: any): { text: string; figUrl: string }[] {
   return out
 }
 import { BooksTab } from '@/components/student/BooksTab'
-/* التحدي اليومي — شريط النقاط (النافبار) + غرفة المكافآت (التاب) — نظام الجيفاي */
-import { GamifyNavbar } from '@/components/student/gamify/GamifyNavbar'
+/* (وN12) شيلنا GamifyNavbar (شريط «التحدي اليومي» بأرقام الملف القديم)
+   و DailyQuestionPopup (نظام السؤال القديم بسلسلة المستر) — طلب المستر
+   بعد اللخبطة: «جالي إشعار بالسؤال الخامس... ودخلت جوه يقول لي أنت في
+   السؤال الأول، في لخبطة كبيرة» — سؤال اليوم بقى واحد بس: تحدي الستريك
+   (XpStreakModal يفتح لوحده بعد الدخول من page.tsx) + الشارات والنقاط
+   كلها في غرفة التحدي — والإشعارات تبع النظام الجديد لوحده */
 import { GamifyHub } from '@/components/student/gamify/GamifyHub'
-/* (2026-ج2) سؤال اليوم بيجي زي إشعار أول ما الطالب يدخل صفحته — وتقدمه بيتحفظ */
-import { DailyQuestionPopup } from '@/components/student/gamify/DailyQuestionPopup'
 /* (وN11) معلومة/حكمة اليوم انتقلت لمستوى الصفحة (page.tsx) — مش محتاجينها هنا */
 /* (2026-ت5) أزرار تصوير صفحات الواجب/الامتحان — صفحة كاملة بأسئلتها وأجوبتها */
 import { PagePhotoCapture } from '@/components/student/PagePhotoCapture'
@@ -305,8 +307,10 @@ function StudentPortalInner() {
     return (
       <div className="flex-1 py-6 px-4 sm:px-6">
         <div className="mx-auto max-w-4xl space-y-5">
-          {/* (2026-ج2) إشعار سؤال اليوم — أول حاجة الطالب يشوفها وهو داخل */}
-          <DailyQuestionPopup studentId={studentId} grade={grade} />
+          {/* (وN12) كارت تفعيل إشعارات الموبايل — أول حاجة بعد تسجيل الدخول
+              على كل جهاز — طلب المستر: «مفيش زرار شايفه يفعل الإشعارات،
+              عاوزه يجي للطالب أول ما يخش» */}
+          <StudentPushPrompt studentId={studentId} />
           {/* (وN11) معلومة/حكمة اليوم انتقلت لمستوى الصفحة (page.tsx) — تفضل ثابتة جوه البورتال كمان */}
 
           {/* Welcome Card + Quick Actions on top */}
@@ -470,9 +474,9 @@ function StudentPortalInner() {
 
   return (
     <div className="flex-1 flex flex-col">
-      {/* (2026-ج2) إشعار سؤال اليوم — بيجي زي الإشعارات، وبيختفي خالص بالـ X — مخفي لو الطالب واقف في تاب التحدي نفسه */}
-      <DailyQuestionPopup studentId={studentId} grade={grade} suppressed={activeTab === 'gamify'} />
-      {/* (وN11) معلومة/حكمة اليوم انتقلت لمستوى الصفحة (page.tsx) — للكل ومن غير مؤقت */}
+      {/* (وN12) شيلنا DailyQuestionPopup القديم + GamifyNavbar (شريط «التحدي
+          اليومي» بأرقام الملف القديم 10/5 اللي عمل لخبطة 10 ولا 65) —
+          سؤال التحدي والنقط كلها في غرفة التحدي والشاشة الكبيرة بس */}
       {/* (2026-وN11) كارت تفعيل إشعارات الموبايل — «أنت في التحدي واعلى نقاط تاخد 200 جنيه كاش» */}
       <StudentPushPrompt studentId={studentId} />
 
@@ -496,9 +500,6 @@ function StudentPortalInner() {
           </Button>
         </div>
       </div>
-
-      {/* التحدي اليومي — شريط النقاط والسلسلة (ظاهر فوق في كل التابات، تحت الشريط العلوي) */}
-      <GamifyNavbar studentId={studentId} grade={grade} onOpenHub={() => setActiveTab('gamify')} />
 
       {/* Tab Bar — (2026-و109) تحسين الموبايل: قص بتدرج عند الحافة + سحب ناعم snap + من غير سكرول بار */}
       <div className="border-b px-4 flex gap-1 overflow-x-auto snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [m[mask-image:linear-gradient(to_right,transparent,black_16px,black_calc(100%_-_32px),transparent)]">

@@ -22,7 +22,6 @@
 
 import { db } from '@/lib/db'
 import { notifyStudent } from '@/lib/notify'
-import { notifyParentsOfGamify } from '@/lib/parent-notify'
 
 /* ----------------------------- أدوات الوقت ----------------------------- */
 
@@ -174,6 +173,16 @@ var DEFAULT_BADGES = [
   { id: 'badge_rhythm_star', name: 'نجم التحدي 🌟', desc: '3 دورات كاملة في تحدي الستريك — استمرارية دي بتخليك نجم غرفة التحدي!', icon: '🌟', rarity: 'rare', conditionType: 'xp_perfect_days', threshold: 3, sort: 10 },
   { id: 'badge_xp_legend', name: 'أسطورة الـ XP ⚡', desc: '10 دورات كاملة في تحدي الستريك — المجموع ده معناه إنك أسطورة رسمية! 👑', icon: '⚡', rarity: 'legendary', conditionType: 'xp_perfect_days', threshold: 10, sort: 11 },
   { id: 'badge_hunter', name: 'صائد الـ XP 🪙', desc: 'رصيدك وصل 1000 XP من التحديات والصندوق والتوقعات — أعلى مستويات الصيادة!', icon: '🪙', rarity: 'rare', conditionType: 'xp_total', threshold: 1000, sort: 12 },
+  // ===== (وN12) دفعة شارات جديدة — طلب المستر: «والشارات عاوزك تضيف لي
+  //  شوية شارات زي ما قلت لك» — كلها مقروءة من إنجازات حقيقية في المنصة:
+  { id: 'badge_first_step', name: 'أول خطوة 🌱', desc: 'جاوبت صح على أول سؤال تحدي إنجليزي — رحلتك في تحدي الستريك بدأت رسميًا!', icon: '🌱', rarity: 'common', conditionType: 'xp_streak_correct', threshold: 1, sort: 13 },
+  { id: 'badge_flame3', name: 'شعلة 3 أيام 🔥', desc: 'وصلت لليوم 3 في تحدي الستريك من غير فوت — الستريك بتاعك ولّع!', icon: '🔥', rarity: 'common', conditionType: 'xp_streak_best_day', threshold: 3, sort: 14 },
+  { id: 'badge_flame7', name: 'صاعق 7 أيام ⚡', desc: 'وصلت لليوم 7 في تحدي الستريك — استمرارية ملحمية قبل خط النهاية!', icon: '⚡', rarity: 'rare', conditionType: 'xp_streak_best_day', threshold: 7, sort: 15 },
+  { id: 'badge_sniper', name: 'قنّاص التوقعات 🎯', desc: 'أول توقع مظبوط بالحرف في «ضاعف نقاطك» — ضعفت نقاطك بعين مجتهدة!', icon: '🎯', rarity: 'rare', conditionType: 'bets_won', threshold: 1, sort: 16 },
+  { id: 'badge_sniper5', name: 'خمس أصابع 🖐️', desc: '5 توقعات مظبوطة في تحدي التوقعات — بصيرة دي نادرة!', icon: '🖐️', rarity: 'legendary', conditionType: 'bets_won', threshold: 5, sort: 17 },
+  { id: 'badge_treasure', name: 'فتّاح الكنوز 🗝️', desc: 'فتحت أول صندوق كنز في غرفة التحدي — الحظ والجرأة بيتجمعوا عندك!', icon: '🗝️', rarity: 'common', conditionType: 'mystery_box', threshold: 1, sort: 18 },
+  { id: 'badge_homework10', name: 'مجتهد الواجبات 📚', desc: 'سلّمت 10 واجبات كاملة — انتظام دي أساس أي نجاح!', icon: '📚', rarity: 'rare', conditionType: 'homework_done', threshold: 10, sort: 19 },
+  { id: 'badge_exam_launch', name: 'منطلق الامتحانات 🚀', desc: 'حللت أول امتحان على المنصة — انطلقت رسميًا في سباق الامتحانات!', icon: '🚀', rarity: 'common', conditionType: 'exams_done', threshold: 1, sort: 20 },
 ]
 
 /** زرع الشارات الافتراضية لو مش موجودة + تنظيف المقامر الشجاع لو موجود من قديم */
@@ -232,6 +241,46 @@ export async function getOrCreateProfile(studentId: string, grade?: string): Pro
   } catch (e) {}
   var created: any = await db.$queryRawUnsafe('SELECT * FROM GamifyProfile WHERE studentId = ?', studentId)
   return (created && created[0]) as GamifyProfileRow
+}
+
+/* (وN12) رصيد واحد حاكم — علاج لخبطة المستر الحرفية:
+   «مرة يقول لي أنت معاك 10 نقاط وهو مكتوب 65 نقطة، في لخبطة كبيرة»
+   السبب: كل شاشة بتقرا الرصيد من مصدر مختلف (كاش GamifyProfile /
+   دفتر XpLedger / نقاط الستريك). المصدر الحاكم بقى **دفتر XpLedger**
+   (كل نقطة في المنصة بتتكتب فيه من awardXp) — وبنصلّح كاش الملف
+   لو اتخلف عن الدفتر (تصليح ذاتي اتجاه واحد) فكل الشاشات بتعرض
+   نفس الرقم بالحرف: النافبار + غرفة التحدي + توقعاتك + بطاقة الجايزة */
+export async function syncStudentXpBalance(studentId: string): Promise<number> {
+  await ensureGamifyTables()
+  var ledgerSum = 0
+  try {
+    var led: any = await db.$queryRawUnsafe(
+      'SELECT COALESCE(SUM(amount), 0) AS s FROM XpLedger WHERE studentId = ?', studentId
+    ) || []
+    ledgerSum = Math.round(Number(led[0] && led[0].s) || 0)
+  } catch (e) { ledgerSum = -1 }
+  if (ledgerSum < 0) {
+    // الدفتر ناقص/فاشل — نرجّع كاش الملف زي ما هو (مفيش تصليح ممكن)
+    try {
+      var p0: any = await db.$queryRawUnsafe('SELECT xp FROM GamifyProfile WHERE studentId = ? LIMIT 1', studentId) || []
+      return Math.round(Number(p0[0] && p0[0].xp) || 0)
+    } catch (e2) { return 0 }
+  }
+  try {
+    var p: any = await db.$queryRawUnsafe('SELECT xp FROM GamifyProfile WHERE studentId = ? LIMIT 1', studentId) || []
+    var cached = Math.round(Number(p[0] && p[0].xp) || 0)
+    if (cached !== ledgerSum) {
+      // الكاش متخلف عن الدفتر — تصليح فوري (نفس عملية awardXp بيكتب الاتنين،
+      // الفرق ده بقايا داتا قديمة من قبل ما الكتابتين يبقوا متسامحين لوحدهم)
+      await getOrCreateProfile(studentId)
+      await db.$executeRawUnsafe(
+        'UPDATE GamifyProfile SET xp = ?, updatedAt = CURRENT_TIMESTAMP WHERE studentId = ?',
+        ledgerSum, studentId
+      )
+      console.log('[gamify] XP balance repaired for ' + studentId + ': cached ' + cached + ' → ledger ' + ledgerSum)
+    }
+  } catch (e) { /* التصليح تحسين — فشله صامت */ }
+  return ledgerSum
 }
 
 /** إضافة/خصم XP + كتابتها في الدفتر */
@@ -386,6 +435,10 @@ export async function computeStudentState(studentId: string, grade: string): Pro
   await ensureGamifyTables()
   var profile: any = await getOrCreateProfile(studentId, grade)
 
+  // (وN12) رصيد واحد حاكم — نصحّح كاش الملف من الدفتر قبل أي قراءة
+  //  عشان «10 نقاط ولا 65 نقطة» ما تتكررش خالص — كل الشاشات نفس الرقم
+  try { profile.xp = await syncStudentXpBalance(studentId) } catch (eX) {}
+
   // 0) بيانات السلسلة الأول — عشان فحص الستريك يفهم جدولة أيام المستر
   var today = cairoDateKey()
   var yesterday = cairoYesterday()
@@ -481,9 +534,10 @@ export async function computeStudentState(studentId: string, grade: string): Pro
         )
         profile.shield = Number(profile.shield) - 1
         profile.lastActiveDate = yesterday
-        try {
-          await notifyStudent(studentId, 'gamify', '🛡️ الدرع أنقذ الستريك!', 'فاتك يوم من غير حل — بس الدرع اللي من صندوق الكنز حماية ستريكك. كمّل النهاردة!')
-        } catch (e) {}
+        /* (وN12) الإشعار هنا اتشال — تبع النظام القديم اللي بيسمّي سؤال اليوم
+           برقم مختلف عن تحدي الستريك وده اللي عمل لخبطة المستر
+           («جالي إشعار بالسؤال الخامس ودخلت يقول لي أنت في السؤال الأول») —
+           الإشعارات الحقيقية للستريك بتيجي من نظام التحدي الجديد لوحده */
       } else {
         // الطالب فات 24 ساعة كاملة → ستريك صفر + رجوع من اليوم الأول
         await db.$executeRawUnsafe(
@@ -494,9 +548,9 @@ export async function computeStudentState(studentId: string, grade: string): Pro
         profile.epoch = Number(profile.epoch) + 1
         profile.lastActiveDate = today
         streakReset = true
-        try {
-          await notifyStudent(studentId, 'gamify', '💔 الستريك اتكسر!', 'فاتك يوم كامل من غير ما تحل سؤال اليوم — بانتقطع السلسلة وبدأنا من اليوم الأول. ورّينا انت بس! 🔥')
-        } catch (e) {}
+        /* (وN12) «💔 الستريك اتكسر» من النظام القديم اتشالت برضه — نفس سبب
+           اللخبطة: الطالب بيوصله إشعارين بروقمين مختلفين لنفس اليوم.
+           نظام الستريك الجديد بيبعت إشعاره الواحد الواضح لوحده */
       }
     }
   }
@@ -592,24 +646,11 @@ export async function computeStudentState(studentId: string, grade: string): Pro
   var windowUrgent = todayTotal > 0 && todayAnsweredCount < todayTotal && clock.hour >= 18 && (!scheduledMode || isScheduledToday)
   var hoursLeft = Math.max(0, Math.round(msUntilCairoMidnight() / 3600000))
 
-  // 6) تذكير تلقائي مرة واحدة في اليوم (الطالب + ولي الأمر)
-  if (windowUrgent && series && profile.lastNagDate !== today) {
-    try {
-      await notifyStudent(studentId, 'gamify_nag', '⚡ خش حل السؤال اليومي بسرعة!', 'السؤال بتاع اليوم لسه مستنياك والوقت بيجري — حله قبل منتصف الليل وإلا الستريك يضيع! 🔥')
-      await db.$executeRawUnsafe('UPDATE GamifyProfile SET lastNagDate = ? WHERE studentId = ?', today, studentId)
-    } catch (e) {}
-    try {
-      if (profile.lastParentNagDate !== today) {
-        var st: any = await db.$queryRawUnsafe('SELECT name FROM Student WHERE id = ?', studentId)
-        var sname = st && st.length ? String(st[0].name) : 'الطالب'
-        await notifyParentsOfGamify({
-          studentId: studentId, studentName: sname,
-          message: 'تنبيه: ' + sname + ' لسه ما حلتش سؤال اليوم في التحدي اليومي — فكّره بالحل قبل منتصف الليل عشان الستريك ما يضيعش!',
-        })
-        await db.$executeRawUnsafe('UPDATE GamifyProfile SET lastParentNagDate = ? WHERE studentId = ?', today, studentId)
-      }
-    } catch (e) {}
-  }
+  /* (وN12) التذكير القديم «⚡ خش حل السؤال اليومي بسرعة» (قسم 6) اتنقل
+     لنظام تحدي الستريك الجديد — computeXpStreakState في xp-daily-quiz.ts
+     بيبعت «خش حل سؤال التحدي» مرة واحدة في اليوم برقم اليوم الصح
+     («اليوم X من 10») — علاج مباشر لخبطة المستر: إشعار بيقول سؤال 5
+     والكارت بيقول سؤال 1. مفيش تذكير تاني من النظام القديم خالص */
 
   // 7) الشارات — فحص فتح أي شارة جديدة
   try { await checkBadges(studentId, grade) } catch (e) {}
@@ -654,6 +695,45 @@ export async function computeStudentState(studentId: string, grade: string): Pro
       perfectDays = Number(pd[0] && pd[0].c) || 0
     } catch (e) {}
     badgeProgress.xp_perfect_days = perfectDays
+
+    /* (وN12) تقدم الشارات الجديدة — نفس استعلامات checkBadges مختصرة
+       (كل واحدة متسامحة لوحدها — الجدول الناقص عمره ما يوقف الحائط) */
+    try {
+      var sc2: any = await db.$queryRawUnsafe(
+        'SELECT COUNT(*) AS c FROM XpStreakAttempt WHERE studentId = ? AND correct = 1', studentId
+      ) || []
+      badgeProgress.xp_streak_correct = Number(sc2[0] && sc2[0].c) || 0
+    } catch (e) {}
+    try {
+      var sbd2: any = await db.$queryRawUnsafe(
+        'SELECT COALESCE(MAX(bestDay), 0) AS d FROM XpStreakState WHERE studentId = ?', studentId
+      ) || []
+      badgeProgress.xp_streak_best_day = Number(sbd2[0] && sbd2[0].d) || 0
+    } catch (e) {}
+    try {
+      var bw2: any = await db.$queryRawUnsafe(
+        "SELECT COUNT(*) AS c FROM XpBet WHERE studentId = ? AND status = 'won'", studentId
+      ) || []
+      badgeProgress.bets_won = Number(bw2[0] && bw2[0].c) || 0
+    } catch (e) {}
+    try {
+      var bo2: any = await db.$queryRawUnsafe(
+        'SELECT COUNT(*) AS c FROM MysteryBoxLog WHERE studentId = ?', studentId
+      ) || []
+      badgeProgress.mystery_box = Number(bo2[0] && bo2[0].c) || 0
+    } catch (e) {}
+    try {
+      var hd2: any = await db.$queryRawUnsafe(
+        'SELECT COUNT(*) AS c FROM HomeworkResult WHERE studentId = ?', studentId
+      ) || []
+      badgeProgress.homework_done = Number(hd2[0] && hd2[0].c) || 0
+    } catch (e) {}
+    try {
+      var ed2: any = await db.$queryRawUnsafe(
+        'SELECT COUNT(*) AS c FROM ExamResult WHERE studentId = ?', studentId
+      ) || []
+      badgeProgress.exams_done = Number(ed2[0] && ed2[0].c) || 0
+    } catch (e) {}
   } catch (e) {}
 
   return {
@@ -929,8 +1009,13 @@ export async function placeBet(opts: {
   var stake = Math.floor(Number(opts.stake) || 0)
   var prediction = Math.floor(Number(opts.prediction) || 0)
   var targetType = String(opts.targetType || 'exam') === 'homework' ? 'homework' : 'exam'
-  if (stake < 10) return { ok: false, error: 'أقل مشاركة 10 XP' }
-  if (Number(profile.xp) < stake) return { ok: false, error: 'مش معاك XP كفاية للمشاركة دي' }
+  /* (وN12) طلب المستر الحرفي: «عاوز أحدد عدد النقط اللي معايا — أراهن مثلا
+     بـ 15، أراهن بـ 8، لكن ما ينفعش أزيد عن النقط اللي معايا» — أقل مشاركة
+     بقت 5 والسقف الحقيقي من الرصيد الحاكم (الدفتر) مش الكاش المتخلف */
+  if (stake < 5) return { ok: false, error: 'أقل مشاركة 5 XP' }
+  var balance = Number(profile.xp) || 0
+  try { balance = await syncStudentXpBalance(opts.studentId) } catch (eB) {}
+  if (balance < stake) return { ok: false, error: 'مش معاك XP كفاية — معاك ' + balance + ' XP ومش ممكن تشارك بـ ' + stake + ' (السقف هو نقاطك اللي معاك)' }
 
   // الهدف لازم يكون من نفس الصف وماكانش الطالب سلّمه
   // (وN8) العدد من دالة مشتركة — واجب مكتوب من غير MCQ بيتقبل برضه (عدد افتراضي 10)
@@ -1124,6 +1209,52 @@ export async function checkBadges(studentId: string, grade?: string): Promise<vo
       perfectDays = Number(pd[0] && pd[0].c) || 0
     } catch (e) {}
 
+    /* (وN12) مقاييس الدفعة الجديدة — كل استعلام متسامح لوحده:
+       إجابات الستريك الصح + أقصى يوم في الدورة + التوقعات المظبوطة
+       + فتح صندوق الكنز + الواجبات المسلّمة + الامتحانات المحلولة */
+    var streakCorrect = 0
+    try {
+      var sc: any = await db.$queryRawUnsafe(
+        'SELECT COUNT(*) AS c FROM XpStreakAttempt WHERE studentId = ? AND correct = 1', studentId
+      ) || []
+      streakCorrect = Number(sc[0] && sc[0].c) || 0
+    } catch (e) {}
+    var streakBestDay = 0
+    try {
+      var sbd: any = await db.$queryRawUnsafe(
+        'SELECT COALESCE(MAX(bestDay), 0) AS d FROM XpStreakState WHERE studentId = ?', studentId
+      ) || []
+      streakBestDay = Number(sbd[0] && sbd[0].d) || 0
+    } catch (e) {}
+    var betsWon = 0
+    try {
+      var bw: any = await db.$queryRawUnsafe(
+        "SELECT COUNT(*) AS c FROM XpBet WHERE studentId = ? AND status = 'won'", studentId
+      ) || []
+      betsWon = Number(bw[0] && bw[0].c) || 0
+    } catch (e) {}
+    var boxOpens = 0
+    try {
+      var bo: any = await db.$queryRawUnsafe(
+        'SELECT COUNT(*) AS c FROM MysteryBoxLog WHERE studentId = ?', studentId
+      ) || []
+      boxOpens = Number(bo[0] && bo[0].c) || 0
+    } catch (e) {}
+    var homeworkDone = 0
+    try {
+      var hd: any = await db.$queryRawUnsafe(
+        'SELECT COUNT(*) AS c FROM HomeworkResult WHERE studentId = ?', studentId
+      ) || []
+      homeworkDone = Number(hd[0] && hd[0].c) || 0
+    } catch (e) {}
+    var examsDone = 0
+    try {
+      var ed: any = await db.$queryRawUnsafe(
+        'SELECT COUNT(*) AS c FROM ExamResult WHERE studentId = ?', studentId
+      ) || []
+      examsDone = Number(ed[0] && ed[0].c) || 0
+    } catch (e) {}
+
     var unlockedNow: any = await db.$queryRawUnsafe('SELECT badgeId FROM StudentBadge WHERE studentId = ?', studentId) || []
     var have = new Set(unlockedNow.map(function (r: any) { return String(r.badgeId) }))
 
@@ -1141,6 +1272,13 @@ export async function checkBadges(studentId: string, grade?: string): Promise<vo
       else if (ct === 'homework_speed') ok = rocketOk
       // (ر25) شارات تحدي XP اليومي — أيام كاملة 10/10 في اليوم الواحد
       else if (ct === 'xp_perfect_days') ok = perfectDays >= Math.max(1, Number(b.threshold) || 1)
+      // (وN12) شارات الدفعة الجديدة — إنجازات حقيقية من كل أرجاء المنصة
+      else if (ct === 'xp_streak_correct') ok = streakCorrect >= Math.max(1, Number(b.threshold) || 1)
+      else if (ct === 'xp_streak_best_day') ok = streakBestDay >= Math.max(1, Number(b.threshold) || 1)
+      else if (ct === 'bets_won') ok = betsWon >= Math.max(1, Number(b.threshold) || 1)
+      else if (ct === 'mystery_box') ok = boxOpens >= Math.max(1, Number(b.threshold) || 1)
+      else if (ct === 'homework_done') ok = homeworkDone >= Math.max(1, Number(b.threshold) || 1)
+      else if (ct === 'exams_done') ok = examsDone >= Math.max(1, Number(b.threshold) || 1)
       if (!ok) continue
       await db.$executeRawUnsafe(
         'INSERT OR IGNORE INTO StudentBadge (id, studentId, badgeId) VALUES (?, ?, ?)',
@@ -1349,13 +1487,10 @@ export async function updateXpChallenge(patch: {
 /** منظر الطالب للتحدي — الجايزة + مكانه + ترتيبه + الخمسة الأوائل */
 export async function getXpChallengeView(studentId: string): Promise<any> {
   var challenge = await getXpChallenge()
+  // (وN12) الرصيد الحاكم من الدفتر — نفس رقم باقي الشاشات بالحرف
   var myXp = 0
+  try { myXp = await syncStudentXpBalance(studentId) } catch (eX) { myXp = 0 }
   var myRank = 0
-  var profile: any = null
-  try {
-    profile = await db.$queryRawUnsafe('SELECT xp FROM GamifyProfile WHERE studentId = ? LIMIT 1', studentId)
-  } catch (e) { profile = null }
-  myXp = Math.round(Number(profile && profile.length ? profile[0].xp : 0) || 0)
   try {
     var ahead: any = await db.$queryRawUnsafe(
       'SELECT COUNT(*) AS c FROM GamifyProfile gp INNER JOIN Student s ON s.id = gp.studentId ' +

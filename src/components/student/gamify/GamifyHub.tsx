@@ -5,11 +5,14 @@
 // PURPOSE: (2026-غ1) «غرفة التحدي» — جسم تاب التحدي اليومي بالكامل:
 //   0) (ر24) تحدي نقاط الـXP — بطاقة الجايزة الكبرى (200 جنيه من
 //      مستر شريف) — رصيدك/ترتيبك/الهدف + اللي قدّام + تاريخ القفل
-//   1) بطاقة سؤال اليوم (اختيارات كبيرة أو إجابة نصية + نتيجة فورية)
+//   0-ب) (ر29) تحدي الستريك اليومي — السؤال الإنجليزي الوحيد 1..10
+//   (وN12) «سؤال اليوم» القديم (سلسلة المستر) اتشال خالص — علاج لخبطة
+//      المستر: «جالي إشعار بالسؤال الخامس ودخلت جوه يقول لي أنت في السؤال
+//      الأول» — سؤال واحد بس + رصيد واحد حاكم (syncStudentXpBalance)
 //   2) صندوق الكنز — تفتيح بالأنيميشن + جوايز بالندرة + كولداون 24 ساعة
 //   3) حائط الشارات — مقفولة/مفتوحة بتوهج حسب الندرة
-//   4) ضاعف نقاطك — تحدي التوقعات (الاسم بطلب المستر: «ما تخليهاش توقع واربح — خليها ضاعف نقاطك» + no risk, no fun. صغيرة جنبه)
-//      سلايدر النقاط + توقع النتيجة + قاعدة الأرباح
+//   4) ضاعف نقاطك — تحدي التوقعات (وN12: مبلغ حر بإيد الطالب — أقل 5
+//      والسقف نقاطه اللي معاه بالحرف)
 //   5) لوحات الترتيب المزدوجة — النقاط الدراسية / XP التحدي (منفصلتين)
 // القواعد: عنبري/ذهبي للـ XP والكنز + زمردي للنجاح + أحمر/برتقالي للتحذير
 //   + بنفسجي للنادر + مفيش أزرق/بنفسجي غامق + الإجابة الصح **عمرها ما بترجع
@@ -21,8 +24,8 @@ import type { ReactNode, Dispatch, SetStateAction } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { toast } from 'sonner'
 import {
-  Clock, Flame, Gift, Loader2, Lock, Medal, RefreshCw, Send, Shield,
-  Sparkles, Target, Trophy, Zap,
+  Clock, Flame, Gift, Loader2, Lock, Medal, RefreshCw, Shield,
+  Target, Trophy, Zap,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -36,21 +39,10 @@ import { Slider } from '@/components/ui/slider'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useGamifyState } from './useGamifyState'
-import type { GamifyQuestion, GamifyState } from './useGamifyState'
+import type { GamifyState } from './useGamifyState'
 import { XpChallengeCard } from './XpChallengeCard'
 /* (ر29) تحدي الستريك اليومي — كارت التفاصيل الكاملة (نقطه/آخر سؤال/عدّاد/الصدارة) */
 import { XpStreakCard } from './XpStreakCard'
-
-/* حروف الاختيارات A=أ,B=ب,C=ج,D=د — 0-based زي choiceIndex */
-const CHOICE_LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و']
-
-/* (ت1) عرض تاريخ YYYY-MM-DD بالعربي — «25 أكتوبر» */
-const AR_MONTHS_SHORT = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
-function fmtArabicDate(v: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''))
-  if (!m) return String(v || '')
-  return String(parseInt(m[3], 10)) + ' ' + AR_MONTHS_SHORT[parseInt(m[2], 10) - 1]
-}
 
 interface GamifyHubProps {
   studentId: string
@@ -59,7 +51,7 @@ interface GamifyHubProps {
   onNavigate?: (tab: string) => void
 }
 
-export function GamifyHub({ studentId, grade, onNavigate }: GamifyHubProps) {
+export function GamifyHub({ studentId, grade }: GamifyHubProps) {
   const { state, loading, error, refresh } = useGamifyState(studentId, grade)
 
   if (!studentId) return null
@@ -75,10 +67,11 @@ export function GamifyHub({ studentId, grade, onNavigate }: GamifyHubProps) {
         {state && <span className="text-[11px] text-zinc-500">{formatToday(state.today)}</span>}
       </div>
 
-      {/* شريط إحصائيات الطالب */}
+      {/* شريط إحصائيات الطالب — (وN12) رصيد واحد حاكم: الرقم هنا نفس رقم
+          بطاقة الجايزة والتوقعات بالحرف (الدفتر الحاكم بيبصلّح الكاش على السيرفر) */}
       {state && (
         <div className="grid grid-cols-4 gap-2">
-          <StatChip icon={<Zap className="h-3.5 w-3.5" />} label="XP" value={Number(state.profile.xp) || 0} cls="border-amber-500/40 bg-amber-500/15 text-amber-300" />
+          <StatChip icon={<Zap className="h-3.5 w-3.5" />} label="رصيد نقاطك" value={Number(state.profile.xp) || 0} cls="border-amber-500/40 bg-amber-500/15 text-amber-300" />
           <StatChip icon={<Flame className="h-3.5 w-3.5" />} label="ستريك" value={Number(state.profile.streak) || 0} cls="border-emerald-500/40 bg-emerald-500/15 text-emerald-300" />
           <StatChip icon={<Trophy className="h-3.5 w-3.5" />} label="أفضل سلسلة" value={Number(state.profile.bestStreak) || 0} cls="border-zinc-600 bg-zinc-800/80 text-zinc-200" />
           <StatChip icon={<Shield className="h-3.5 w-3.5" />} label="درع" value={Number(state.profile.shield) || 0} cls="border-violet-500/40 bg-violet-500/15 text-violet-300" />
@@ -110,8 +103,10 @@ export function GamifyHub({ studentId, grade, onNavigate }: GamifyHubProps) {
 
       {state && (
         <>
-          {/* 1) سؤال اليوم */}
-          <HeroSection state={state} studentId={studentId} onResult={refresh} onNavigate={onNavigate} />
+          {/* (وN12) «سؤال اليوم» القديم (سلسلة المستر) اتشال من الغرفة خالص —
+              علاج لخبطة المستر: «جالي إشعار بالسؤال الخامس ودخلت جوه يقول لي
+              أنت في السؤال الأول» — سؤال التحدي الوحيد دلوقتي = كارت تحدي
+              الستريك فوق (بالإنجليزي، اليوم 1..10، والمودال الكبير يفتح لوحده) */}
 
           {/* 2) صندوق الكنز */}
           <MysteryBoxCard studentId={studentId} state={state} refresh={refresh} />
@@ -133,307 +128,6 @@ export function GamifyHub({ studentId, grade, onNavigate }: GamifyHubProps) {
           <LeaderboardsSection />
         </>
       )}
-    </div>
-  )
-}
-
-/* ============================================================
- * 1) سؤال اليوم — الهيرو
- * ============================================================ */
-
-function HeroSection({ state, studentId, onResult, onNavigate }: {
-  state: GamifyState
-  studentId: string
-  onResult: () => void
-  onNavigate?: (tab: string) => void
-}) {
-  const series = state.series
-
-  /* مفيش سلسلة شغالة أصلًا */
-  if (!series) {
-    return (
-      <Card className="items-center gap-3 rounded-2xl border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-900/95 to-zinc-900 py-8 text-center text-zinc-100">
-        <CardContent className="flex flex-col items-center gap-3 px-4">
-          <motion.span
-            className="text-5xl"
-            animate={{ rotate: [0, 8, -8, 0] }}
-            transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
-          >
-            🛌
-          </motion.span>
-          {/* (ر25) رسالة محدثة — تحدي XP اليومي فوق شغال كل يوم أوتوماتيك */}
-          <p className="text-base font-extrabold text-zinc-200">تحدي السلسلة الخاص بالمستر مقفول حاليًا</p>
-          <p className="text-xs text-zinc-400">بس ماتقلقش — تحدي XP اليومي فوق شغال كل يوم بـ 10 أسئلة ماث وجايزة 200 جنيه ⚡</p>
-          {onNavigate && (
-            <Button
-              onClick={() => onNavigate('videos')}
-              variant="outline"
-              className="min-h-11 gap-2 border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
-            >
-              <Sparkles className="h-4 w-4" />
-              راجع الدروس في الوقت الفاضي
-            </Button>
-          )}
-        </CardContent>
-      </Card>
-    )
-  }
-
-  /* السلسلة لسه فاضية — اليوم 0 */
-  if (state.unlockedDay === 0) {
-    return (
-      <Card className="items-center gap-3 rounded-2xl border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-900/95 to-zinc-900 py-8 text-center text-zinc-100">
-        <CardContent className="flex flex-col items-center gap-3 px-4">
-          <span className="text-5xl">🗓️</span>
-          <p className="text-base font-extrabold text-zinc-200">السلسلة لسه فاضية</p>
-          {state.nextDayDate ? (
-            <p className="text-xs text-amber-300 font-bold">التحدي هيبدأ يوم {fmtArabicDate(state.nextDayDate)} — جهّز نفسك! ⚡</p>
-          ) : (
-            <p className="text-xs text-zinc-400">{series.title} — أول يوم هيتفتح قريب جدًا. جهّز نفسك! ⚡</p>
-          )}
-        </CardContent>
-      </Card>
-    )
-  }
-
-  /* خلص السلسلة كلها — احتفال */
-  if (state.todayTotal === 0) {
-    return (
-      <Card className="relative items-center gap-3 overflow-hidden rounded-2xl border-amber-400/50 bg-gradient-to-br from-amber-950/60 via-zinc-900 to-zinc-900 py-8 text-center text-zinc-100 shadow-[0_0_40px_rgba(245,158,11,0.25)]">
-        <CardContent className="flex flex-col items-center gap-3 px-4">
-          <motion.span
-            className="text-6xl"
-            animate={{ scale: [1, 1.15, 1], rotate: [0, -6, 6, 0] }}
-            transition={{ repeat: Infinity, duration: 2.2, ease: 'easeInOut' }}
-          >
-            🏆
-          </motion.span>
-          <p className="text-lg font-extrabold text-amber-300">خلصت السلسلة كلها!</p>
-          <p className="text-xs font-bold text-amber-200/90">💰 الدور خلص — أعلى واحد نقاط هيكسب 200 جنيه كاش من مستر شريف! استنى الإعلان 🎁</p>
-        </CardContent>
-      </Card>
-    )
-  }
-
-  /* اليوم المفتوح — أسئلة النهاردة */
-  const pct = state.todayTotal > 0 ? Math.round((state.todayAnsweredCount / state.todayTotal) * 100) : 0
-  const questions = Array.isArray(state.dayQuestions) ? state.dayQuestions : []
-  /* (ت1) تاريخ اليوم المفتوح من جدولة المستر اليدوية */
-  const openDayDate = String((series.dayDates || {})[String(state.unlockedDay)] || '')
-
-  return (
-    <Card className="gap-3 rounded-2xl border-amber-500/25 bg-gradient-to-br from-amber-950/40 via-zinc-900/60 to-zinc-900/80 py-4 text-zinc-100 shadow-[0_10px_30px_rgba(0,0,0,0.35)]">
-      <CardHeader className="gap-2 px-4 pb-0">
-        <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base font-extrabold text-amber-200">
-          <span className="flex flex-wrap items-center gap-2">
-            <Zap className="h-5 w-5 text-amber-400" />
-            سؤال اليوم — اليوم {state.unlockedDay} من {series.totalDays}
-            {openDayDate ? (
-              <Badge className="border-sky-500/40 bg-sky-500/15 text-[10px] font-bold text-sky-300">📅 {fmtArabicDate(openDayDate)}</Badge>
-            ) : null}
-          </span>
-          <Badge className="border-emerald-500/40 bg-emerald-500/15 text-emerald-300">🔥 ستريك {Number(state.profile.streak) || 0}</Badge>
-        </CardTitle>
-        <div className="space-y-1.5">
-          <Progress
-            value={pct}
-            className="h-2.5 bg-zinc-800 [&_[data-slot=progress-indicator]]:bg-gradient-to-l [&_[data-slot=progress-indicator]]:from-amber-400 [&_[data-slot=progress-indicator]]:to-emerald-400"
-          />
-          <p className="text-xs text-zinc-400">
-            حلّيت <span className="font-bold text-amber-300">{state.todayAnsweredCount}</span> من{' '}
-            <span className="font-bold text-zinc-200">{state.todayTotal}</span> سؤال النهاردة
-            {state.todayAnsweredCount >= state.todayTotal && <span> — يوم مكتمل! 🎉</span>}
-          </p>
-          {/* (وN8) القواعد الواضحة بطلب المستر: صح 20، غلط بعد محاولتين = 5 تهدئة، الدور = 200 جنيه كاش */}
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-1.5 text-[10px] font-bold text-amber-200/90">
-            <span>✅ الصح = {questions.length && questions[0] ? questions[0].xpReward : 20} XP</span>
-            <span>🎯 محاولتين لكل سؤال</span>
-            <span>❌ غلط بعد المحاولتين = 5 XP تهدئة</span>
-            <span>💰 آخر الدور: 200 جنيه كاش لأعلى نقاط</span>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3 px-4">
-        {questions.map(function (q, i) {
-          return (
-            <QuestionCard
-              key={q.id}
-              q={q}
-              index={i}
-              total={questions.length}
-              seriesId={series.id}
-              studentId={studentId}
-              onResult={onResult}
-            />
-          )
-        })}
-      </CardContent>
-    </Card>
-  )
-}
-
-/* بطاقة سؤال واحد — الاختيارات أو الإجابة النصية + النتيجة الفورية */
-
-function QuestionCard({ q, index, total, seriesId, studentId, onResult }: {
-  q: GamifyQuestion
-  index: number
-  total: number
-  seriesId: string
-  studentId: string
-  onResult: () => void
-}) {
-  const [busyKey, setBusyKey] = useState<string | null>(null)
-  const [result, setResult] = useState<{ correct: boolean; xpEarned: number; message: string } | null>(null)
-  const [answeredOk, setAnsweredOk] = useState(false)
-  const [okChoice, setOkChoice] = useState<number | null>(null)
-  const [textAnswer, setTextAnswer] = useState('')
-
-  const disabled = q.alreadyRewarded || answeredOk || !!q.locked
-  const isMcq = Array.isArray(q.options) && q.options.length > 0
-  const diff = difficultyInfo(q.difficulty)
-
-  async function submit(payload: { choiceIndex?: number; answerText?: string }, busyId: string) {
-    if (disabled || busyKey) return
-    setBusyKey(busyId)
-    try {
-      const res = await fetch('/api/gamify/answer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ studentId, seriesId, questionId: q.id, ...payload }),
-      })
-      const data = await res.json()
-      if (!res.ok || (data && data.error)) throw new Error(String((data && data.error) || 'خطأ في تسجيل الإجابة'))
-      const correct = !!data.correct
-      const xpEarned = Number(data.xpEarned) || 0
-      const message = String(data.message || '')
-      setResult({ correct, xpEarned, message })
-      if (correct) {
-        setAnsweredOk(true)
-        if (typeof payload.choiceIndex === 'number') setOkChoice(payload.choiceIndex)
-        toast.success(message || 'إجابة صح! 🎉', { description: '+' + xpEarned + ' XP' })
-        onResult()
-      } else if (data.alreadyRewarded) {
-        /* السيرفر متأكد إنه اتكافأ قبل كده — قفل السؤال */
-        setAnsweredOk(true)
-        if (typeof payload.choiceIndex === 'number') setOkChoice(payload.choiceIndex)
-        toast.success('اتكافأت على السؤال ده قبل كده ✅')
-        onResult()
-      } else {
-        toast.error(message || 'إجابة غلط — جرب تاني 💪')
-      }
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'خطأ في تسجيل الإجابة')
-    } finally {
-      setBusyKey(null)
-    }
-  }
-
-  return (
-    <div className="rounded-xl border border-zinc-700/70 bg-zinc-900/70 p-3 sm:p-4">
-      {/* ترويسة السؤال — الرقم + الصعوبة + XP */}
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/20 text-xs font-extrabold text-amber-300">
-            {index + 1}
-          </span>
-          <span className="text-[10px] text-zinc-500">سؤال {index + 1} من {total}</span>
-          <Badge variant="outline" className={cn('border text-[10px]', diff.cls)}>{diff.label}</Badge>
-        </div>
-        <Badge className="border-amber-500/40 bg-amber-500/15 text-amber-300">+{q.xpReward} XP</Badge>
-      </div>
-
-      {/* نص السؤال — whitespace-pre-wrap زي ما المستر كتبه */}
-      <p className="mb-3 whitespace-pre-wrap text-sm font-bold leading-relaxed text-zinc-100 sm:text-base">{q.text}</p>
-
-      {/* اتكافأ قبل ما نعرض أي حاجة */}
-      {q.alreadyRewarded && !result && (
-        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm font-bold text-emerald-200">
-          ✅ اتكافأت على السؤال ده — XP: {q.xpReward}
-        </div>
-      )}
-
-      {/* (وN8) السؤال مقفول — خلصت المحاولتين واتحسمت بالتهدئة */}
-      {q.locked && !q.alreadyRewarded && !result && (
-        <div className="rounded-xl border border-orange-500/40 bg-orange-500/15 px-4 py-3 text-sm font-bold text-orange-200">
-          🔒 خلصت محاولاتك على السؤال ده — خدت 5 XP تهدئة 💪 راجع الدرس وارجع أقوى سؤال بكرة!
-        </div>
-      )}
-
-      {/* اختيارات كبيرة — لمسة مريحة (A=أ,B=ب,C=ج,D=د) */}
-      {isMcq && (
-        <div className="grid gap-2 sm:grid-cols-2">
-          {q.options.map(function (opt, i) {
-            const ok = answeredOk && okChoice === i
-            return (
-              <button
-                key={i}
-                onClick={() => submit({ choiceIndex: i }, 'c' + i)}
-                disabled={disabled || !!busyKey}
-                className={cn(
-                  'flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-right text-sm transition-all',
-                  ok
-                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
-                    : 'border-zinc-700 bg-zinc-800/60 text-zinc-100 hover:border-amber-400/70 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50',
-                )}
-              >
-                <span
-                  className={cn(
-                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-extrabold',
-                    ok ? 'border-emerald-300 bg-emerald-400 text-zinc-950' : 'border-amber-500/40 bg-amber-500/10 text-amber-300',
-                  )}
-                >
-                  {CHOICE_LETTERS[i] || String(i + 1)}
-                </span>
-                <span className="min-w-0 flex-1 break-words">{opt}</span>
-                {busyKey === 'c' + i && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-300" />}
-              </button>
-            )
-          })}
-        </div>
-      )}
-
-      {/* سؤال إجابة نصية — Input + زرار إرسال */}
-      {!isMcq && (
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Input
-            value={textAnswer}
-            onChange={(e) => setTextAnswer(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') submit({ answerText: textAnswer }, 'text') }}
-            disabled={disabled || !!busyKey}
-            placeholder="اكتب إجابتك هنا…"
-            className="min-h-12 flex-1 rounded-xl border-zinc-700 bg-zinc-800/60 text-zinc-100 placeholder:text-zinc-500 focus-visible:ring-amber-400/40"
-          />
-          <Button
-            onClick={() => submit({ answerText: textAnswer }, 'text')}
-            disabled={disabled || !!busyKey || !textAnswer.trim()}
-            className="min-h-12 gap-2 border-0 bg-gradient-to-l from-amber-500 to-orange-500 font-bold text-zinc-950 shadow-[0_0_16px_rgba(245,158,11,0.25)] hover:from-amber-400 hover:to-orange-400"
-          >
-            {busyKey === 'text' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            إرسال الإجابة
-          </Button>
-        </div>
-      )}
-
-      {/* النتيجة الفورية — زمردي للصح / برتقالي للغلط */}
-      <AnimatePresence>
-        {result && (
-          <motion.div
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0 }}
-            className={cn(
-              'mt-3 rounded-xl border px-4 py-3 text-sm font-bold leading-relaxed',
-              result.correct
-                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
-                : 'border-orange-500/50 bg-orange-500/15 text-orange-200',
-            )}
-          >
-            {result.correct
-              ? '🎉 ' + result.message + (result.xpEarned > 0 ? ' — +' + result.xpEarned + ' XP' : '')
-              : '💪 ' + result.message}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   )
 }
@@ -626,7 +320,14 @@ const STUDENT_COND_LABELS: Record<string, string> = {
   xp_total: 'مجموع XP',
   challenge_days: 'أيام تحدي مكتملة',
   // (ر25) شارات تحدي XP اليومي
-  xp_perfect_days: 'أيام كاملة 10/10 في تحدي XP اليومي',
+  xp_perfect_days: 'دورات كاملة في تحدي الستريك',
+  // (وN12) الدفعة الجديدة من الشارات
+  xp_streak_correct: 'إجابات صح في تحدي الستريك',
+  xp_streak_best_day: 'أعلى يوم وصلته في دورة الستريك',
+  bets_won: 'توقعات مظبوطة (ضاعف نقاطك)',
+  mystery_box: 'مرات فتح صندوق الكنز',
+  homework_done: 'واجبات مسلّمة',
+  exams_done: 'امتحانات محلولة',
 }
 
 function BadgeWall({ studentId, grade, xp, badges, progress, onBought }: {
@@ -918,7 +619,12 @@ function BetSection({ studentId, grade, onChanged }: {
   )
 }
 
-/* كارت هدف التوقع (امتحان أو واجب) — نفس الشكل للاتنين عشان يكون سهل ومألوف */
+/* كارت هدف التوقع (امتحان أو واجب) — نفس الشكل للاتنين عشان يكون سهل ومألوف
+   (وN12) طلب المستر الحرفي: «عاوز أقدر أحدد النقط اللي معايا — أنا مثلا
+   معايا 20 نقطة، عاوز أحدد عدد النقط اللي معايا، أراهن مثلا بـ 15، أراهن
+   بـ 8، لكن ما ينفعش أزيد عن النقط اللي معايا» — بقى:
+   • إدخال يدوي حر (أقل 5) + شرائح سريعة (5/10/15/20/اللي معايا)
+   • سلايدر بخطوة 1 من غير سقف مصطنع — الحد الأقصى = نقاطه اللي معاه بالحرف */
 function BetTargetCard({ ex, xp, placing, stakes, preds, setStakes, setPreds, placeBet }: {
   ex: AvailableExam
   xp: number
@@ -929,10 +635,20 @@ function BetTargetCard({ ex, xp, placing, stakes, preds, setStakes, setPreds, pl
   setPreds: Dispatch<SetStateAction<Record<string, string | null>>>
   placeBet: (ex: AvailableExam) => void
 }) {
-  const maxStake = Math.max(10, Math.min(xp, 500))
+  const MIN_STAKE = 5
+  const maxStake = Math.max(MIN_STAKE, Math.floor(Number(xp) || 0))
   const stake = safeStake(stakes[ex.id], xp)
   const pred = preds[ex.id] == null ? '' : String(preds[ex.id])
-  const canBet = xp >= 10
+  const canBet = xp >= MIN_STAKE
+
+  function setStake(raw: number) {
+    const v = Math.floor(Number(raw) || 0)
+    if (isNaN(v)) return
+    setStakes(function (prev) { return { ...prev, [ex.id]: Math.min(Math.max(MIN_STAKE, v), maxStake) } })
+  }
+
+  const quick = [5, 10, 15, 20].filter(function (n) { return n <= maxStake })
+
   return (
     <div className="space-y-3 rounded-xl border border-zinc-700/70 bg-zinc-900/60 p-3">
       <div className="min-w-0">
@@ -940,26 +656,77 @@ function BetTargetCard({ ex, xp, placing, stakes, preds, setStakes, setPreds, pl
         <div className="text-[11px] text-zinc-400">عدد الأسئلة: {ex.totalQuestions}</div>
       </div>
 
-      {/* سلايدر نقاط المشاركة */}
+      {/* قيمة المشاركة — إدخال يدوي حر + شرائح سريعة (وN12) */}
       <div>
         <div className="mb-1.5 flex items-center justify-between text-xs text-zinc-300">
           <span>قيمة المشاركة</span>
           <span className="font-extrabold text-amber-300">{stake} XP</span>
         </div>
+        <div className="flex items-center gap-2">
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={MIN_STAKE}
+            max={maxStake}
+            step={1}
+            value={String(stake)}
+            onChange={function (e) { setStake(Number(e.target.value)) }}
+            onBlur={function () { setStake(stake) }}
+            disabled={!canBet || placing === ex.id}
+            aria-label="حدد عدد النقاط اللي هتشارك بيها"
+            className="min-h-12 w-24 rounded-xl border-zinc-700 bg-zinc-800/60 text-center text-base font-black text-amber-300 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          />
+          <div className="flex flex-1 flex-wrap gap-1.5">
+            {quick.map(function (n) {
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={function () { setStake(n) }}
+                  disabled={!canBet || placing === ex.id}
+                  className={cn(
+                    'min-h-9 rounded-lg border px-2.5 text-[11px] font-extrabold transition-colors disabled:opacity-50',
+                    stake === n
+                      ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                      : 'border-zinc-700 bg-zinc-800/60 text-zinc-300 hover:border-amber-500/50 hover:text-amber-300',
+                  )}
+                >
+                  {n}
+                </button>
+              )
+            })}
+            {maxStake >= MIN_STAKE && (
+              <button
+                type="button"
+                onClick={function () { setStake(maxStake) }}
+                disabled={!canBet || placing === ex.id}
+                className={cn(
+                  'min-h-9 rounded-lg border px-2.5 text-[11px] font-extrabold transition-colors disabled:opacity-50',
+                  stake === maxStake
+                    ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                    : 'border-zinc-700 bg-zinc-800/60 text-zinc-300 hover:border-amber-500/50 hover:text-amber-300',
+                )}
+              >
+                اللي معايا ({maxStake})
+              </button>
+            )}
+          </div>
+        </div>
         <Slider
-          min={10}
+          className="mt-2"
+          min={MIN_STAKE}
           max={maxStake}
-          step={5}
+          step={1}
           value={[stake]}
           onValueChange={function (v) {
-            const val = Array.isArray(v) ? Number(v[0]) : 10
-            setStakes(function (prev) { return { ...prev, [ex.id]: isNaN(val) ? 10 : val } })
+            const val = Array.isArray(v) ? Number(v[0]) : MIN_STAKE
+            setStakes(function (prev) { return { ...prev, [ex.id]: isNaN(val) ? MIN_STAKE : val } })
           }}
           disabled={!canBet || placing === ex.id}
         />
         <div className="mt-1 flex justify-between text-[10px] text-zinc-500">
-          <span>10 XP</span>
-          <span>{maxStake} XP</span>
+          <span>{MIN_STAKE} XP</span>
+          <span>الأقصى — {maxStake} XP (نقاطك اللي معاك)</span>
         </div>
       </div>
 
@@ -994,16 +761,20 @@ function BetTargetCard({ ex, xp, placing, stakes, preds, setStakes, setPreds, pl
         ثبّت توقعك {stake} XP
       </Button>
       {!canBet && (
-        <p className="text-[11px] text-orange-300">محتاج 10 XP على الأقل عشان تشارك في التحدي — حل سؤال النهاردة الأول ⚡</p>
+        <p className="text-[11px] text-orange-300">محتاج {MIN_STAKE} XP على الأقل عشان تشارك في التحدي — حل سؤال النهاردة الأول ⚡</p>
       )}
     </div>
   )
 }
 
+/* (وN12) مبلغ المشاركة آمن دايمًا — أقل 5 والسقف نقاط الطالب بالحرف
+   (من غير سقف الـ 500 القديم — المستر: «ما ينفعش أزيد عن النقط اللي معايا»
+   والسقف الحقيقي بيتقفل من السيرفر برضه من الرصيد الحاكم) */
 function safeStake(raw: number | undefined, xp: number): number {
-  const maxStake = Math.max(10, Math.min(xp, 500))
-  const base = Number(raw) || 10
-  return Math.min(Math.max(10, base), maxStake)
+  const MIN_STAKE = 5
+  const maxStake = Math.max(MIN_STAKE, Math.floor(Number(xp) || 0))
+  const base = Math.floor(Number(raw) || MIN_STAKE)
+  return Math.min(Math.max(MIN_STAKE, base), maxStake)
 }
 
 function BetStatusChip({ b }: { b: BetRow }) {
@@ -1173,13 +944,6 @@ function StatChip({ icon, label, value, cls }: { icon: ReactNode; label: string;
       <span className="text-[10px] opacity-80">{label}</span>
     </div>
   )
-}
-
-function difficultyInfo(d: string): { label: string; cls: string } {
-  const key = String(d || '').toLowerCase()
-  if (key === 'easy') return { label: 'سهل', cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' }
-  if (key === 'hard') return { label: 'صعب', cls: 'border-red-500/40 bg-red-500/15 text-red-300' }
-  return { label: 'عادي', cls: 'border-amber-500/40 bg-amber-500/15 text-amber-300' }
 }
 
 function fmtCountdown(ms: number): string {
