@@ -9,17 +9,31 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { normalizeParentPhone } from '@/lib/parent-notify'
-import { saveParentPushSubscription } from '@/lib/push'
+import { saveParentPushSubscription, saveStudentPushSubscription } from '@/lib/push'
 
 export async function POST(request: NextRequest) {
   try {
     var body: any = null
     try { body = await request.json() } catch (e) { body = null }
-    var parentIdRaw = body ? String(body.parentId || '') : ''
+    var kind = body ? String(body.kind || 'parent') : 'parent'
     var sub = body && body.subscription ? body.subscription : null
     var endpoint = sub ? String(sub.endpoint || '') : ''
     var p256dh = sub && sub.keys ? String(sub.keys.p256dh || '') : ''
     var auth = sub && sub.keys ? String(sub.keys.auth || '') : ''
+    var ua = request.headers.get('user-agent') || ''
+
+    /* (2026-وN8) اشتراك الطالب — نفس المفاتيح والـ SW، بس الجدول بمفتاح studentId */
+    if (kind === 'student') {
+      var studentId = body ? String(body.studentId || '') : ''
+      if (!studentId || !endpoint || !p256dh || !auth) {
+        return NextResponse.json({ ok: false, error: 'طلب ناقص' }, { status: 400 })
+      }
+      var savedSt = await saveStudentPushSubscription(studentId, { endpoint: endpoint, p256dh: p256dh, auth: auth }, ua)
+      if (!savedSt) return NextResponse.json({ ok: false, error: 'مش قادرين نحفظ الاشتراك' }, { status: 500 })
+      return NextResponse.json({ ok: true })
+    }
+
+    var parentIdRaw = body ? String(body.parentId || '') : ''
     if (!parentIdRaw || !endpoint || !p256dh || !auth) {
       return NextResponse.json({ ok: false, error: 'طلب ناقص' }, { status: 400 })
     }
@@ -33,7 +47,6 @@ export async function POST(request: NextRequest) {
     var normalized = normalizeParentPhone(phone)
     if (!normalized) normalized = parentIdRaw /* احتياط — نحفظ زي ما هو */
 
-    var ua = request.headers.get('user-agent') || ''
     var saved = await saveParentPushSubscription(normalized, { endpoint: endpoint, p256dh: p256dh, auth: auth }, ua)
     if (!saved) return NextResponse.json({ ok: false, error: 'مش قادرين نحفظ الاشتراك' }, { status: 500 })
     return NextResponse.json({ ok: true })

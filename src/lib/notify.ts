@@ -8,9 +8,27 @@
 // (الرد على الشكوى/إضافة الكتاب/…) — بنلقط الخطأ بسجلوه وبس.
 // ============================================================
 import { db } from '@/lib/db'
+import { sendStudentPush } from '@/lib/push'
 
 function nid(): string {
   return 'ntf' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+}
+
+/* (2026-وN8) أي إشعار داخلي للطالب بيوصلك Push براوزر على شاشة تليفونه —
+   طلب المستر: «تبعت اشعار للناس... وعلى تليفون ولي الامر وتليفون الطالب».
+   fire-and-forget متسامح — أي فشل ما يبوّظش الإشعار الداخلي ولا العملية الأصلية */
+function pushStudentFireAndForget(studentId: string, type: string, title: string, body: string): void {
+  try {
+    void Promise.resolve().then(function () {
+      return sendStudentPush(studentId, {
+        title: String(title || '🔔 إشعار جديد'),
+        body: String(body || ''),
+        url: '/',
+        tag: 'student-' + String(type || 'general'),
+        icon: '/push-icon.png',
+      })
+    }).catch(function () {})
+  } catch (e) {}
 }
 
 /* (و45) ضمان وجود جدول Notification — درس و43 الموثق: الـ heal الرئيسي
@@ -41,7 +59,8 @@ async function ensureNotificationTable(): Promise<void> {
   }
 }
 
-/** إشعار لطالب واحد — (و45) لو الجدول ناقص بنعمله ونعدّي المحاولة */
+/** إشعار لطالب واحد — (و45) لو الجدول ناقص بنعمله ونعدّي المحاولة
+ *  (وN8) + Push خارجي على تليفون الطالب لو فاعل الإشعارات */
 export async function notifyStudent(studentId: string, type: string, title: string, body?: string): Promise<void> {
   if (!studentId) return
   var args = [nid(), studentId, type, String(title || '').slice(0, 160), String(body || '').slice(0, 500)]
@@ -50,6 +69,7 @@ export async function notifyStudent(studentId: string, type: string, title: stri
       'INSERT INTO Notification (id, studentId, type, title, body, read, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)',
       args[0], args[1], args[2], args[3], args[4]
     )
+    pushStudentFireAndForget(studentId, type, String(title || ''), String(body || ''))
     return
   } catch (e) {
     /* المحاولة الأولى فشلت — غالبًا الجدول ناقص: نعمله ونعدّي مرة كمان */
@@ -59,6 +79,7 @@ export async function notifyStudent(studentId: string, type: string, title: stri
         'INSERT INTO Notification (id, studentId, type, title, body, read, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)',
         nid(), studentId, type, String(title || '').slice(0, 160), String(body || '').slice(0, 500)
       )
+      pushStudentFireAndForget(studentId, type, String(title || ''), String(body || ''))
     } catch (e2) {
       console.error('[notify] insert failed (ignored):', e2)
     }
@@ -118,6 +139,10 @@ export async function notifyStudents(opts: {
           'INSERT INTO Notification (id, studentId, type, title, body, read, createdAt, updatedAt) VALUES ' + values.join(', '),
           ...args
         )
+        /* (وN8) Push خارجي لكل طالب في الدفعة — متسامح ومن غير انتظار */
+        for (var p = 0; p < slice.length; p++) {
+          pushStudentFireAndForget(slice[p], opts.type, String(opts.title || ''), String(opts.body || ''))
+        }
       } catch (eB) {
         if (!retried) {
           retried = true

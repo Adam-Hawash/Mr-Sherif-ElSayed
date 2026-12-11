@@ -12,7 +12,7 @@
 //  صفحة الواجبات (الجدولة + استهداف الطلاب/المجموعات + خطط المجموعات ز37)
 //  عشان الطالب ما يتوقعش على واجب مش ظاهر له أصلًا.
 import { NextRequest, NextResponse } from 'next/server'
-import { placeBet, getStudentBets, getOrCreateProfile } from '@/lib/gamify'
+import { placeBet, getStudentBets, getOrCreateProfile, deriveTargetQuestionCount } from '@/lib/gamify'
 import { db } from '@/lib/db'
 
 function safeParse(raw: any, fallback: any): any {
@@ -78,14 +78,18 @@ export async function GET(req: NextRequest) {
       ) || []
       for (var i = 0; i < exams.length; i++) {
         var ex = exams[i]
-        var done: any = await db.$queryRawUnsafe('SELECT id FROM ExamResult WHERE examId = ? AND studentId = ? LIMIT 1', String(ex.id), studentId) || []
+        /* (وN12) كل استعلام متسامح لوحده — جدول ناقص عمرو ما يوقف القايمة كلها */
+        var done: any = []
+        try { done = await db.$queryRawUnsafe('SELECT id FROM ExamResult WHERE examId = ? AND studentId = ? LIMIT 1', String(ex.id), studentId) || [] } catch (eD) {}
         if (done.length) continue
-        var betted: any = await db.$queryRawUnsafe("SELECT id FROM XpBet WHERE examId = ? AND studentId = ? AND status = 'locked' AND targetType IN ('exam','') LIMIT 1", String(ex.id), studentId) || []
+        var betted: any = []
+        try { betted = await db.$queryRawUnsafe("SELECT id FROM XpBet WHERE examId = ? AND studentId = ? AND status = 'locked' AND targetType IN ('exam','') LIMIT 1", String(ex.id), studentId) || [] } catch (eB) {}
         if (betted.length) continue
-        var qs = safeParse(ex.questions, [])
+        /* (وN12) العدد من دالة مشتركة مع placeBet — بتعدّ أسئلة النماذج كمان */
+        var cnt = await deriveTargetQuestionCount('exam', String(ex.id))
         available.push({
           id: String(ex.id), title: String(ex.title || 'امتحان'),
-          totalQuestions: Array.isArray(qs) && qs.length ? qs.length : 10,
+          totalQuestions: cnt.count,
           type: 'exam',
         })
       }
@@ -140,16 +144,21 @@ export async function GET(req: NextRequest) {
             if (!byStudent && !byGroup) continue
           }
         }
-        // ===== فلترة الحل والتوقع =====
-        var hwDone: any = await db.$queryRawUnsafe('SELECT id FROM HomeworkResult WHERE homeworkId = ? AND studentId = ? LIMIT 1', String(hw.id), studentId) || []
+        // ===== فلترة الحل والتوقع — (وN12) كل استعلام متسامح لوحده =====
+        var hwDone: any = []
+        try { hwDone = await db.$queryRawUnsafe('SELECT id FROM HomeworkResult WHERE homeworkId = ? AND studentId = ? LIMIT 1', String(hw.id), studentId) || [] } catch (eHd) {}
         if (hwDone.length) continue
-        var hwBetted: any = await db.$queryRawUnsafe("SELECT id FROM XpBet WHERE examId = ? AND studentId = ? AND status = 'locked' AND targetType = 'homework' LIMIT 1", String(hw.id), studentId) || []
+        var hwBetted: any = []
+        try { hwBetted = await db.$queryRawUnsafe("SELECT id FROM XpBet WHERE examId = ? AND studentId = ? AND status = 'locked' AND targetType = 'homework' LIMIT 1", String(hw.id), studentId) || [] } catch (eHb) {}
         if (hwBetted.length) continue
-        var hwQs = safeParse(hw.questions, [])
-        if (!Array.isArray(hwQs) || hwQs.length === 0) continue // واجب من غير أسئلة MCQ مينفعش نتنبأ عدد صح فيه
+        /* (وN12) طلب المستر: «الواجبات بتاعتي ماضافش اي واجبات خالص اقدر
+           اراهن عليها» — الملازم واجبات مكتوبة (PDF/صورة) من غير أسئلة
+           MCQ، والسطر القديم كان بيستبعدها كلها! بقى الواجب المكتوب
+           بيتقبل بعدد افتراضي 10 والحسم بيتم بالنسبة المئوية للدرجة أصلاً */
+        var hwCnt = await deriveTargetQuestionCount('homework', String(hw.id))
         available.push({
           id: String(hw.id), title: String(hw.title || 'واجب'),
-          totalQuestions: hwQs.length,
+          totalQuestions: hwCnt.count,
           type: 'homework',
         })
       }

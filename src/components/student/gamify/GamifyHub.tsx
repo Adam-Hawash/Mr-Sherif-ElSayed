@@ -209,7 +209,7 @@ function HeroSection({ state, studentId, onResult, onNavigate }: {
             🏆
           </motion.span>
           <p className="text-lg font-extrabold text-amber-300">خلصت السلسلة كلها!</p>
-          <p className="text-xs text-zinc-300">{series.title} — استنى الجايزة الكبرى من مستر شريف 🎁</p>
+          <p className="text-xs font-bold text-amber-200/90">💰 الدور خلص — أعلى واحد نقاط هيكسب 200 جنيه كاش من مستر شريف! استنى الإعلان 🎁</p>
         </CardContent>
       </Card>
     )
@@ -244,6 +244,13 @@ function HeroSection({ state, studentId, onResult, onNavigate }: {
             <span className="font-bold text-zinc-200">{state.todayTotal}</span> سؤال النهاردة
             {state.todayAnsweredCount >= state.todayTotal && <span> — يوم مكتمل! 🎉</span>}
           </p>
+          {/* (وN8) القواعد الواضحة بطلب المستر: صح 20، غلط بعد محاولتين = 5 تهدئة، الدور = 200 جنيه كاش */}
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-1.5 text-[10px] font-bold text-amber-200/90">
+            <span>✅ الصح = {questions.length && questions[0] ? questions[0].xpReward : 20} XP</span>
+            <span>🎯 محاولتين لكل سؤال</span>
+            <span>❌ غلط بعد المحاولتين = 5 XP تهدئة</span>
+            <span>💰 آخر الدور: 200 جنيه كاش لأعلى نقاط</span>
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-3 px-4">
@@ -281,7 +288,7 @@ function QuestionCard({ q, index, total, seriesId, studentId, onResult }: {
   const [okChoice, setOkChoice] = useState<number | null>(null)
   const [textAnswer, setTextAnswer] = useState('')
 
-  const disabled = q.alreadyRewarded || answeredOk
+  const disabled = q.alreadyRewarded || answeredOk || !!q.locked
   const isMcq = Array.isArray(q.options) && q.options.length > 0
   const diff = difficultyInfo(q.difficulty)
 
@@ -342,6 +349,13 @@ function QuestionCard({ q, index, total, seriesId, studentId, onResult }: {
       {q.alreadyRewarded && !result && (
         <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm font-bold text-emerald-200">
           ✅ اتكافأت على السؤال ده — XP: {q.xpReward}
+        </div>
+      )}
+
+      {/* (وN8) السؤال مقفول — خلصت المحاولتين واتحسمت بالتهدئة */}
+      {q.locked && !q.alreadyRewarded && !result && (
+        <div className="rounded-xl border border-orange-500/40 bg-orange-500/15 px-4 py-3 text-sm font-bold text-orange-200">
+          🔒 خلصت محاولاتك على السؤال ده — خدت 5 XP تهدئة 💪 راجع الدرس وارجع أقوى سؤال بكرة!
         </div>
       )}
 
