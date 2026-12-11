@@ -43,13 +43,36 @@ export function setStudentPushFlag(studentId: string, on: boolean): void {
   } catch (e) {}
 }
 
-/* علامة «قفل الكارت» — الطالب مش عايز يشوف تفعيل الإشعارات دلوقتي */
+/* علامة «قفل الكارت» — (وN12) طلب المستر الحرفي:
+   «مفيش زرار شايفه يفعل الإشعارات، عاوزه يجي للطالب أول ما يخش —
+   يجي لكل الأجهزة» — الـ X بقى بيخفيه **لليوم ده بس** (زي سؤال التحدي)،
+   وبكرة يرجع يظهر تاني على كل جهاز لحد ما الطالب يفعّل فعلًا —
+   القفل الدائم القديم كان بيخفي الزرار للأبد وده اللي عمل «مفيش زرار» */
+function cairoTodayKey(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date())
+  } catch (e) {
+    return new Date().toISOString().slice(0, 10)
+  }
+}
+
+function dismissKey(): string {
+  return 'student_push_prompt_dismissed_' + cairoTodayKey()
+}
+
 export function dismissStudentPushPrompt(): void {
-  try { localStorage.setItem('student_push_prompt_dismissed', '1') } catch (e) {}
+  try {
+    localStorage.setItem(dismissKey(), '1')
+    /* نضيف المفتاح القديم الدائم — عشان أي قفل قديم من قبل ما نصلّح ده يرجع يشتغل */
+    localStorage.removeItem('student_push_prompt_dismissed')
+  } catch (e) {}
 }
 
 export function isStudentPushPromptDismissed(): boolean {
-  try { return String(localStorage.getItem('student_push_prompt_dismissed') || '') === '1' } catch (e) { return false }
+  try {
+    /* المفتاح الدائم القديم اتلغى — القفل بقى يومي بس */
+    return String(localStorage.getItem(dismissKey()) || '') === '1'
+  } catch (e) { return false }
 }
 
 function wait(ms: number): Promise<void> {

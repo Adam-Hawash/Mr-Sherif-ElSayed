@@ -6,9 +6,12 @@
 //   «خلي الطالب برده يفعل الاشعارات كده كده ان هو في دلوقتي حالا
 //    [التحدي اليومي] وهتكسب 200 جنيه من مستر شريف كاش لاعلى واحد هيجيب نقاط»
 //   • كارت ودود أسفل الشاشة بعد دخول الطالب — زرار واحد يفعّل كل حاجة
+//   • (وN12) بيتعرض **أول ما الطالب يخش** (شاشة البورتال الأولى + البورتال
+//     الكامل) على **كل جهاز** — والـ X بيخفيه لليوم بس ويرجع بكرة
+//     («مفيش زرار شايفه يفعل الإشعارات... عاوزه يجي للطالب أول ما يخش»)
 //   • نفس التدفق المثبت لولي الأمر (إذن → SW جاهز فعليًا → اشتراك → حفظ)
 //   • تفعيل صامت لجهاز إذنه ممنوح بس اشتراكه ضاع (شفاء ذاتي من غير برومبت)
-//   • X = قفل الكارت (محترم — يرجع تاني من إعدادات المنصة في يوم جديد)
+//   • (وN12) لو الإذن مترفض — الكارت بيفضل ظاهر بإرشاد فتح الإعدادات
 // ============================================================
 
 import { useCallback, useEffect, useState } from 'react'
@@ -66,7 +69,7 @@ export function StudentPushPrompt({ studentId }: { studentId: string }) {
       setPerm(getPushPermissionState())
       setEnabled(true)
       dismissStudentPushPrompt()
-      toast.success('تمام كده! 🎉 الإشعارات مفعّلة على تليفونك — تنبيه سؤال اليوم والجوايز هيوصلك أول بأول', { duration: 6000 })
+      toast.success('تمام كده! 🎉 الإشعارات مفعّلة على تليفونك — تنبيه الفيديو والواجب والامتحان وسؤال التحدي هيوصلك أول بأول', { duration: 6000 })
     } else if (r.reason === 'inapp') {
       toast.error('انت فاتح المنصة من متصفح جوه تطبيق تاني (فيسبوك/واتساب) — افتح اللينك في كروم على موبايلك وفعّل الإشعارات هناك وهيشتغلوا تمام', { duration: 12000 })
     } else if (r.reason === 'ios-browser') {
@@ -93,7 +96,7 @@ export function StudentPushPrompt({ studentId }: { studentId: string }) {
     studentId &&
     !enabled &&
     !dismissed &&
-    perm === 'default'
+    (perm === 'default' || perm === 'denied')
   )
 
   return (
@@ -125,7 +128,9 @@ export function StudentPushPrompt({ studentId }: { studentId: string }) {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-extrabold text-amber-200">فعّل الإشعارات 🔔 — أنت في التحدي!</p>
                 <p className="mt-1 text-[11px] leading-relaxed text-zinc-300">
-                  خلي تنبيه سؤال اليوم والجوايز يوصلك على تليفونك فورًا —
+                  {perm === 'denied'
+                    ? 'الإشعارات متقفلة من المتصفح على الجهاز ده — افتح إعدادات الموقع (القفل 🔒 جنب اللينك) وسمح ليها عشان التنبيهات توصلك على موبايلك.'
+                    : 'خلي تنبيه الفيديو الجديد والواجب والامتحان وسؤال التحدي يوصلك على تليفونك فورًا —'}
                   <span className="font-bold text-amber-300"> واعلى واحد هيجمع نقاط هيكسب 200 جنيه من مستر شريف كاش 💰</span>
                 </p>
                 {ctx !== 'ok' && (
@@ -141,7 +146,7 @@ export function StudentPushPrompt({ studentId }: { studentId: string }) {
                   className="mt-2.5 min-h-11 w-full gap-2 border-0 bg-gradient-to-l from-amber-500 to-orange-500 font-bold text-zinc-950 shadow-[0_0_16px_rgba(245,158,11,0.3)] hover:from-amber-400 hover:to-orange-400"
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellRing className="h-4 w-4" />}
-                  تفعيل الإشعارات دلوقتي
+                  {perm === 'denied' ? 'جرب التفعيل تاني بعد السماح من الإعدادات' : 'تفعيل الإشعارات دلوقتي'}
                 </Button>
               </div>
             </div>

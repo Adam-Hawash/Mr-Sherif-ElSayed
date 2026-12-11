@@ -210,6 +210,8 @@ export async function ensureXpDailyQuizTables(): Promise<void> {
   for (var i = 0; i < DDL.length; i++) {
     try { await db.$executeRawUnsafe(DDL[i]) } catch (e) { console.error('[xp-streak] DDL fail #' + i, e) }
   }
+  // (وN12) تذكير «خش حل» مرة واحدة في اليوم — عمود متسامح مع أي قاعدة قديمة
+  try { await db.$executeRawUnsafe('ALTER TABLE XpStreakState ADD COLUMN lastNagDate TEXT') } catch (e) { /* موجود أصلًا */ }
   _tablesReady = true
 }
 
@@ -272,6 +274,32 @@ async function loadState(studentId: string): Promise<{ row: StreakRow; resetToda
       }
     }
   }
+
+  // (وN12) تذكير «خش حل» — طلب المستر الحرفي:
+  //   «أما ينزل السؤال بتاع الإكس بي ده يقول له خش حل» +
+  //   «الإشعارات تبقى للطالب» — إشعار واحد في اليوم بس (لو السؤال لسه
+  //   ما اتحلّش) بنص واضح وبرقم اليوم الصح («اليوم X من 10») — نفس رقم
+  //   الكارت بالحرف عشان ما تبقاش في لخبطة أرقام تاني
+  try {
+    var answered = row.lastAnsweredDate === today
+    var nagRow: any = await db.$queryRawUnsafe('SELECT lastNagDate FROM XpStreakState WHERE id = ? LIMIT 1', row.id) || []
+    var naggedToday = !!(nagRow.length && String(nagRow[0].lastNagDate || '') === today)
+    if (!answered && !naggedToday) {
+      var nagName = 'الطالب'
+      try {
+        var nr: any = await db.$queryRawUnsafe('SELECT name FROM Student WHERE id = ? LIMIT 1', studentId) || []
+        if (nr.length) nagName = String(nr[0].name || nagName).split(' ')[0]
+      } catch (eN) {}
+      await notifyStudent(studentId, 'xp_streak',
+        '⚡ خش حل سؤال التحدي النهاردة — اليوم ' + row.currentDay + ' من ' + XP_STREAK_DAYS + '!',
+        'يا ' + nagName + ' — سؤال النهاردة مستنياك! صح = 20 نقطة، وبعد المحاولتين غلط = 5. حلّه دلوقتي وكمّل نقطك في ترتيب جايزة الـ 200 جنيه كاش من مستر شريف 💰'
+      )
+      await db.$executeRawUnsafe(
+        'UPDATE XpStreakState SET lastNagDate = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
+        today, row.id
+      )
+    }
+  } catch (eNag) { /* التذكير تحسين — فشله صامت */ }
   return { row, resetToday }
 }
 

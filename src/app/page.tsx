@@ -62,7 +62,7 @@ const FloatingLoginButton = dynamic(() => import('@/components/landing/FloatingL
 const VideoProtection = dynamic(() => import('@/components/landing/VideoProtection').then(m => ({ default: m.VideoProtection })), {
   ssr: false,
 })
-/* (2026-وN12) سؤال اليوم بقى **بعد تسجيل الدخول بس** — طلب المستر الحرفي:
+/* (2026-وN11) سؤال اليوم بقى **بعد تسجيل الدخول بس** — طلب المستر الحرفي:
    «هي ما اتظبطتش، هنخليها يعمل تسجيل دخول الاول ويجيله الكارت» —
    المودال بيجي من store.currentStudent بعد الدخول (ر29)، واللي ما فتحش
    النهارده بيتباصأ عليه من بانر التحدي (وN8) فوق الهيرو */

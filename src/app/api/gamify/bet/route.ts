@@ -12,7 +12,7 @@
 //  صفحة الواجبات (الجدولة + استهداف الطلاب/المجموعات + خطط المجموعات ز37)
 //  عشان الطالب ما يتوقعش على واجب مش ظاهر له أصلًا.
 import { NextRequest, NextResponse } from 'next/server'
-import { placeBet, getStudentBets, getOrCreateProfile, deriveTargetQuestionCount } from '@/lib/gamify'
+import { placeBet, getStudentBets, getOrCreateProfile, deriveTargetQuestionCount, syncStudentXpBalance } from '@/lib/gamify'
 import { db } from '@/lib/db'
 
 function safeParse(raw: any, fallback: any): any {
@@ -163,7 +163,11 @@ export async function GET(req: NextRequest) {
         })
       }
     } catch (e3) {}
-    return NextResponse.json({ bets, available, xp: Number(profile.xp) || 0 })
+    /* (وN12) الرصيد الحاكم من الدفتر — سقف المشاركة = نقاط الطالب الحقيقية بالحرف
+       (طلب المستر: «ما ينفعش أزيد عن النقط اللي معايا») */
+    var xp = 0
+    try { xp = await syncStudentXpBalance(studentId) } catch (e4) { xp = Number(profile.xp) || 0 }
+    return NextResponse.json({ bets, available, xp })
   } catch (error) {
     console.error('gamify bet GET error:', error)
     return NextResponse.json({ error: 'خطأ في تحميل التوقعات' }, { status: 500 })

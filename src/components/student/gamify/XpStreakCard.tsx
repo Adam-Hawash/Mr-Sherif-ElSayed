@@ -134,7 +134,7 @@ export function XpStreakCard({ studentId, onChanged }: { studentId: string; onCh
             </Badge>
           </span>
           <Badge className="border-emerald-500/40 bg-emerald-500/15 text-emerald-300">
-            <Zap className="mr-1 h-3 w-3" />إجمالي نقطك: {s.totalPoints}
+            <Zap className="mr-1 h-3 w-3" />نقاط تحديك: {s.totalPoints}
           </Badge>
         </CardTitle>
 
@@ -169,7 +169,7 @@ export function XpStreakCard({ studentId, onChanged }: { studentId: string; onCh
             <DayChips playedDay={playedDay} days={state.days} closed={closed} />
             <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
               <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-amber-300">نقط الدورة: {s.cyclePoints}</span>
-              <span className="rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-zinc-300">إجمالي: {s.totalPoints}</span>
+              <span className="rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-zinc-300">إجمالي التحدي: {s.totalPoints}</span>
               <span className="rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-zinc-300">ترتيبك: {state.myRank > 0 ? '#' + state.myRank : '—'}</span>
               {s.completedCycles > 0 && (
                 <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">دورات كاملة: {s.completedCycles}</span>
