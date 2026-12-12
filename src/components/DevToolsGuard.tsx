@@ -146,7 +146,7 @@ import { useEffect } from 'react'
 import {
   GUARD_COUNTDOWN_KEY,
   GUARD_COUNTDOWN_DEFAULT,
-} from '@/lib/video-guard'
+} from '@/lib/video-guard-events'
 
 const LOCK_KEY = 'dv_guard_locked'
 

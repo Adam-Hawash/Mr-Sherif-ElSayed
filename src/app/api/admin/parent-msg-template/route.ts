@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db, safeWrite } from '@/lib/db'
 import { DEFAULT_PARENT_TEMPLATE } from '@/lib/parent-message'
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +18,11 @@ var KEY = 'parent_msg_template'
 
 export async function GET() {
   try {
+    /* (و121) قالب رسايل ولي الأمر — للأدمن بس */
+    var adminTplGet = await verifyAdminRequest()
+    if (!adminTplGet) {
+      return NextResponse.json({ ok: false, error: 'غير مصرح' }, { status: 401 })
+    }
     var row = await db.siteConfig.findUnique({ where: { key: KEY } })
     return NextResponse.json({ ok: true, template: row && row.value ? row.value : null, fallback: DEFAULT_PARENT_TEMPLATE })
   } catch (e) {
@@ -26,6 +32,11 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    /* (و121) حفظ القالب — للأدمن بس */
+    var adminTplPost = await verifyAdminRequest()
+    if (!adminTplPost) {
+      return NextResponse.json({ ok: false, error: 'غير مصرح' }, { status: 401 })
+    }
     var body = await request.json()
     var template = String((body && body.template) || '').trim()
     if (!template) {

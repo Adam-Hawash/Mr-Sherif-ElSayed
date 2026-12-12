@@ -27,7 +27,8 @@ export async function POST(request: NextRequest) {
     /* (2026-و86) التنظيف التلقائي: النشاط النهارده بس (كل يوم بيومه) + حد 20/طالب */
     try { await pruneStudentActivity() } catch (e) {}
 
-    return NextResponse.json({ message: 'Login tracked', student })
+    /* (و121) الرد مش بيرجع صف الطالب — كان بيرجع كلمة السر ومكوّنات الجهاز */
+    return NextResponse.json({ message: 'Login tracked' })
   } catch (error) {
     console.error('Track login error:', error)
     return NextResponse.json({ error: 'Failed to track login' }, { status: 500 })

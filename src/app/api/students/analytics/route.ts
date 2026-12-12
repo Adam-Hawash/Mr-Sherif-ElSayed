@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 // Normalize grade names
 function normalizeGrade(grade: string): string {
@@ -25,6 +26,11 @@ function normalizeGrade(grade: string): string {
 // GET /api/students/analytics?grade=X - Get all students in grade with aggregated analytics
 export async function GET(request: NextRequest) {
   try {
+    /* (و121) تحليلات الصف فيها أسماء وأرقام الطلاب — للأدمن بس */
+    const adminId = await verifyAdminRequest()
+    if (!adminId) {
+      return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+    }
     const { searchParams } = new URL(request.url)
     const grade = searchParams.get('grade')
 

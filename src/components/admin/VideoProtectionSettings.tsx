@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ShieldCheck, Loader2, Timer } from 'lucide-react'
 import { toast } from 'sonner'
-import { GUARD_COUNTDOWN_KEY } from '@/lib/video-guard'
+import { GUARD_COUNTDOWN_KEY } from '@/lib/video-guard-events'
 import { useAppStore } from '@/stores/app-store'
 
 function useConfig(key: string, defaultValue: string) {

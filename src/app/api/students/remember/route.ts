@@ -30,6 +30,29 @@ import { db } from '@/lib/db'
 
 var noStore = { 'Cache-Control': 'no-store' }
 
+/* (و121) إخفاء الأسرار من رد التذكّر — كان SELECT * بيرجّع كلمة السر
+   ومكوّنات الجهاز لأي حد بيملك بيانات الجهاز. نفس شكل رد الدخول
+   المنظف بالحرف عشان الواجهة تستخدمه زي ما هو */
+function safeRememberOut(r: any): any {
+  if (!r) return r
+  return {
+    id: r.id,
+    name: r.name,
+    phone: r.phone,
+    grade: r.grade,
+    status: r.status,
+    parentName: r.parentName || '',
+    parentPhone: r.parentPhone || '',
+    isPaidAccess: !!r.isPaidAccess,
+    loginCount: r.loginCount || 0,
+    lastLogin: r.lastLogin || null,
+    deviceType: r.deviceType || '',
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    watchedVideoCount: 0,
+  }
+}
+
 var LEGACY_IDS = ['null', 'undefined', 'dev_null', 'none', '']
 function cleanId(v: any): string {
   var s = String(v || '').trim()
@@ -129,7 +152,7 @@ export async function GET(request: NextRequest) {
     // ---------- نفس شكل رد تسجيل الدخول بالحرف + كل حسابات الجهاز ----------
     return NextResponse.json(
       {
-        students: ordered.map(function (r: any) { return { ...r, watchedVideoCount: 0 } }),
+        students: ordered.map(function (r: any) { return safeRememberOut(r) }),
         total: ordered.length,
         remembered: true,
         multiple: ordered.length > 1,

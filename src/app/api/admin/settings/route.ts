@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { NextResponse } from 'next/server'
 import { db, safeWrite } from '@/lib/db'
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 var DEFAULT_EMAIL = 'sherif math@2026'
 var DEFAULT_PASSWORD = '***REMOVED***'
@@ -8,6 +9,11 @@ var DEFAULT_NAME = 'Mr Sherif Elsayed'
 
 export async function GET() {
   try {
+    /* (و121) إعدادات الأدمن (الإيميل + إنشاء الحساب) — بجلسة موقعة */
+    var adminGet = await verifyAdminRequest()
+    if (!adminGet) {
+      return NextResponse.json({ error: 'غير مصرح — سجل دخول الأدمن تاني' }, { status: 401 })
+    }
     var admin = await db.admin.findFirst()
     if (!admin) {
       admin = await db.admin.create({
@@ -24,6 +30,11 @@ export async function GET() {
 
 export async function PUT(request) {
   try {
+    /* (و121) تغيير إيميل/باسورد الأدمن — بجلسة موقعة إلزامية */
+    var adminPut = await verifyAdminRequest()
+    if (!adminPut) {
+      return NextResponse.json({ error: 'غير مصرح — سجل دخول الأدمن تاني' }, { status: 401 })
+    }
     var body = await request.json()
     var oldPassword = body.oldPassword
     var newEmail = body.newEmail

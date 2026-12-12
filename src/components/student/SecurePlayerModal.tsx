@@ -24,7 +24,7 @@
 // ============================================================
 import { useEffect, useRef, useState } from 'react'
 import { X, Loader2, ShieldCheck } from 'lucide-react'
-import { notifyVideoOpened, notifyVideoClosed } from '@/lib/video-guard'
+import { notifyVideoOpened, notifyVideoClosed } from '@/lib/video-guard-events'
 
 export function SecurePlayerModal({
   ticket,

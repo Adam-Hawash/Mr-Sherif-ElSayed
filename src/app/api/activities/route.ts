@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { pruneStudentActivity, ACTIVITY_KEEP } from '@/lib/auto-clean'
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 export async function GET(request: NextRequest) {
   try {
@@ -10,6 +11,14 @@ export async function GET(request: NextRequest) {
     /* (2026-و86) طلب المستر: «أول 20 متابعة بس... ما تزودش أكتر من كده» — سقف نهائي 20 */
     const pageSize = Math.min(parseInt(searchParams.get('pageSize') || '20') || 20, ACTIVITY_KEEP)
 
+    /* (و121) القاعدة: البوابة العامة بس لما تطلب نشاطات طالب محدد
+       (بوابة الطالب بتجيب نشاطاته) — والتليفون مش بيظهر لأي حد
+       مش أدمن. القايمة العامة بكل الطلاب = للأدمن بس */
+    const adminAct = await verifyAdminRequest()
+    if (!studentId && !adminAct) {
+      return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+    }
+
     const where: Record<string, unknown> = {}
     if (studentId) where.studentId = studentId
     if (action) where.action = action
@@ -18,7 +27,9 @@ export async function GET(request: NextRequest) {
       where,
       orderBy: { createdAt: 'desc' },
       take: pageSize,
-      include: { student: { select: { name: true, grade: true, phone: true, status: true } } },
+      include: { student: adminAct
+        ? { select: { name: true, grade: true, phone: true, status: true } }
+        : { select: { name: true, grade: true, status: true } } },
     })
 
     return NextResponse.json({ activities })
