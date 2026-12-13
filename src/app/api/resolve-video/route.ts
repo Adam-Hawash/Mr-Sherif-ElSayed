@@ -1,60 +1,44 @@
-// ============================================================
-// (Z-5) /api/resolve-video — إحضار الملف المباشر من Streamable
-// ============================================================
-// طلب المستر: «عاوز الفيديو على المشغل بتاعنا من غير الستريميبل».
-// لينك ستريمابل صفحة HTML — والمشغل بتاعنا محتاج ملف mp4 مباشر.
-// الـ API الرسمي بتاعهم (api.streamable.com/videos/<id>) بيرجع
-// files.mp4.url — لينك موقّع (CloudFront) صالح أيام، فمش بنخزنه:
-// بنجايبه سيرفر-سايد لحظة الطلب + كاش في الذاكرة ساعة، والمتصفح
-// يشغله على <video> بتاعنا من غير أي براندينج ستريمابل.
-// أمان: بنجيب الـ id بالـ regex وبنكوّن لينك api.streamable.com
-// بإيدينا — مفيش أي fetch لعناوين عشوائية من المستخدم (SSRF مستحيل).
-// ============================================================
-import { NextRequest, NextResponse } from 'next/server'
-import { streamableId } from '@/lib/intro-video'
-
-/* كاش في الذاكرة: id → { mp4, poster, at } — ساعة واحدة.
-   اللينك الموقّع صالح أيام فالساعة أمان كامل، وبتقلل الضرب على
-   API ستريمابل (على Vercel كل lambda ليها كاشها وكده برضه كفاية). */
-var CACHE_TTL = 60 * 60 * 1000
-var resolveCache = new Map() as Map<string, { mp4: string; poster: string; at: number }>
-
-export async function GET(request: NextRequest) {
+import { NextResponse } from "next/server";
+import { streamableId } from "@/lib/intro-video";
+var CACHE_TTL = 60 * 60 * 1e3;
+var resolveCache = /* @__PURE__ */ new Map();
+export async function GET(request) {
   try {
-    const { searchParams } = new URL(request.url)
-    var raw = String(searchParams.get('url') || '')
-    var id = streamableId(raw)
+    const { searchParams } = new URL(request.url);
+    var raw = String(searchParams.get("url") || "");
+    var id = streamableId(raw);
     if (!id) {
-      return NextResponse.json({ ok: false, error: 'لينك ستريمابل غير صالح' }, { status: 400 })
+      return NextResponse.json({ ok: false, error: "\u0644\u064A\u0646\u0643 \u0633\u062A\u0631\u064A\u0645\u0627\u0628\u0644 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D" }, { status: 400 });
     }
-
-    var hit = resolveCache.get(id)
+    var hit = resolveCache.get(id);
     if (hit && Date.now() - hit.at < CACHE_TTL) {
-      return NextResponse.json({ ok: true, mp4: hit.mp4, poster: hit.poster })
+      return NextResponse.json({ ok: true, mp4: hit.mp4, poster: hit.poster });
     }
-
-    var res = await fetch('https://api.streamable.com/videos/' + encodeURIComponent(id), {
-      cache: 'no-store',
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SherifMathPlatform/1.0)' },
-    })
+    var res = await fetch("https://api.streamable.com/videos/" + encodeURIComponent(id), {
+      cache: "no-store",
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; SherifMathPlatform/1.0)" }
+    });
     if (!res.ok) {
-      return NextResponse.json({ ok: false, error: 'فشل جلب الفيديو من ستريمابل' }, { status: 502 })
+      return NextResponse.json({ ok: false, error: "\u0641\u0634\u0644 \u062C\u0644\u0628 \u0627\u0644\u0641\u064A\u062F\u064A\u0648 \u0645\u0646 \u0633\u062A\u0631\u064A\u0645\u0627\u0628\u0644" }, { status: 502 });
     }
-    var data: any = null
-    try { data = await res.json() } catch (e) { data = null }
-    var mp4 = data && data.files && data.files.mp4 && data.files.mp4.url
-    if (!mp4 || typeof mp4 !== 'string') {
-      /* 404 مع رسالة واضحة — غالبًا الفيديو لسه بيتجهز على ستريمابل */
+    var data = null;
+    try {
+      data = await res.json();
+    } catch (e) {
+      data = null;
+    }
+    var mp4 = data && data.files && data.files.mp4 && data.files.mp4.url;
+    if (!mp4 || typeof mp4 !== "string") {
       return NextResponse.json(
-        { ok: false, error: 'الفيديو لسه بيتجهز على ستريمابل أو مش متاح' },
+        { ok: false, error: "\u0627\u0644\u0641\u064A\u062F\u064A\u0648 \u0644\u0633\u0647 \u0628\u064A\u062A\u062C\u0647\u0632 \u0639\u0644\u0649 \u0633\u062A\u0631\u064A\u0645\u0627\u0628\u0644 \u0623\u0648 \u0645\u0634 \u0645\u062A\u0627\u062D" },
         { status: 404 }
-      )
+      );
     }
-    var poster = data && typeof data.thumbnail_url === 'string' ? data.thumbnail_url : ''
-    resolveCache.set(id, { mp4: mp4, poster: poster, at: Date.now() })
-    return NextResponse.json({ ok: true, mp4: mp4, poster: poster })
+    var poster = data && typeof data.thumbnail_url === "string" ? data.thumbnail_url : "";
+    resolveCache.set(id, { mp4, poster, at: Date.now() });
+    return NextResponse.json({ ok: true, mp4, poster });
   } catch (error) {
-    console.error('resolve-video error:', error)
-    return NextResponse.json({ ok: false, error: 'فشل الاتصال بستريمابل' }, { status: 502 })
+    console.error("resolve-video error:", error);
+    return NextResponse.json({ ok: false, error: "\u0641\u0634\u0644 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u0633\u062A\u0631\u064A\u0645\u0627\u0628\u0644" }, { status: 502 });
   }
 }

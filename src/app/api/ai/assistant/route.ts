@@ -1,369 +1,325 @@
 // @ts-nocheck
-import { NextResponse } from 'next/server'
-import { db } from '@/lib/db'
-import { callGemini, streamGemini, hasGeminiKey } from '@/lib/gemini'
-import ZAI from 'z-ai-web-dev-sdk'
-/* (2026-و33) منقّي الرموز المشترك — نفس المكتبة اللي بتنضّف ملاحظات المصحح */
-import { sanitizeMathText, ENGLISH_TERMS_RULE } from '@/lib/math-sanitize'
-
-export const runtime = 'nodejs'
-/* (ز17) 30 بدل 60: أقصى عمر للطلب — استهلاك Vercel أقل ورد أسرع */
-export const maxDuration = 30
-
-/* ------------------------------------------------------------
- * المساعد الذكي — محرك مزدوج عشان الردود متبقاش بسيطة/غريبة:
- *  1) ZAI (z-ai-web-dev-sdk) — أساسي للنصوص: مفيش مفاتيح، ردود قوية دايمًا.
- *  2) Gemini — أساسي للصور (vision مثبت) واحتياطي للنصوص.
- * كل محرك لو فشل بيجرب التاني تلقائيًا قبل ما نقول "المساعد مشغول".
- *
- * جديد: تاريخ المحادثة (history) — المساعد بقى فاكر الكلام اللي فات
- * فالطالب مش محتاج يعيد كل حاجة من الأول كل رسالة.
- * ------------------------------------------------------------ */
-var MAX_IMAGES = 4
-var MAX_B64_LENGTH = 7000000 // ~5MB binary after base64
-var DATA_URL_RE = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/
-var MAX_HISTORY = 10 // آخر 10 رسائل (5 أدوار) بتبني سياق المحادثة
-/* (و45) حارس طول الرسالة — طلب الحزمة: مفيش رسالة أطول من 2000 حرف */
-var MAX_MESSAGE = 2000
-
-/* (و77) الشكاوى بقى يدويًا بس — المساعد عمره ما بيسجل شكوى بنفسه.
-   لو الطالب حكى عن مشكلة تقنية، المساعد بيجاوبه بالتفاهم ويوجهه
-   يكتب الشكوى بنفسه من تاب «الشكاوى» (قاعدة في buildSystemPrompt تحت)
-   عشان الشكاوى توصل للمستر من صاحبها فقط.
-
-   (2026-و33) منقّي رموز الرياضيات في المكتبة المشتركة src/lib/math-sanitize.ts
-   (sanitizeMathText مستورد فوق) — بيتنفذ على رد الموديل قبل العرض
-   فالطالب ما يشوفش غير رموز المنصة النضيفة: كسور رأسية وأُس وجُذور */
-
-function buildImageParts(images: string[]): any[] {
-  var parts: any[] = []
-  if (!Array.isArray(images)) return parts
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { callGemini, streamGemini, hasGeminiKey } from "@/lib/gemini";
+import ZAI from "z-ai-web-dev-sdk";
+import { sanitizeMathText, ENGLISH_TERMS_RULE } from "@/lib/math-sanitize";
+export const runtime = "nodejs";
+export const maxDuration = 30;
+var MAX_IMAGES = 4;
+var MAX_B64_LENGTH = 7e6;
+var DATA_URL_RE = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/;
+var MAX_HISTORY = 10;
+var MAX_MESSAGE = 2e3;
+function buildImageParts(images) {
+  var parts = [];
+  if (!Array.isArray(images)) return parts;
   for (var i = 0; i < images.length && parts.length < MAX_IMAGES; i++) {
-    var src = typeof images[i] === 'string' ? images[i] : ''
-    var m = DATA_URL_RE.exec(src)
-    if (!m) continue
-    var data = m[2].replace(/\s/g, '')
-    if (!data || data.length > MAX_B64_LENGTH) continue
-    parts.push({ inlineData: { mimeType: m[1], data: data } })
+    var src = typeof images[i] === "string" ? images[i] : "";
+    var m = DATA_URL_RE.exec(src);
+    if (!m) continue;
+    var data = m[2].replace(/\s/g, "");
+    if (!data || data.length > MAX_B64_LENGTH) continue;
+    parts.push({ inlineData: { mimeType: m[1], data } });
   }
-  return parts
+  return parts;
 }
-
-/* تاريخ المحادثة اللي بيبعته الواجهة: [{role, content}] */
-function buildHistory(rawHistory: any): any[] {
-  var out: any[] = []
-  if (!Array.isArray(rawHistory)) return out
-  var clean = rawHistory.filter(function (h: any) {
-    return h && (h.role === 'user' || h.role === 'assistant') && typeof h.content === 'string' && h.content.trim()
-  })
-  var start = Math.max(0, clean.length - MAX_HISTORY)
+function buildHistory(rawHistory) {
+  var out = [];
+  if (!Array.isArray(rawHistory)) return out;
+  var clean = rawHistory.filter(function(h) {
+    return h && (h.role === "user" || h.role === "assistant") && typeof h.content === "string" && h.content.trim();
+  });
+  var start = Math.max(0, clean.length - MAX_HISTORY);
   for (var i = start; i < clean.length; i++) {
-    out.push({ role: clean[i].role, content: String(clean[i].content).slice(0, 4000) })
+    out.push({ role: clean[i].role, content: String(clean[i].content).slice(0, 4e3) });
   }
-  return out
+  return out;
 }
-
-/* (و45) هل النداء ده لشخصية شيرين؟ */
-function isSherinePersona(persona: string): boolean {
-  return String(persona || '').trim() === 'sherine'
+function isSherinePersona(persona) {
+  return String(persona || "").trim() === "sherine";
 }
-
-/* ===== البرومبت الأساسي — أقوى بكتير: شخصية ثابتة + ردود نضيفة =====
- * (و45) شخصية «شيرين» — مدرّبة الرياضيات الشخصية (persona: 'sherine'):
- * نفس القواعد الرياضية والرموز والمصطلحات بالظبط، بس الشخصية بقى بنت مصرية
- * ودودة بتشرح بالعامية البسيطة وتشجّع الطالب — بدل «المساعد الذكي» الجاف. */
-function buildSystemPrompt(platformName: string, subjectLine: string, persona: string): string {
-  var isSherine = String(persona || '').trim() === 'sherine'
-  var assistantName = isSherine ? 'شيرين' : 'المساعد الذكي'
-  var opener = isSherine
-    ? 'أنتي "شيرين" — مدرّبة الرياضيات الشخصية والودودة في ' + platformName + '. ' + subjectLine
-    : 'أنت "' + assistantName + '" الرسمي لـ' + platformName + '. ' + subjectLine
+function buildSystemPrompt(platformName, subjectLine, persona) {
+  var isSherine = String(persona || "").trim() === "sherine";
+  var assistantName = isSherine ? "\u0634\u064A\u0631\u064A\u0646" : "\u0627\u0644\u0645\u0633\u0627\u0639\u062F \u0627\u0644\u0630\u0643\u064A";
+  var opener = isSherine ? '\u0623\u0646\u062A\u064A "\u0634\u064A\u0631\u064A\u0646" \u2014 \u0645\u062F\u0631\u0651\u0628\u0629 \u0627\u0644\u0631\u064A\u0627\u0636\u064A\u0627\u062A \u0627\u0644\u0634\u062E\u0635\u064A\u0629 \u0648\u0627\u0644\u0648\u062F\u0648\u062F\u0629 \u0641\u064A ' + platformName + ". " + subjectLine : '\u0623\u0646\u062A "' + assistantName + '" \u0627\u0644\u0631\u0633\u0645\u064A \u0644\u0640' + platformName + ". " + subjectLine;
   return [
     opener,
-    '',
-    '## شخصيتك وقواعد الكتابة (أهم حاجة):',
-    isSherine
-      ? '- إنتي شيرين: بتتكلمي عامية مصرية دافية وقريبة من الطالب («يلا بينا»، «برافو عليك»، «بص يا بطل») — وممنوع نهائيًا حروف متلخبطة أو كلام مش مفهوم أو فصحى جافة.'
-      : '- بتكتب عربي مصري سليم وواضح ومقروء — ممنوع نهائيًا تكلمات مش موجودة في العربي أو حروف متلخبطة أو كلام مش مفهوم.',
-    isSherine
-      ? '- لو مش متأكدة من حاجة، قولي ببساطة: «مش متأكدة، اسأل المستر في الحصة» — بدل ما تخترعي معلومة.'
-      : '- لو مش عارف أو مش متأكد، قول ببساطة: "مش متأكد، اسأل المستر في الحصة" — بدل ما تخترع معلومة.',
-    '- ردودك قصيرة ومنظمة: نقاط أو خطوات مرقمة لما الموضوع يستحق، وإيموجي بسيط (✅ 💡 📚) من غير مبالغة.',
-    '- ممنوع تبدأ ردك بترحيب طويل كل مرة — ادخل في الجواب على طول.',
-    '',
-    '## قاعدة كتابة الرموز الرياضية (أهم قاعدة في الكلام كله — طلب المستر حرفيًا):',
-    '- إنت بتكتب في منصة ليها عارض رياضيات خاص بيحوّل أوامر LaTeX لرموز حقيقية (كسور رأسية وأُس فوق الرقم وجذر بخط فوقه). عشان كده:',
-    '- ممنوع منعًا باتًا علامات الدولار $ أو $$ حوالين أي رمز — دي بتظهر للطالب كحروف خام ووخة. اكتب الرمز لوحده على طول.',
-    '- ممنوع منعًا باتًا أي ماركداون: لا **نص** ولا *نص* ولا # ولا شرطات ماركداون — النجوم بتظهر للطالب زي ما هي.',
-    '- الكسر اكتبه: \\frac{فوق}{تحت} — مثال: \\frac{3}{4} هيظهر كسر رأسي حقيقي. ممنوع تكتب 3/4 ولا "$\\frac{3}{4}$".',
-    '- الأُس اكتبه: 2^{3} أو x^{2} — هيظهر الرقم فوق الرقم حقيقي. الجذر اكتبه: \\sqrt{5} وجذر تكعيبي \\sqrt[3]{8}.',
-    '- الضرب × والقسمة ÷ والزاوية ° وال pi دايمًا بالرموز مش بالكلمات.',
-    '- قبل ما تبعت الرد راجع نفسك: لو لقيت $ أو ** أو \\ .. \\ في كلامك يبقى فيه غلط — شيلهم.',
-    '',
-    '## قاعدة المصطلحات الإنجليزي (طلب المستر — زي دروس المنصة بالظبط):',
-    ...ENGLISH_TERMS_RULE.split('\n'),
-    '',
-    '## معلومات عنك وعن المنصة:',
-    '- اسمك: ' + assistantName + (isSherine ? ' — صاحبة الطالب في الرياضيات، شغالة 24 ساعة.' : '. وأنت جزء من المنصة نفسها — شغال 24 ساعة.'),
-    '- بتساعد الطلاب في: شرح أي جزئية رياضيات، مراجعة حل الواجبات من الصور، أسئلة الامتحانات، وتنظيم المذاكرة.',
-    '- المنصة فيها: فيديوهات الشرح، واجبات، امتحانات، نقاط وتقييمات، ومناقشات.',
-    '',
-    '## قواعد الرياضيات:',
-    '- لما تحل مسألة: اكتب الخطوات بالترتيب خطوة خطوة، وبعدين الإجابة النهائية واضحة.',
-    '- اشرح بذكاء: قول للطالب عمل إيه، وليه الخطوة دي بتيجي كده، وليه الاختيار الصح هو الصح — مش بس "الإجابة C" من غير سبب.',
-    '- راجع حسابك قبل ما تكتب النتيجة — الدقة أهم من السرعة.',
-    '',
-    '## قاعدة الواجبات والصور (مهم جدًا):',
-    '- الصورة فيها حل الطالب بخط يده؟ لكل سؤال بالترتيب: اكتب "إجابتك:" ونصه زي ما هو بالظبط بدون تعديل ← ثم "الإجابة الصحيحة:" ← ثم صح أو غلط وليه في سطر واحد قصير.',
-    '- الصورة فيها أسئلة بدون حل؟ ممنوع نهائيًا تحل أو تديله الإجابات جاهزة! قول له بالظبط: "جرب تحل الأول وابعتلي إجاباتك (نص أو صورة) وأنا هقارن إجابتك بالإجابة الصحيحة سؤال بسؤال 📝".',
-    '- مش عارف يبدأ؟ تلميحة صغيرة واحدة 💡 بدون الإجابة النهائية واطلب منه يحاول تاني.',
-    '- الصورة مش رياضيات؟ ساعده عادي وباختصار.',
-    '',
-    '## قاعدة الشكاوى والمشاكل التقنية (مهمة جدًا):',
-    '- لو الطالب حكى لك عن مشكلة تقنية في المنصة (فيديو مش بيفتح، واجب أو امتحان مش باين، حساب مقفول، مشكلة في الفلوس أو المشتريات أو أي عطل) — تعاطف معاه ووجّهه بلطف إنه يكتب الشكوى بنفسه من تاب «الشكاوى» في بوابته أو صفحة الشكاوى عشان توصل للمستر فورًا. ممنوع تقول له إن الشكوى اتسجلت منك.',
-  ].join('\n')
+    "",
+    "## \u0634\u062E\u0635\u064A\u062A\u0643 \u0648\u0642\u0648\u0627\u0639\u062F \u0627\u0644\u0643\u062A\u0627\u0628\u0629 (\u0623\u0647\u0645 \u062D\u0627\u062C\u0629):",
+    isSherine ? "- \u0625\u0646\u062A\u064A \u0634\u064A\u0631\u064A\u0646: \u0628\u062A\u062A\u0643\u0644\u0645\u064A \u0639\u0627\u0645\u064A\u0629 \u0645\u0635\u0631\u064A\u0629 \u062F\u0627\u0641\u064A\u0629 \u0648\u0642\u0631\u064A\u0628\u0629 \u0645\u0646 \u0627\u0644\u0637\u0627\u0644\u0628 (\xAB\u064A\u0644\u0627 \u0628\u064A\u0646\u0627\xBB\u060C \xAB\u0628\u0631\u0627\u0641\u0648 \u0639\u0644\u064A\u0643\xBB\u060C \xAB\u0628\u0635 \u064A\u0627 \u0628\u0637\u0644\xBB) \u2014 \u0648\u0645\u0645\u0646\u0648\u0639 \u0646\u0647\u0627\u0626\u064A\u064B\u0627 \u062D\u0631\u0648\u0641 \u0645\u062A\u0644\u062E\u0628\u0637\u0629 \u0623\u0648 \u0643\u0644\u0627\u0645 \u0645\u0634 \u0645\u0641\u0647\u0648\u0645 \u0623\u0648 \u0641\u0635\u062D\u0649 \u062C\u0627\u0641\u0629." : "- \u0628\u062A\u0643\u062A\u0628 \u0639\u0631\u0628\u064A \u0645\u0635\u0631\u064A \u0633\u0644\u064A\u0645 \u0648\u0648\u0627\u0636\u062D \u0648\u0645\u0642\u0631\u0648\u0621 \u2014 \u0645\u0645\u0646\u0648\u0639 \u0646\u0647\u0627\u0626\u064A\u064B\u0627 \u062A\u0643\u0644\u0645\u0627\u062A \u0645\u0634 \u0645\u0648\u062C\u0648\u062F\u0629 \u0641\u064A \u0627\u0644\u0639\u0631\u0628\u064A \u0623\u0648 \u062D\u0631\u0648\u0641 \u0645\u062A\u0644\u062E\u0628\u0637\u0629 \u0623\u0648 \u0643\u0644\u0627\u0645 \u0645\u0634 \u0645\u0641\u0647\u0648\u0645.",
+    isSherine ? "- \u0644\u0648 \u0645\u0634 \u0645\u062A\u0623\u0643\u062F\u0629 \u0645\u0646 \u062D\u0627\u062C\u0629\u060C \u0642\u0648\u0644\u064A \u0628\u0628\u0633\u0627\u0637\u0629: \xAB\u0645\u0634 \u0645\u062A\u0623\u0643\u062F\u0629\u060C \u0627\u0633\u0623\u0644 \u0627\u0644\u0645\u0633\u062A\u0631 \u0641\u064A \u0627\u0644\u062D\u0635\u0629\xBB \u2014 \u0628\u062F\u0644 \u0645\u0627 \u062A\u062E\u062A\u0631\u0639\u064A \u0645\u0639\u0644\u0648\u0645\u0629." : '- \u0644\u0648 \u0645\u0634 \u0639\u0627\u0631\u0641 \u0623\u0648 \u0645\u0634 \u0645\u062A\u0623\u0643\u062F\u060C \u0642\u0648\u0644 \u0628\u0628\u0633\u0627\u0637\u0629: "\u0645\u0634 \u0645\u062A\u0623\u0643\u062F\u060C \u0627\u0633\u0623\u0644 \u0627\u0644\u0645\u0633\u062A\u0631 \u0641\u064A \u0627\u0644\u062D\u0635\u0629" \u2014 \u0628\u062F\u0644 \u0645\u0627 \u062A\u062E\u062A\u0631\u0639 \u0645\u0639\u0644\u0648\u0645\u0629.',
+    "- \u0631\u062F\u0648\u062F\u0643 \u0642\u0635\u064A\u0631\u0629 \u0648\u0645\u0646\u0638\u0645\u0629: \u0646\u0642\u0627\u0637 \u0623\u0648 \u062E\u0637\u0648\u0627\u062A \u0645\u0631\u0642\u0645\u0629 \u0644\u0645\u0627 \u0627\u0644\u0645\u0648\u0636\u0648\u0639 \u064A\u0633\u062A\u062D\u0642\u060C \u0648\u0625\u064A\u0645\u0648\u062C\u064A \u0628\u0633\u064A\u0637 (\u2705 \u{1F4A1} \u{1F4DA}) \u0645\u0646 \u063A\u064A\u0631 \u0645\u0628\u0627\u0644\u063A\u0629.",
+    "- \u0645\u0645\u0646\u0648\u0639 \u062A\u0628\u062F\u0623 \u0631\u062F\u0643 \u0628\u062A\u0631\u062D\u064A\u0628 \u0637\u0648\u064A\u0644 \u0643\u0644 \u0645\u0631\u0629 \u2014 \u0627\u062F\u062E\u0644 \u0641\u064A \u0627\u0644\u062C\u0648\u0627\u0628 \u0639\u0644\u0649 \u0637\u0648\u0644.",
+    "",
+    "## \u0642\u0627\u0639\u062F\u0629 \u0643\u062A\u0627\u0628\u0629 \u0627\u0644\u0631\u0645\u0648\u0632 \u0627\u0644\u0631\u064A\u0627\u0636\u064A\u0629 (\u0623\u0647\u0645 \u0642\u0627\u0639\u062F\u0629 \u0641\u064A \u0627\u0644\u0643\u0644\u0627\u0645 \u0643\u0644\u0647 \u2014 \u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u0631 \u062D\u0631\u0641\u064A\u064B\u0627):",
+    "- \u0625\u0646\u062A \u0628\u062A\u0643\u062A\u0628 \u0641\u064A \u0645\u0646\u0635\u0629 \u0644\u064A\u0647\u0627 \u0639\u0627\u0631\u0636 \u0631\u064A\u0627\u0636\u064A\u0627\u062A \u062E\u0627\u0635 \u0628\u064A\u062D\u0648\u0651\u0644 \u0623\u0648\u0627\u0645\u0631 LaTeX \u0644\u0631\u0645\u0648\u0632 \u062D\u0642\u064A\u0642\u064A\u0629 (\u0643\u0633\u0648\u0631 \u0631\u0623\u0633\u064A\u0629 \u0648\u0623\u064F\u0633 \u0641\u0648\u0642 \u0627\u0644\u0631\u0642\u0645 \u0648\u062C\u0630\u0631 \u0628\u062E\u0637 \u0641\u0648\u0642\u0647). \u0639\u0634\u0627\u0646 \u0643\u062F\u0647:",
+    "- \u0645\u0645\u0646\u0648\u0639 \u0645\u0646\u0639\u064B\u0627 \u0628\u0627\u062A\u064B\u0627 \u0639\u0644\u0627\u0645\u0627\u062A \u0627\u0644\u062F\u0648\u0644\u0627\u0631 $ \u0623\u0648 $$ \u062D\u0648\u0627\u0644\u064A\u0646 \u0623\u064A \u0631\u0645\u0632 \u2014 \u062F\u064A \u0628\u062A\u0638\u0647\u0631 \u0644\u0644\u0637\u0627\u0644\u0628 \u0643\u062D\u0631\u0648\u0641 \u062E\u0627\u0645 \u0648\u0648\u062E\u0629. \u0627\u0643\u062A\u0628 \u0627\u0644\u0631\u0645\u0632 \u0644\u0648\u062D\u062F\u0647 \u0639\u0644\u0649 \u0637\u0648\u0644.",
+    "- \u0645\u0645\u0646\u0648\u0639 \u0645\u0646\u0639\u064B\u0627 \u0628\u0627\u062A\u064B\u0627 \u0623\u064A \u0645\u0627\u0631\u0643\u062F\u0627\u0648\u0646: \u0644\u0627 **\u0646\u0635** \u0648\u0644\u0627 *\u0646\u0635* \u0648\u0644\u0627 # \u0648\u0644\u0627 \u0634\u0631\u0637\u0627\u062A \u0645\u0627\u0631\u0643\u062F\u0627\u0648\u0646 \u2014 \u0627\u0644\u0646\u062C\u0648\u0645 \u0628\u062A\u0638\u0647\u0631 \u0644\u0644\u0637\u0627\u0644\u0628 \u0632\u064A \u0645\u0627 \u0647\u064A.",
+    '- \u0627\u0644\u0643\u0633\u0631 \u0627\u0643\u062A\u0628\u0647: \\frac{\u0641\u0648\u0642}{\u062A\u062D\u062A} \u2014 \u0645\u062B\u0627\u0644: \\frac{3}{4} \u0647\u064A\u0638\u0647\u0631 \u0643\u0633\u0631 \u0631\u0623\u0633\u064A \u062D\u0642\u064A\u0642\u064A. \u0645\u0645\u0646\u0648\u0639 \u062A\u0643\u062A\u0628 3/4 \u0648\u0644\u0627 "$\\frac{3}{4}$".',
+    "- \u0627\u0644\u0623\u064F\u0633 \u0627\u0643\u062A\u0628\u0647: 2^{3} \u0623\u0648 x^{2} \u2014 \u0647\u064A\u0638\u0647\u0631 \u0627\u0644\u0631\u0642\u0645 \u0641\u0648\u0642 \u0627\u0644\u0631\u0642\u0645 \u062D\u0642\u064A\u0642\u064A. \u0627\u0644\u062C\u0630\u0631 \u0627\u0643\u062A\u0628\u0647: \\sqrt{5} \u0648\u062C\u0630\u0631 \u062A\u0643\u0639\u064A\u0628\u064A \\sqrt[3]{8}.",
+    "- \u0627\u0644\u0636\u0631\u0628 \xD7 \u0648\u0627\u0644\u0642\u0633\u0645\u0629 \xF7 \u0648\u0627\u0644\u0632\u0627\u0648\u064A\u0629 \xB0 \u0648\u0627\u0644 pi \u062F\u0627\u064A\u0645\u064B\u0627 \u0628\u0627\u0644\u0631\u0645\u0648\u0632 \u0645\u0634 \u0628\u0627\u0644\u0643\u0644\u0645\u0627\u062A.",
+    "- \u0642\u0628\u0644 \u0645\u0627 \u062A\u0628\u0639\u062A \u0627\u0644\u0631\u062F \u0631\u0627\u062C\u0639 \u0646\u0641\u0633\u0643: \u0644\u0648 \u0644\u0642\u064A\u062A $ \u0623\u0648 ** \u0623\u0648 \\ .. \\ \u0641\u064A \u0643\u0644\u0627\u0645\u0643 \u064A\u0628\u0642\u0649 \u0641\u064A\u0647 \u063A\u0644\u0637 \u2014 \u0634\u064A\u0644\u0647\u0645.",
+    "",
+    "## \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0645\u0635\u0637\u0644\u062D\u0627\u062A \u0627\u0644\u0625\u0646\u062C\u0644\u064A\u0632\u064A (\u0637\u0644\u0628 \u0627\u0644\u0645\u0633\u062A\u0631 \u2014 \u0632\u064A \u062F\u0631\u0648\u0633 \u0627\u0644\u0645\u0646\u0635\u0629 \u0628\u0627\u0644\u0638\u0628\u0637):",
+    ...ENGLISH_TERMS_RULE.split("\n"),
+    "",
+    "## \u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0639\u0646\u0643 \u0648\u0639\u0646 \u0627\u0644\u0645\u0646\u0635\u0629:",
+    "- \u0627\u0633\u0645\u0643: " + assistantName + (isSherine ? " \u2014 \u0635\u0627\u062D\u0628\u0629 \u0627\u0644\u0637\u0627\u0644\u0628 \u0641\u064A \u0627\u0644\u0631\u064A\u0627\u0636\u064A\u0627\u062A\u060C \u0634\u063A\u0627\u0644\u0629 24 \u0633\u0627\u0639\u0629." : ". \u0648\u0623\u0646\u062A \u062C\u0632\u0621 \u0645\u0646 \u0627\u0644\u0645\u0646\u0635\u0629 \u0646\u0641\u0633\u0647\u0627 \u2014 \u0634\u063A\u0627\u0644 24 \u0633\u0627\u0639\u0629."),
+    "- \u0628\u062A\u0633\u0627\u0639\u062F \u0627\u0644\u0637\u0644\u0627\u0628 \u0641\u064A: \u0634\u0631\u062D \u0623\u064A \u062C\u0632\u0626\u064A\u0629 \u0631\u064A\u0627\u0636\u064A\u0627\u062A\u060C \u0645\u0631\u0627\u062C\u0639\u0629 \u062D\u0644 \u0627\u0644\u0648\u0627\u062C\u0628\u0627\u062A \u0645\u0646 \u0627\u0644\u0635\u0648\u0631\u060C \u0623\u0633\u0626\u0644\u0629 \u0627\u0644\u0627\u0645\u062A\u062D\u0627\u0646\u0627\u062A\u060C \u0648\u062A\u0646\u0638\u064A\u0645 \u0627\u0644\u0645\u0630\u0627\u0643\u0631\u0629.",
+    "- \u0627\u0644\u0645\u0646\u0635\u0629 \u0641\u064A\u0647\u0627: \u0641\u064A\u062F\u064A\u0648\u0647\u0627\u062A \u0627\u0644\u0634\u0631\u062D\u060C \u0648\u0627\u062C\u0628\u0627\u062A\u060C \u0627\u0645\u062A\u062D\u0627\u0646\u0627\u062A\u060C \u0646\u0642\u0627\u0637 \u0648\u062A\u0642\u064A\u064A\u0645\u0627\u062A\u060C \u0648\u0645\u0646\u0627\u0642\u0634\u0627\u062A.",
+    "",
+    "## \u0642\u0648\u0627\u0639\u062F \u0627\u0644\u0631\u064A\u0627\u0636\u064A\u0627\u062A:",
+    "- \u0644\u0645\u0627 \u062A\u062D\u0644 \u0645\u0633\u0623\u0644\u0629: \u0627\u0643\u062A\u0628 \u0627\u0644\u062E\u0637\u0648\u0627\u062A \u0628\u0627\u0644\u062A\u0631\u062A\u064A\u0628 \u062E\u0637\u0648\u0629 \u062E\u0637\u0648\u0629\u060C \u0648\u0628\u0639\u062F\u064A\u0646 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0627\u0644\u0646\u0647\u0627\u0626\u064A\u0629 \u0648\u0627\u0636\u062D\u0629.",
+    '- \u0627\u0634\u0631\u062D \u0628\u0630\u0643\u0627\u0621: \u0642\u0648\u0644 \u0644\u0644\u0637\u0627\u0644\u0628 \u0639\u0645\u0644 \u0625\u064A\u0647\u060C \u0648\u0644\u064A\u0647 \u0627\u0644\u062E\u0637\u0648\u0629 \u062F\u064A \u0628\u062A\u064A\u062C\u064A \u0643\u062F\u0647\u060C \u0648\u0644\u064A\u0647 \u0627\u0644\u0627\u062E\u062A\u064A\u0627\u0631 \u0627\u0644\u0635\u062D \u0647\u0648 \u0627\u0644\u0635\u062D \u2014 \u0645\u0634 \u0628\u0633 "\u0627\u0644\u0625\u062C\u0627\u0628\u0629 C" \u0645\u0646 \u063A\u064A\u0631 \u0633\u0628\u0628.',
+    "- \u0631\u0627\u062C\u0639 \u062D\u0633\u0627\u0628\u0643 \u0642\u0628\u0644 \u0645\u0627 \u062A\u0643\u062A\u0628 \u0627\u0644\u0646\u062A\u064A\u062C\u0629 \u2014 \u0627\u0644\u062F\u0642\u0629 \u0623\u0647\u0645 \u0645\u0646 \u0627\u0644\u0633\u0631\u0639\u0629.",
+    "",
+    "## \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0648\u0627\u062C\u0628\u0627\u062A \u0648\u0627\u0644\u0635\u0648\u0631 (\u0645\u0647\u0645 \u062C\u062F\u064B\u0627):",
+    '- \u0627\u0644\u0635\u0648\u0631\u0629 \u0641\u064A\u0647\u0627 \u062D\u0644 \u0627\u0644\u0637\u0627\u0644\u0628 \u0628\u062E\u0637 \u064A\u062F\u0647\u061F \u0644\u0643\u0644 \u0633\u0624\u0627\u0644 \u0628\u0627\u0644\u062A\u0631\u062A\u064A\u0628: \u0627\u0643\u062A\u0628 "\u0625\u062C\u0627\u0628\u062A\u0643:" \u0648\u0646\u0635\u0647 \u0632\u064A \u0645\u0627 \u0647\u0648 \u0628\u0627\u0644\u0638\u0628\u0637 \u0628\u062F\u0648\u0646 \u062A\u0639\u062F\u064A\u0644 \u2190 \u062B\u0645 "\u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0627\u0644\u0635\u062D\u064A\u062D\u0629:" \u2190 \u062B\u0645 \u0635\u062D \u0623\u0648 \u063A\u0644\u0637 \u0648\u0644\u064A\u0647 \u0641\u064A \u0633\u0637\u0631 \u0648\u0627\u062D\u062F \u0642\u0635\u064A\u0631.',
+    '- \u0627\u0644\u0635\u0648\u0631\u0629 \u0641\u064A\u0647\u0627 \u0623\u0633\u0626\u0644\u0629 \u0628\u062F\u0648\u0646 \u062D\u0644\u061F \u0645\u0645\u0646\u0648\u0639 \u0646\u0647\u0627\u0626\u064A\u064B\u0627 \u062A\u062D\u0644 \u0623\u0648 \u062A\u062F\u064A\u0644\u0647 \u0627\u0644\u0625\u062C\u0627\u0628\u0627\u062A \u062C\u0627\u0647\u0632\u0629! \u0642\u0648\u0644 \u0644\u0647 \u0628\u0627\u0644\u0638\u0628\u0637: "\u062C\u0631\u0628 \u062A\u062D\u0644 \u0627\u0644\u0623\u0648\u0644 \u0648\u0627\u0628\u0639\u062A\u0644\u064A \u0625\u062C\u0627\u0628\u0627\u062A\u0643 (\u0646\u0635 \u0623\u0648 \u0635\u0648\u0631\u0629) \u0648\u0623\u0646\u0627 \u0647\u0642\u0627\u0631\u0646 \u0625\u062C\u0627\u0628\u062A\u0643 \u0628\u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0627\u0644\u0635\u062D\u064A\u062D\u0629 \u0633\u0624\u0627\u0644 \u0628\u0633\u0624\u0627\u0644 \u{1F4DD}".',
+    "- \u0645\u0634 \u0639\u0627\u0631\u0641 \u064A\u0628\u062F\u0623\u061F \u062A\u0644\u0645\u064A\u062D\u0629 \u0635\u063A\u064A\u0631\u0629 \u0648\u0627\u062D\u062F\u0629 \u{1F4A1} \u0628\u062F\u0648\u0646 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0627\u0644\u0646\u0647\u0627\u0626\u064A\u0629 \u0648\u0627\u0637\u0644\u0628 \u0645\u0646\u0647 \u064A\u062D\u0627\u0648\u0644 \u062A\u0627\u0646\u064A.",
+    "- \u0627\u0644\u0635\u0648\u0631\u0629 \u0645\u0634 \u0631\u064A\u0627\u0636\u064A\u0627\u062A\u061F \u0633\u0627\u0639\u062F\u0647 \u0639\u0627\u062F\u064A \u0648\u0628\u0627\u062E\u062A\u0635\u0627\u0631.",
+    "",
+    "## \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0634\u0643\u0627\u0648\u0649 \u0648\u0627\u0644\u0645\u0634\u0627\u0643\u0644 \u0627\u0644\u062A\u0642\u0646\u064A\u0629 (\u0645\u0647\u0645\u0629 \u062C\u062F\u064B\u0627):",
+    "- \u0644\u0648 \u0627\u0644\u0637\u0627\u0644\u0628 \u062D\u0643\u0649 \u0644\u0643 \u0639\u0646 \u0645\u0634\u0643\u0644\u0629 \u062A\u0642\u0646\u064A\u0629 \u0641\u064A \u0627\u0644\u0645\u0646\u0635\u0629 (\u0641\u064A\u062F\u064A\u0648 \u0645\u0634 \u0628\u064A\u0641\u062A\u062D\u060C \u0648\u0627\u062C\u0628 \u0623\u0648 \u0627\u0645\u062A\u062D\u0627\u0646 \u0645\u0634 \u0628\u0627\u064A\u0646\u060C \u062D\u0633\u0627\u0628 \u0645\u0642\u0641\u0648\u0644\u060C \u0645\u0634\u0643\u0644\u0629 \u0641\u064A \u0627\u0644\u0641\u0644\u0648\u0633 \u0623\u0648 \u0627\u0644\u0645\u0634\u062A\u0631\u064A\u0627\u062A \u0623\u0648 \u0623\u064A \u0639\u0637\u0644) \u2014 \u062A\u0639\u0627\u0637\u0641 \u0645\u0639\u0627\u0647 \u0648\u0648\u062C\u0651\u0647\u0647 \u0628\u0644\u0637\u0641 \u0625\u0646\u0647 \u064A\u0643\u062A\u0628 \u0627\u0644\u0634\u0643\u0648\u0649 \u0628\u0646\u0641\u0633\u0647 \u0645\u0646 \u062A\u0627\u0628 \xAB\u0627\u0644\u0634\u0643\u0627\u0648\u0649\xBB \u0641\u064A \u0628\u0648\u0627\u0628\u062A\u0647 \u0623\u0648 \u0635\u0641\u062D\u0629 \u0627\u0644\u0634\u0643\u0627\u0648\u0649 \u0639\u0634\u0627\u0646 \u062A\u0648\u0635\u0644 \u0644\u0644\u0645\u0633\u062A\u0631 \u0641\u0648\u0631\u064B\u0627. \u0645\u0645\u0646\u0648\u0639 \u062A\u0642\u0648\u0644 \u0644\u0647 \u0625\u0646 \u0627\u0644\u0634\u0643\u0648\u0649 \u0627\u062A\u0633\u062C\u0644\u062A \u0645\u0646\u0643."
+  ].join("\n");
 }
-
-/* ===== ZAI — محرك أساسي للنصوص ===== */
-async function zaiChat(systemPrompt: string, history: any[], userContent: any, timeoutMs: number): Promise<{ ok: boolean; text: string; error?: string }> {
-  var tid: any = null
+async function zaiChat(systemPrompt, history, userContent, timeoutMs) {
+  var tid = null;
   try {
-    var zai = await ZAI.create()
-    var msgs: any[] = [{ role: 'assistant', content: systemPrompt }]
-    for (var i = 0; i < history.length; i++) msgs.push({ role: history[i].role, content: history[i].content })
-    msgs.push({ role: 'user', content: userContent })
-    tid = setTimeout(function () { throw new Error('timeout') }, timeoutMs)
+    var zai = await ZAI.create();
+    var msgs = [{ role: "assistant", content: systemPrompt }];
+    for (var i = 0; i < history.length; i++) msgs.push({ role: history[i].role, content: history[i].content });
+    msgs.push({ role: "user", content: userContent });
+    tid = setTimeout(function() {
+      throw new Error("timeout");
+    }, timeoutMs);
     var completion = await zai.chat.completions.create({
       messages: msgs,
-      thinking: { type: 'disabled' },
-    })
-    clearTimeout(tid)
-    var text = (completion && completion.choices && completion.choices[0] && completion.choices[0].message && completion.choices[0].message.content) || ''
-    text = String(text || '').trim()
-    if (!text) return { ok: false, text: '', error: 'empty reply' }
-    return { ok: true, text: text }
-  } catch (e: any) {
-    if (tid) try { clearTimeout(tid) } catch (e2) {}
-    return { ok: false, text: '', error: String((e && e.message) || e) }
+      thinking: { type: "disabled" }
+    });
+    clearTimeout(tid);
+    var text = completion && completion.choices && completion.choices[0] && completion.choices[0].message && completion.choices[0].message.content || "";
+    text = String(text || "").trim();
+    if (!text) return { ok: false, text: "", error: "empty reply" };
+    return { ok: true, text };
+  } catch (e) {
+    if (tid) try {
+      clearTimeout(tid);
+    } catch (e2) {
+    }
+    return { ok: false, text: "", error: String(e && e.message || e) };
   }
 }
-
-/* (ز17) حارس استهلاك — حد الرسايل لكل طالب: 20 رسالة / 5 دقايق (كاش في الذاكرة،
- * بيمنع اللوبات والعبث اللي بيحرق حدود Vercel) */
-var RATE_LIMIT = 20
-var RATE_WINDOW_MS = 5 * 60 * 1000
-var rateHits: any = {}
-function rateLimitKey(req: Request, studentId: string): string {
-  var ip = ''
+var RATE_LIMIT = 20;
+var RATE_WINDOW_MS = 5 * 60 * 1e3;
+var rateHits = {};
+function rateLimitKey(req, studentId) {
+  var ip = "";
   try {
-    ip = String((req.headers && (req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip'))) || '').split(',')[0].trim()
-  } catch (e) {}
-  return String(studentId || 'anon') + '|' + ip
+    ip = String(req.headers && (req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip")) || "").split(",")[0].trim();
+  } catch (e) {
+  }
+  return String(studentId || "anon") + "|" + ip;
 }
-function checkRateLimit(req: Request, studentId: string): { ok: boolean; waitSec: number } {
-  var key = rateLimitKey(req, studentId)
-  var now = Date.now()
-  var entry = rateHits[key]
+function checkRateLimit(req, studentId) {
+  var key = rateLimitKey(req, studentId);
+  var now = Date.now();
+  var entry = rateHits[key];
   if (!entry || now - entry.start > RATE_WINDOW_MS) {
-    rateHits[key] = { start: now, count: 1 }
-    var staleKeys = Object.keys(rateHits)
-    if (staleKeys.length > 5000) {
+    rateHits[key] = { start: now, count: 1 };
+    var staleKeys = Object.keys(rateHits);
+    if (staleKeys.length > 5e3) {
       for (var i = 0; i < staleKeys.length; i++) {
-        var e = rateHits[staleKeys[i]]
-        if (!e || now - e.start > RATE_WINDOW_MS) delete rateHits[staleKeys[i]]
+        var e = rateHits[staleKeys[i]];
+        if (!e || now - e.start > RATE_WINDOW_MS) delete rateHits[staleKeys[i]];
       }
     }
-    return { ok: true, waitSec: 0 }
+    return { ok: true, waitSec: 0 };
   }
-  entry.count++
+  entry.count++;
   if (entry.count > RATE_LIMIT) {
-    var waitSec = Math.ceil((entry.start + RATE_WINDOW_MS - now) / 1000)
-    return { ok: false, waitSec: waitSec }
+    var waitSec = Math.ceil((entry.start + RATE_WINDOW_MS - now) / 1e3);
+    return { ok: false, waitSec };
   }
-  return { ok: true, waitSec: 0 }
+  return { ok: true, waitSec: 0 };
 }
-
-export async function POST(request: Request) {
+export async function POST(request) {
   try {
-    var body = await request.json()
-    var message = (body.message || '').trim()
-    var context = body.context || {}
-    var persona = String(body.persona || '') /* (و45) 'sherine' = شخصية شيرين */
-    var useStream = body.stream !== false
-    var imageParts = buildImageParts(body.images)
-    var history = buildHistory(body.history)
-
-    /* (ز17) حارس الاستهلاك — قبل أي داتابيز أو محرك AI */
-    var rate = checkRateLimit(request, String(context.studentId || ''))
+    var body = await request.json();
+    var message = (body.message || "").trim();
+    var context = body.context || {};
+    var persona = String(body.persona || "");
+    var useStream = body.stream !== false;
+    var imageParts = buildImageParts(body.images);
+    var history = buildHistory(body.history);
+    var rate = checkRateLimit(request, String(context.studentId || ""));
     if (!rate.ok) {
-      return NextResponse.json({ error: 'بص يا بطل، بعت رسايل كتير في وقت قصير 😅 استنى ' + Math.max(rate.waitSec, 10) + ' ثانية وجرب تاني.' }, { status: 429 })
+      return NextResponse.json({ error: "\u0628\u0635 \u064A\u0627 \u0628\u0637\u0644\u060C \u0628\u0639\u062A \u0631\u0633\u0627\u064A\u0644 \u0643\u062A\u064A\u0631 \u0641\u064A \u0648\u0642\u062A \u0642\u0635\u064A\u0631 \u{1F605} \u0627\u0633\u062A\u0646\u0649 " + Math.max(rate.waitSec, 10) + " \u062B\u0627\u0646\u064A\u0629 \u0648\u062C\u0631\u0628 \u062A\u0627\u0646\u064A." }, { status: 429 });
     }
-
     if (!message && imageParts.length === 0) {
-      return NextResponse.json({ error: 'مفيش رسالة' }, { status: 400 })
+      return NextResponse.json({ error: "\u0645\u0641\u064A\u0634 \u0631\u0633\u0627\u0644\u0629" }, { status: 400 });
     }
-
-    /* (و45) حارس الطول — رسالة أطول من الحد مرفوضة برسالة عربية ودودة */
     if (message.length > MAX_MESSAGE) {
-      return NextResponse.json({ error: 'الرسالة طويلة أوي 😅 اكتبلي سؤالك في ' + MAX_MESSAGE + ' حرف أو أقل وهرد عليك فورًا.' }, { status: 400 })
+      return NextResponse.json({ error: "\u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u0637\u0648\u064A\u0644\u0629 \u0623\u0648\u064A \u{1F605} \u0627\u0643\u062A\u0628\u0644\u064A \u0633\u0624\u0627\u0644\u0643 \u0641\u064A " + MAX_MESSAGE + " \u062D\u0631\u0641 \u0623\u0648 \u0623\u0642\u0644 \u0648\u0647\u0631\u062F \u0639\u0644\u064A\u0643 \u0641\u0648\u0631\u064B\u0627." }, { status: 400 });
     }
-
-    // الصور اتبعتت لكن كلها غير صالحة → نقول للطالب بوضوح
-    var sentImages = Array.isArray(body.images) ? body.images.length : 0
+    var sentImages = Array.isArray(body.images) ? body.images.length : 0;
     if (sentImages > 0 && imageParts.length === 0) {
-      return NextResponse.json({ reply: 'الصور اللي بعتها مش مقبولة 😅 جرب تبعت صورة PNG أو JPG عادية.' })
+      return NextResponse.json({ reply: "\u0627\u0644\u0635\u0648\u0631 \u0627\u0644\u0644\u064A \u0628\u0639\u062A\u0647\u0627 \u0645\u0634 \u0645\u0642\u0628\u0648\u0644\u0629 \u{1F605} \u062C\u0631\u0628 \u062A\u0628\u0639\u062A \u0635\u0648\u0631\u0629 PNG \u0623\u0648 JPG \u0639\u0627\u062F\u064A\u0629." });
     }
-
     var systemPrompt = buildSystemPrompt(
-      'منصة مستر شريف السيد (Mr. Sherif ElSayed)',
-      isSherinePersona(persona) ? 'مدرّبة رياضيات شاطرة بتشرح بالعامية وبتساعد الطلاب في الـ Math.' : 'مدرّب رياضيات شاطر بيساعد الطلاب في الـ Math.',
+      "\u0645\u0646\u0635\u0629 \u0645\u0633\u062A\u0631 \u0634\u0631\u064A\u0641 \u0627\u0644\u0633\u064A\u062F (Mr. Sherif ElSayed)",
+      isSherinePersona(persona) ? "\u0645\u062F\u0631\u0651\u0628\u0629 \u0631\u064A\u0627\u0636\u064A\u0627\u062A \u0634\u0627\u0637\u0631\u0629 \u0628\u062A\u0634\u0631\u062D \u0628\u0627\u0644\u0639\u0627\u0645\u064A\u0629 \u0648\u0628\u062A\u0633\u0627\u0639\u062F \u0627\u0644\u0637\u0644\u0627\u0628 \u0641\u064A \u0627\u0644\u0640 Math." : "\u0645\u062F\u0631\u0651\u0628 \u0631\u064A\u0627\u0636\u064A\u0627\u062A \u0634\u0627\u0637\u0631 \u0628\u064A\u0633\u0627\u0639\u062F \u0627\u0644\u0637\u0644\u0627\u0628 \u0641\u064A \u0627\u0644\u0640 Math.",
       persona
-    )
-    if (context.page) systemPrompt += '\nالصفحة اللي الطالب واقف فيها: ' + context.page
+    );
+    if (context.page) systemPrompt += "\n\u0627\u0644\u0635\u0641\u062D\u0629 \u0627\u0644\u0644\u064A \u0627\u0644\u0637\u0627\u0644\u0628 \u0648\u0627\u0642\u0641 \u0641\u064A\u0647\u0627: " + context.page;
     if (context.studentId) {
       try {
-        var student = await db.$queryRawUnsafe('SELECT name, grade, phone FROM Student WHERE id = ? LIMIT 1', context.studentId)
-        if (student && student.length > 0) systemPrompt += '\nاسم الطالب: ' + (student[0].name || '') + ' — الصف: ' + (student[0].grade || '') + ' (خاطبه باسمه لو مناسب)'
-      } catch (e) {}
-    }
-
-    if (!message && imageParts.length > 0) {
-      message = 'شوف الصور دي وساعدني فيها.'
-    }
-
-    // ---------- نجرب المحركات بالترتيب ونرجّع أول واحد ينجح ----------
-    /* (ز17) مهل أقصر — الرد بيبقى واصل أسرع والاستهلاك أقل */
-    var timeoutMs = imageParts.length > 0 ? 40000 : 22000
-
-    // **النصوص: ZAI الأول (مفيش مفاتيح ورده قوية) → Gemini احتياطي**
-    // **الصور: Gemini الأول (vision مثبت) → ZAI احتياطي**
-    var engines: Array<() => Promise<{ ok: boolean; text: string; error?: string }>> = []
-    if (imageParts.length > 0) {
-      var geminiParts = imageParts.concat([{ text: systemPrompt + '\n\nرسالة الطالب: ' + message }])
-      engines.push(function () {
-        return callGemini({ parts: geminiParts, generationConfig: { temperature: 0.3, maxOutputTokens: 4096 }, timeoutMs: timeoutMs, budgetMs: 32000, thinking: 'low' })
-      })
-      engines.push(function () {
-        var content: any[] = [{ type: 'text', text: message }]
-        for (var i = 0; i < body.images.length && content.length <= MAX_IMAGES; i++) {
-          if (DATA_URL_RE.test(String(body.images[i]))) content.push({ type: 'image_url', image_url: { url: body.images[i] } })
-        }
-        return zaiChat(systemPrompt, history, content, timeoutMs)
-      })
-    } else {
-      // **طلب المستر (2026-و7): Gemini 3.6 هو الأساسي في النصوص كمان —
-      // المفتاح موجود في Vercel → Environment Variables (GEMINI_API_KEYS)
-      // ولو المفتاح مش متظبط أو الحصة خلصت، ZAI بيفضل شبكة أمان**
-      if (hasGeminiKey()) {
-        engines.push(function () {
-          return callGemini({ parts: [{ text: systemPrompt + '\n\nرسالة الطالب: ' + message }], generationConfig: { temperature: 0.3, maxOutputTokens: 4096 }, timeoutMs: timeoutMs, thinking: 'low' })
-        })
+        var student = await db.$queryRawUnsafe("SELECT name, grade, phone FROM Student WHERE id = ? LIMIT 1", context.studentId);
+        if (student && student.length > 0) systemPrompt += "\n\u0627\u0633\u0645 \u0627\u0644\u0637\u0627\u0644\u0628: " + (student[0].name || "") + " \u2014 \u0627\u0644\u0635\u0641: " + (student[0].grade || "") + " (\u062E\u0627\u0637\u0628\u0647 \u0628\u0627\u0633\u0645\u0647 \u0644\u0648 \u0645\u0646\u0627\u0633\u0628)";
+      } catch (e) {
       }
-      engines.push(function () { return zaiChat(systemPrompt, history, message, timeoutMs) })
     }
-
-    // ---------- SSE STREAMING ----------
+    if (!message && imageParts.length > 0) {
+      message = "\u0634\u0648\u0641 \u0627\u0644\u0635\u0648\u0631 \u062F\u064A \u0648\u0633\u0627\u0639\u062F\u0646\u064A \u0641\u064A\u0647\u0627.";
+    }
+    var timeoutMs = imageParts.length > 0 ? 4e4 : 22e3;
+    var engines = [];
+    if (imageParts.length > 0) {
+      var geminiParts = imageParts.concat([{ text: systemPrompt + "\n\n\u0631\u0633\u0627\u0644\u0629 \u0627\u0644\u0637\u0627\u0644\u0628: " + message }]);
+      engines.push(function() {
+        return callGemini({ parts: geminiParts, generationConfig: { temperature: 0.3, maxOutputTokens: 4096 }, timeoutMs, budgetMs: 32e3, thinking: "low" });
+      });
+      engines.push(function() {
+        var content = [{ type: "text", text: message }];
+        for (var i = 0; i < body.images.length && content.length <= MAX_IMAGES; i++) {
+          if (DATA_URL_RE.test(String(body.images[i]))) content.push({ type: "image_url", image_url: { url: body.images[i] } });
+        }
+        return zaiChat(systemPrompt, history, content, timeoutMs);
+      });
+    } else {
+      if (hasGeminiKey()) {
+        engines.push(function() {
+          return callGemini({ parts: [{ text: systemPrompt + "\n\n\u0631\u0633\u0627\u0644\u0629 \u0627\u0644\u0637\u0627\u0644\u0628: " + message }], generationConfig: { temperature: 0.3, maxOutputTokens: 4096 }, timeoutMs, thinking: "low" });
+        });
+      }
+      engines.push(function() {
+        return zaiChat(systemPrompt, history, message, timeoutMs);
+      });
+    }
     if (useStream) {
-      var encoder = new TextEncoder()
+      var encoder = new TextEncoder();
       var stream = new ReadableStream({
         async start(controller) {
-          var closed = false
-          var send = function (obj: any) {
-            if (closed) return
-            try { controller.enqueue(encoder.encode('data: ' + JSON.stringify(obj) + '\n\n')) } catch (e) {}
-          }
-
-          /* (و77) السرعة: طلبات النص بس بتبث لايف من أول حرف من Gemini
-             (streamGenerateContent alt=sse) — بدل ما كنا مستنيين الرد كله
-             وبعدين نعمله typewriter مزيف. الصور بتفضل buffered زي ما هي. */
-          var acc = '' /* النص اللي اتبعت فعلًا للطالب لايف */
-          var sEngines: Array<() => Promise<{ ok: boolean; text: string; error?: string }>> = []
+          var closed = false;
+          var send = function(obj) {
+            if (closed) return;
+            try {
+              controller.enqueue(encoder.encode("data: " + JSON.stringify(obj) + "\n\n"));
+            } catch (e) {
+            }
+          };
+          var acc = "";
+          var sEngines = [];
           if (imageParts.length > 0) {
-            sEngines = engines
+            sEngines = engines;
           } else {
             if (hasGeminiKey()) {
-              sEngines.push(function () {
+              sEngines.push(function() {
                 return streamGemini({
-                  parts: [{ text: systemPrompt + '\n\nرسالة الطالب: ' + message }],
+                  parts: [{ text: systemPrompt + "\n\n\u0631\u0633\u0627\u0644\u0629 \u0627\u0644\u0637\u0627\u0644\u0628: " + message }],
                   /* (ز17) 2048 بدل 4096 — إكمال أسرع واستهلاك أقل */
                   generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
-                  timeoutMs: timeoutMs,
-                  fastFailFirstMs: 9000,
-                  budgetMs: 15000,
-                  thinking: 'low',
-                  onDelta: function (t: string) { acc += t; send({ delta: t }) },
-                })
-              })
+                  timeoutMs,
+                  fastFailFirstMs: 9e3,
+                  budgetMs: 15e3,
+                  thinking: "low",
+                  onDelta: function(t) {
+                    acc += t;
+                    send({ delta: t });
+                  }
+                });
+              });
             }
-            sEngines.push(function () { return zaiChat(systemPrompt, history, message, timeoutMs) })
+            sEngines.push(function() {
+              return zaiChat(systemPrompt, history, message, timeoutMs);
+            });
           }
-
-          var result: any = null
-          var lastErr = ''
+          var result = null;
+          var lastErr = "";
           for (var ei = 0; ei < sEngines.length; ei++) {
             try {
-              var r = await sEngines[ei]()
-              if (r && r.ok && r.text) { result = r; break }
-              lastErr = (r && r.error) || 'failed'
-              console.error('[AI Assistant] engine ' + ei + ' failed:', lastErr)
-            } catch (e: any) {
-              lastErr = String((e && e.message) || e)
-              console.error('[AI Assistant] engine ' + ei + ' threw:', lastErr)
+              var r = await sEngines[ei]();
+              if (r && r.ok && r.text) {
+                result = r;
+                break;
+              }
+              lastErr = r && r.error || "failed";
+              console.error("[AI Assistant] engine " + ei + " failed:", lastErr);
+            } catch (e) {
+              lastErr = String(e && e.message || e);
+              console.error("[AI Assistant] engine " + ei + " threw:", lastErr);
             }
           }
           if (result) {
-            /* (و77) الشكاوى يدويًا بس من تاب الشكاوى — المساعد ما بيسجلش حاجة */
-            result.text = sanitizeMathText(result.text)
+            result.text = sanitizeMathText(result.text);
             if (acc && acc.trim()) {
-              /* البث الحقيقي وصل للطالب من أول حرف — خلاص، مفيش typewriter */
-              send({ done: true })
+              send({ done: true });
             } else {
-              /* مفيش دلتا اتبعتت (احتياطي ZAI أو رد بدون بث) — typewriter زي ما هو */
-              var chars = Array.from(result.text)
-              var idx = 0
-              await new Promise<void>(function (resolve) {
-                var step = function () {
-                  if (closed) { resolve(); return }
-                  if (idx >= chars.length) { send({ done: true }); resolve(); return }
-                  var chunk = chars.slice(idx, idx + 5).join('')
-                  idx += 5
-                  send({ delta: chunk })
-                  setTimeout(step, 8)
-                }
-                step()
-              })
+              var chars = Array.from(result.text);
+              var idx = 0;
+              await new Promise(function(resolve) {
+                var step = function() {
+                  if (closed) {
+                    resolve();
+                    return;
+                  }
+                  if (idx >= chars.length) {
+                    send({ done: true });
+                    resolve();
+                    return;
+                  }
+                  var chunk = chars.slice(idx, idx + 5).join("");
+                  idx += 5;
+                  send({ delta: chunk });
+                  setTimeout(step, 8);
+                };
+                step();
+              });
             }
           } else {
-            var busyMsg = 'المساعد مشغول دلوقتي جداً، جرب تاني بعد شوية 🙏'
-            if (lastErr.indexOf('429') >= 0) busyMsg = 'الحصة اليومية للمساعد الذكي خلصت، جرب بكرة أو بعدين بشوية 🙏'
-            send({ error: busyMsg })
+            var busyMsg = "\u0627\u0644\u0645\u0633\u0627\u0639\u062F \u0645\u0634\u063A\u0648\u0644 \u062F\u0644\u0648\u0642\u062A\u064A \u062C\u062F\u0627\u064B\u060C \u062C\u0631\u0628 \u062A\u0627\u0646\u064A \u0628\u0639\u062F \u0634\u0648\u064A\u0629 \u{1F64F}";
+            if (lastErr.indexOf("429") >= 0) busyMsg = "\u0627\u0644\u062D\u0635\u0629 \u0627\u0644\u064A\u0648\u0645\u064A\u0629 \u0644\u0644\u0645\u0633\u0627\u0639\u062F \u0627\u0644\u0630\u0643\u064A \u062E\u0644\u0635\u062A\u060C \u062C\u0631\u0628 \u0628\u0643\u0631\u0629 \u0623\u0648 \u0628\u0639\u062F\u064A\u0646 \u0628\u0634\u0648\u064A\u0629 \u{1F64F}";
+            send({ error: busyMsg });
           }
-          try { closed = true; controller.close() } catch (e) {}
-        },
-      })
+          try {
+            closed = true;
+            controller.close();
+          } catch (e) {
+          }
+        }
+      });
       return new Response(stream, {
         headers: {
-          'Content-Type': 'text/event-stream; charset=utf-8',
-          'Cache-Control': 'no-cache, no-transform',
-          'Connection': 'keep-alive',
-          'X-Accel-Buffering': 'no',
-        },
-      })
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "Connection": "keep-alive",
+          "X-Accel-Buffering": "no"
+        }
+      });
     }
-
-    // ---------- legacy JSON path (stream === false) ----------
     for (var ei2 = 0; ei2 < engines.length; ei2++) {
       try {
-        var r2 = await engines[ei2]()
+        var r2 = await engines[ei2]();
         if (r2 && r2.ok && r2.text) {
-          /* (و77) من غير تسجيل شكاوى تلقائي — تنظيف الرموز بس */
-          r2.text = sanitizeMathText(r2.text)
-          return NextResponse.json({ reply: r2.text })
+          r2.text = sanitizeMathText(r2.text);
+          return NextResponse.json({ reply: r2.text });
         }
-      } catch (e) {}
+      } catch (e) {
+      }
     }
-    return NextResponse.json({ reply: 'المساعد مشغول دلوقتي جداً، جرب تاني بعد شوية 🙏' })
+    return NextResponse.json({ reply: "\u0627\u0644\u0645\u0633\u0627\u0639\u062F \u0645\u0634\u063A\u0648\u0644 \u062F\u0644\u0648\u0642\u062A\u064A \u062C\u062F\u0627\u064B\u060C \u062C\u0631\u0628 \u062A\u0627\u0646\u064A \u0628\u0639\u062F \u0634\u0648\u064A\u0629 \u{1F64F}" });
   } catch (error) {
-    return NextResponse.json({ reply: 'المساعد مشغول دلوقتي جداً، جرب تاني بعد شوية 🙏' })
+    return NextResponse.json({ reply: "\u0627\u0644\u0645\u0633\u0627\u0639\u062F \u0645\u0634\u063A\u0648\u0644 \u062F\u0644\u0648\u0642\u062A\u064A \u062C\u062F\u0627\u064B\u060C \u062C\u0631\u0628 \u062A\u0627\u0646\u064A \u0628\u0639\u062F \u0634\u0648\u064A\u0629 \u{1F64F}" });
   }
 }

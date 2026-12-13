@@ -1,188 +1,164 @@
-'use client'
-// ============================================================
-// VideoWatermark — ووترمارك الطالب فوق الفيديو (اسمه + رقمه)
-// ============================================================
-// مواصفات المستر الجديدة (طلب حرفي 2026-ح):
-//  1) **4 ووترمارك صغيرة ثابتة** ظاهرة على طول:
-//     • واحدة فوق في النص
-//     • اتنين في نص الفيديو: واحدة على اليمين وواحدة على الشمال
-//     • واحدة تحت خالص في نص الفيديو
-//  2) **الووترمارك الكبيرة الشفافة في نص الفيديو**: بتظهر **10 ثواني**
-//     وبتختفي **20 ثانية** (دورة 30 ثانية — بتكرر لوحدها على طول).
-//  3) الاسم من غير قص أي حرف:
-//     • ممنوع letter-spacing نهائيًا (بيقطع اتصال الحروف العربية)
-//     • paintOrder: 'stroke' عشان الحواف السودة متاكلش الحروف
-//  4) pointer-events-none → مش بيمنع أي تفاعل مع الفيديو.
-//  5) بيفضل ظاهر في ملء الشاشة (جوه عنصر الـ fullscreen نفسه).
-//  6) لو حد شال الطبقة من الـ DOM بـ devtools → بترجع لوحده كل 6 ثواني.
-// ============================================================
-import { useEffect, useRef, useState } from 'react'
-
-/* دورة الووترمارك الكبيرة — (MG-5) بقت ظاهرة على طول بالافتراضي:
-   المستر طلب «تخليها باينة» — فالشفافية العليا اترفعت 0.4 → 0.55
-   والفيه ده ملأه أقوى، والدورة لسه موجودة لو اتطلب تاني من الكونفج */
-const WM_BLINK_CSS =
-  '@keyframes wmBlink30 {' +
-  '0% { opacity: 0 } 1.5% { opacity: 0.55 } 31.5% { opacity: 0.55 } 33.5% { opacity: 0 } ' +
-  '98.5% { opacity: 0 } 100% { opacity: 0.55 } }'
-
-/* الكارت المشترك (MG-5: الاسم الثنائي فوق وتحتيه الرقم — من غير الاسم الرباعي)
-   نفس الشكل في المواضع — ظاهر وواضح */
-function WmCard({ nm, num }: { nm: string; num: string }) {
-  // الاسم الثنائي: أول كلمتين بس — الرباعي ممنوع (طلب المستر الحرفي)
-  var parts = nm.split(/\s+/).filter(Boolean)
-  var shortName = parts.slice(0, 2).join(' ')
-  return (
-    <div
-      style={{
-        display: 'inline-block',
-        background: 'rgba(0,0,0,0.55)',
-        border: '1px solid rgba(255,255,255,0.28)',
-        color: '#fff',
-        borderRadius: 10,
-        padding: '4px 11px',
-        textAlign: 'center',
-        direction: 'rtl',
-        opacity: 0.75,
-        boxShadow: '0 4px 14px rgba(0,0,0,0.4)',
-      }}
-    >
-      {shortName && (
-        <span
-          style={{
-            display: 'block',
-            fontSize: 'clamp(8px, 1vw, 10.5px)',
-            fontWeight: 800,
-            unicodeBidi: 'plaintext',
-            letterSpacing: 0,
-            whiteSpace: 'nowrap',
-            textShadow: '0 1px 2px rgba(0,0,0,0.8)',
-          }}
-        >
+"use client";
+import { useEffect, useRef, useState } from "react";
+const WM_BLINK_CSS = "@keyframes wmBlink30 {0% { opacity: 0 } 1.5% { opacity: 0.55 } 31.5% { opacity: 0.55 } 33.5% { opacity: 0 } 98.5% { opacity: 0 } 100% { opacity: 0.55 } }";
+function WmCard({ nm, num }) {
+  var parts = nm.split(/\s+/).filter(Boolean);
+  var shortName = parts.slice(0, 2).join(" ");
+  return <div
+    style={{
+      display: "inline-block",
+      background: "rgba(0,0,0,0.55)",
+      border: "1px solid rgba(255,255,255,0.28)",
+      color: "#fff",
+      borderRadius: 10,
+      padding: "4px 11px",
+      textAlign: "center",
+      direction: "rtl",
+      opacity: 0.75,
+      boxShadow: "0 4px 14px rgba(0,0,0,0.4)"
+    }}
+  >
+      {shortName && <span
+    style={{
+      display: "block",
+      fontSize: "clamp(8px, 1vw, 10.5px)",
+      fontWeight: 800,
+      unicodeBidi: "plaintext",
+      letterSpacing: 0,
+      whiteSpace: "nowrap",
+      textShadow: "0 1px 2px rgba(0,0,0,0.8)"
+    }}
+  >
           {shortName}
-        </span>
-      )}
-      {num && (
-        <span
-          style={{
-            display: 'block',
-            fontSize: 'clamp(7px, 0.8vw, 8.5px)',
-            fontWeight: 700,
-            direction: 'ltr',
-            unicodeBidi: 'plaintext',
-            letterSpacing: 0,
-            opacity: 0.85,
-            marginTop: 1,
-          }}
-        >
+        </span>}
+      {num && <span
+    style={{
+      display: "block",
+      fontSize: "clamp(7px, 0.8vw, 8.5px)",
+      fontWeight: 700,
+      direction: "ltr",
+      unicodeBidi: "plaintext",
+      letterSpacing: 0,
+      opacity: 0.85,
+      marginTop: 1
+    }}
+  >
           {num}
-        </span>
-      )}
-    </div>
-  )
+        </span>}
+    </div>;
 }
-
-export function VideoWatermark({ name, phone }: { name?: string; phone?: string }) {
-  const layerRef = useRef<HTMLDivElement>(null)
-  const [, setTick] = useState(0)
-
-  useEffect(function () {
-    // إعادة رسم لو حد شال الطبقة من الـ DOM (حماية من التلاعب)
-    const healTimer = setInterval(function () {
-      if (layerRef.current && !document.body.contains(layerRef.current)) setTick(function (t) { return t + 1 })
-    }, 6000)
-    return function () { clearInterval(healTimer) }
-  }, [])
-
-  var num = (phone || '').trim()
-  var nm = (name || '').trim()
-  if (!num && !nm) return null
-  // الاسم الثنائي: أول كلمتين بس من اسم الطالب — سطر واحد في النص بدل الاسم كله
-  var parts = nm.split(/\s+/).filter(Boolean)
-  var shortName = parts.slice(0, 2).join(' ') || num
-
-  return (
-    <div
-      ref={layerRef}
-      data-wm="1"
-      className="absolute inset-0 z-[60] pointer-events-none select-none overflow-hidden"
-      aria-hidden="true"
-    >
+export function VideoWatermark({ name, phone }) {
+  const layerRef = useRef(null);
+  const [, setTick] = useState(0);
+  useEffect(function() {
+    const healTimer = setInterval(function() {
+      if (layerRef.current && !document.body.contains(layerRef.current)) setTick(function(t) {
+        return t + 1;
+      });
+    }, 6e3);
+    return function() {
+      clearInterval(healTimer);
+    };
+  }, []);
+  var num = (phone || "").trim();
+  var nm = (name || "").trim();
+  if (!num && !nm) return null;
+  var parts = nm.split(/\s+/).filter(Boolean);
+  var shortName = parts.slice(0, 2).join(" ") || num;
+  return <div
+    ref={layerRef}
+    data-wm="1"
+    className="absolute inset-0 z-[60] pointer-events-none select-none overflow-hidden"
+    aria-hidden="true"
+  >
       <style dangerouslySetInnerHTML={{ __html: WM_BLINK_CSS }} />
 
-      {/* ===== الووترمارك الكبيرة في نص الفيديو =====
-          (MG-5) الاسم الثنائي كبير وتحتيه الرقم مباشرة — باينة ومقروءة */}
+      {
+    /* ===== الووترمارك الكبيرة في نص الفيديو =====
+       (MG-5) الاسم الثنائي كبير وتحتيه الرقم مباشرة — باينة ومقروءة */
+  }
       <div
-        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
-        style={{ opacity: 0.55 }}
-      >
+    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+    style={{ opacity: 0.55 }}
+  >
         <div
-          className="text-center font-black"
-          style={{
-            direction: 'rtl',
-            maxWidth: '94%',
-            fontSize: 'clamp(20px, 5.6vw, 72px)',
-            letterSpacing: 0,
-          }}
-        >
-          {/* السطر الأول: الاسم الثنائي */}
+    className="text-center font-black"
+    style={{
+      direction: "rtl",
+      maxWidth: "94%",
+      fontSize: "clamp(20px, 5.6vw, 72px)",
+      letterSpacing: 0
+    }}
+  >
+          {
+    /* السطر الأول: الاسم الثنائي */
+  }
           <div
-            className="leading-tight"
-            style={{
-              whiteSpace: 'nowrap',
-              color: 'rgba(0,0,0,0.16)',
-              WebkitTextStroke: '1.3px rgba(0,0,0,0.5)',
-              paintOrder: 'stroke',
-              unicodeBidi: 'plaintext',
-              textShadow: '0 0 16px rgba(255,255,255,0.2)',
-            }}
-          >
+    className="leading-tight"
+    style={{
+      whiteSpace: "nowrap",
+      color: "rgba(0,0,0,0.16)",
+      WebkitTextStroke: "1.3px rgba(0,0,0,0.5)",
+      paintOrder: "stroke",
+      unicodeBidi: "plaintext",
+      textShadow: "0 0 16px rgba(255,255,255,0.2)"
+    }}
+  >
             {shortName}
           </div>
-          {/* السطر التاني: رقم الطالب تحته مباشرة — واضح ومقروء */}
-          {num && shortName !== num && (
-            <div
-              style={{
-                fontSize: '0.5em',
-                direction: 'ltr',
-                unicodeBidi: 'plaintext',
-                marginTop: '0.12em',
-                lineHeight: 1.15,
-                whiteSpace: 'nowrap',
-                color: 'rgba(0,0,0,0.16)',
-                WebkitTextStroke: '1px rgba(0,0,0,0.48)',
-                paintOrder: 'stroke',
-                textShadow: '0 0 12px rgba(255,255,255,0.2)',
-              }}
-            >
+          {
+    /* السطر التاني: رقم الطالب تحته مباشرة — واضح ومقروء */
+  }
+          {num && shortName !== num && <div
+    style={{
+      fontSize: "0.5em",
+      direction: "ltr",
+      unicodeBidi: "plaintext",
+      marginTop: "0.12em",
+      lineHeight: 1.15,
+      whiteSpace: "nowrap",
+      color: "rgba(0,0,0,0.16)",
+      WebkitTextStroke: "1px rgba(0,0,0,0.48)",
+      paintOrder: "stroke",
+      textShadow: "0 0 12px rgba(255,255,255,0.2)"
+    }}
+  >
               {num}
-            </div>
-          )}
+            </div>}
         </div>
       </div>
 
-      {/* ===== 4 ووترمارك ثابتة (طلب المستر الحرفي) ===== */}
+      {
+    /* ===== 4 ووترمارك ثابتة (طلب المستر الحرفي) ===== */
+  }
 
-      {/* 1) فوق في النص */}
-      <div className="absolute z-[61]" style={{ top: '2.8%', left: '50%', transform: 'translateX(-50%)' }}>
+      {
+    /* 1) فوق في النص */
+  }
+      <div className="absolute z-[61]" style={{ top: "2.8%", left: "50%", transform: "translateX(-50%)" }}>
         <WmCard nm={nm} num={num} />
       </div>
 
-      {/* 2) نص الفيديو على اليمين */}
-      <div className="absolute z-[61]" style={{ top: '50%', right: '2.2%', transform: 'translateY(-50%)' }}>
+      {
+    /* 2) نص الفيديو على اليمين */
+  }
+      <div className="absolute z-[61]" style={{ top: "50%", right: "2.2%", transform: "translateY(-50%)" }}>
         <WmCard nm={nm} num={num} />
       </div>
 
-      {/* 3) نص الفيديو على الشمال */}
-      <div className="absolute z-[61]" style={{ top: '50%', left: '2.2%', transform: 'translateY(-50%)' }}>
+      {
+    /* 3) نص الفيديو على الشمال */
+  }
+      <div className="absolute z-[61]" style={{ top: "50%", left: "2.2%", transform: "translateY(-50%)" }}>
         <WmCard nm={nm} num={num} />
       </div>
 
-      {/* 4) تحت خالص في النص — واقفة **بالظبط** على حد الشريط العلوي
-          (الشريط بقى 60px في 2026-و23 — «واصل لأول الـ watermark ما يعديهاش») */}
-      <div className="absolute z-[61]" style={{ bottom: 60, left: '50%', transform: 'translateX(-50%)' }}>
+      {
+    /* 4) تحت خالص في النص — واقفة **بالظبط** على حد الشريط العلوي
+       (الشريط بقى 60px في 2026-و23 — «واصل لأول الـ watermark ما يعديهاش») */
+  }
+      <div className="absolute z-[61]" style={{ bottom: 60, left: "50%", transform: "translateX(-50%)" }}>
         <WmCard nm={nm} num={num} />
       </div>
-    </div>
-  )
+    </div>;
 }

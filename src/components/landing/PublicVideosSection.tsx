@@ -1,125 +1,111 @@
-'use client'
-
-import { useState, useEffect } from 'react'
-import { Card } from '@/components/ui/card'
-import { Lock, Play } from 'lucide-react'
-import { PlatformLoader } from '@/components/PlatformLoader'
-import { useAppStore, gradesFromConfig } from '@/stores/app-store'
-
-interface VideoItem {
-  id: string
-  title: string
-  url: string
-  filePath: string
-  fileType: string
-  thumbnail: string
-  grade: string
-  price: number
+"use client";
+import { useState, useEffect } from "react";
+import { Card } from "@/components/ui/card";
+import { Lock, Play } from "lucide-react";
+import { PlatformLoader } from "@/components/PlatformLoader";
+import { useAppStore, gradesFromConfig } from "@/stores/app-store";
+function getYouTubeThumbnail(url) {
+  var match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  if (match) return `https://img.youtube.com/vi/${match[1]}/hqdefault.jpg`;
+  return "";
 }
-
-function getYouTubeThumbnail(url: string) {
-  var match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/)
-  if (match) return `https://img.youtube.com/vi/${match[1]}/hqdefault.jpg`
-  return ''
-}
-
 export function PublicVideosSection() {
-  var setView = useAppStore(function (s) { return s.setView })
-  /* (ز15) القايمة الديناميكية من لوحة الأدمن — زي Maths-Genius */
-  var siteConfig = useAppStore(function (s) { return s.siteConfig })
-  var gradeItems = gradesFromConfig(siteConfig)
-  var [videos, setVideos] = useState<VideoItem[]>([])
-  var [loading, setLoading] = useState(true)
-  var [gradeFilter, setGradeFilter] = useState('all')
-
-  useEffect(function () {
-    var cancelled = false
-    ;(async function () {
+  var setView = useAppStore(function(s) {
+    return s.setView;
+  });
+  var siteConfig = useAppStore(function(s) {
+    return s.siteConfig;
+  });
+  var gradeItems = gradesFromConfig(siteConfig);
+  var [videos, setVideos] = useState([]);
+  var [loading, setLoading] = useState(true);
+  var [gradeFilter, setGradeFilter] = useState("all");
+  useEffect(function() {
+    var cancelled = false;
+    (async function() {
       try {
-        var res = await fetch('/api/videos?pageSize=100')
-        var data = await res.json()
+        var res = await fetch("/api/videos?pageSize=100");
+        var data = await res.json();
         if (!cancelled) {
-          setVideos(Array.isArray(data) ? data : (data.videos || []))
-          setLoading(false)
+          setVideos(Array.isArray(data) ? data : data.videos || []);
+          setLoading(false);
         }
       } catch (e) {
-        if (!cancelled) setLoading(false)
+        if (!cancelled) setLoading(false);
       }
-    })()
-    return function () { cancelled = true }
-  }, [])
-
-  var filtered = gradeFilter === 'all'
-    ? videos
-    : videos.filter(function (v) { return v.grade === gradeFilter })
-
+    })();
+    return function() {
+      cancelled = true;
+    };
+  }, []);
+  var filtered = gradeFilter === "all" ? videos : videos.filter(function(v) {
+    return v.grade === gradeFilter;
+  });
   if (loading) {
-    return (
-      <section className="py-16 px-4">
+    return <section className="py-16 px-4">
         <div className="max-w-6xl mx-auto">
-          {/* (2026-و95) لودر رموز الرياضيات الموحد */}
+          {
+      /* (2026-و95) لودر رموز الرياضيات الموحد */
+    }
           <PlatformLoader variant="inline" />
         </div>
-      </section>
-    )
+      </section>;
   }
-
-  if (videos.length === 0) return null
-
-  return (
-    <section className="py-16 px-4 bg-muted/30">
+  if (videos.length === 0) return null;
+  return <section className="py-16 px-4 bg-muted/30">
       <div className="max-w-6xl mx-auto">
         <div className="text-center mb-10">
           <h2 className="text-3xl font-bold mb-3">الفيديوهات التعليمية</h2>
           <p className="text-muted-foreground text-lg">تابع الدروس التعليمية في الرياضيات</p>
         </div>
 
-        {/* Grade filter tabs - Arabic only */}
+        {
+    /* Grade filter tabs - Arabic only */
+  }
         <div className="flex flex-wrap justify-center gap-2 mb-8">
-          {/* (ز15) القايمة من لوحة الأدمن — مفيش صفوف مكتوبة في الكود */}
-          {[{ value: 'all', label: 'الكل' }].concat(gradeItems.map(function (g) {
-            return { value: g.ar, label: g.emoji ? g.emoji + ' ' + g.ar : g.ar }
-          })).map(function (g) {
-            var isActive = gradeFilter === g.value
-            return (
-              <button
-                key={g.value}
-                onClick={function () { setGradeFilter(g.value) }}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-card border border-border hover:bg-accent'
-                }`}
-              >
+          {
+    /* (ز15) القايمة من لوحة الأدمن — مفيش صفوف مكتوبة في الكود */
+  }
+          {[{ value: "all", label: "\u0627\u0644\u0643\u0644" }].concat(gradeItems.map(function(g) {
+    return { value: g.ar, label: g.emoji ? g.emoji + " " + g.ar : g.ar };
+  })).map(function(g) {
+    var isActive = gradeFilter === g.value;
+    return <button
+      key={g.value}
+      onClick={function() {
+        setGradeFilter(g.value);
+      }}
+      className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${isActive ? "bg-primary text-primary-foreground" : "bg-card border border-border hover:bg-accent"}`}
+    >
                 {g.label}
-              </button>
-            )
-          })}
+              </button>;
+  })}
         </div>
 
-        {/* Video grid */}
+        {
+    /* Video grid */
+  }
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map(function (video) {
-            var thumb = video.thumbnail || (video.url && getYouTubeThumbnail(video.url)) || ''
-            return (
-              <Card
-                key={video.id}
-                className="overflow-hidden cursor-pointer hover:shadow-lg transition-shadow group"
-                onClick={function () { setView('auth-login') }}
-              >
+          {filtered.map(function(video) {
+    var thumb = video.thumbnail || video.url && getYouTubeThumbnail(video.url) || "";
+    return <Card
+      key={video.id}
+      className="overflow-hidden cursor-pointer hover:shadow-lg transition-shadow group"
+      onClick={function() {
+        setView("auth-login");
+      }}
+    >
                 <div className="relative aspect-video bg-muted">
-                  {thumb ? (
-                    <img
-                      src={thumb}
-                      alt={video.title}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-muted">
+                  {thumb ? <img
+      src={thumb}
+      alt={video.title}
+      className="w-full h-full object-cover"
+    /> : <div className="w-full h-full flex items-center justify-center bg-muted">
                       <Play className="h-12 w-12 text-muted-foreground" />
-                    </div>
-                  )}
-                  {/* Lock overlay */}
+                    </div>}
+                  {
+      /* Lock overlay */
+    }
                   <div className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center gap-2">
                     <div className="h-12 w-12 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center">
                       <Lock className="h-6 w-6 text-white" />
@@ -133,17 +119,13 @@ export function PublicVideosSection() {
                   </h3>
                   <p className="text-xs text-muted-foreground mt-1">{video.grade}</p>
                 </div>
-              </Card>
-            )
-          })}
+              </Card>;
+  })}
         </div>
 
-        {filtered.length === 0 && (
-          <div className="text-center py-12 text-muted-foreground">
+        {filtered.length === 0 && <div className="text-center py-12 text-muted-foreground">
             لا توجد فيديوهات في هذا الصف
-          </div>
-        )}
+          </div>}
       </div>
-    </section>
-  )
+    </section>;
 }

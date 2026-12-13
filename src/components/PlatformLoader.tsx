@@ -1,29 +1,9 @@
-/* ============================================================
-   PlatformLoader — لودر «Mr. Sherif ElSayed» (2026-و95)
-   ============================================================
-   طلب المستر: شكل تحميل للمنصة برموز رياضية بالمادة بتاعتها.
-   • نواة برتقالية بعلامة Σ + مدارين برموز رياضية (π √ ∞ ÷ × +) بتلفوا
-   • اسم المنصة بلمعة برتقالية متحركة (بدون «الرياضيات المتكاملة» — طلب المستر)
-   • 3 أنماط: full (شاشة كاملة) / inline (جوه سيكشن) / compact (صغير)
-   ============================================================ */
-
-import React from 'react'
-
-type PlatformLoaderProps = {
-  variant?: 'full' | 'inline' | 'compact'
-  /** نص اختاري تحت اللودر — مثال: «جاري التحميل...» */
-  label?: string
-  className?: string
-}
-
-/* المدار الواحد: حلقة متقطعة + رموز بتفضل واقفة صح والحلقة بتلف */
-function Orbit({ size }: { size: number }) {
-  return (
-    <div
-      className="pl-orbit relative"
-      style={{ ['--pl-size' as string]: size + 'px' } as React.CSSProperties}
-      aria-hidden="true"
-    >
+function Orbit({ size }) {
+  return <div
+    className="pl-orbit relative"
+    style={{ ["--pl-size"]: size + "px" }}
+    aria-hidden="true"
+  >
       <span className="pl-glow" />
       <div className="pl-ring pl-r1">
         <span className="pl-sym s1"><i>π</i></span>
@@ -36,38 +16,29 @@ function Orbit({ size }: { size: number }) {
         <span className="pl-sym t3"><i>+</i></span>
       </div>
       <span className="pl-core">Σ</span>
-    </div>
-  )
+    </div>;
 }
-
 function Wordmark() {
-  return (
-    <div className="text-center">
+  return <div className="text-center">
       <h1 className="pl-wordmark text-3xl sm:text-4xl font-black tracking-wide" dir="ltr">
         Mr. Sherif ElSayed
       </h1>
-    </div>
-  )
+    </div>;
 }
-
 function Dots() {
-  return (
-    <div className="pl-dots flex items-center justify-center gap-1.5" aria-hidden="true">
+  return <div className="pl-dots flex items-center justify-center gap-1.5" aria-hidden="true">
       <span /><span /><span />
-    </div>
-  )
+    </div>;
 }
-
-export function PlatformLoader({ variant = 'inline', label, className }: PlatformLoaderProps) {
-  const style = <PlatformLoaderStyle />
-
-  /* ===== شاشة كاملة — بوت المنصة والصفحات المستقلة ===== */
-  if (variant === 'full') {
-    return (
-      <>
+export function PlatformLoader({ variant = "inline", label, className }) {
+  const style = <PlatformLoaderStyle />;
+  if (variant === "full") {
+    return <>
         {style}
-        <div className={'fixed inset-0 z-[9999] bg-background flex flex-col items-center justify-center gap-8 overflow-hidden ' + (className || '')} role="status" aria-live="polite">
-          {/* رموز رياضية عايمة في الخلفية */}
+        <div className={"fixed inset-0 z-[9999] bg-background flex flex-col items-center justify-center gap-8 overflow-hidden " + (className || "")} role="status" aria-live="polite">
+          {
+      /* رموز رياضية عايمة في الخلفية */
+    }
           <div className="pl-floaters" aria-hidden="true">
             <span className="f1">π</span><span className="f2">∑</span><span className="f3">√</span>
             <span className="f4">∞</span><span className="f5">÷</span><span className="f6">Δ</span>
@@ -76,43 +47,31 @@ export function PlatformLoader({ variant = 'inline', label, className }: Platfor
           <Wordmark />
           <div className="flex flex-col items-center gap-3">
             <Dots />
-            <p className="text-muted-foreground text-sm">{label || 'جاري التحميل...'}</p>
+            <p className="text-muted-foreground text-sm">{label || "\u062C\u0627\u0631\u064A \u0627\u0644\u062A\u062D\u0645\u064A\u0644..."}</p>
           </div>
         </div>
-      </>
-    )
+      </>;
   }
-
-  /* ===== سطر صغير — جوه الكروت والحالات الجانبية ===== */
-  if (variant === 'compact') {
-    return (
-      <>
+  if (variant === "compact") {
+    return <>
         {style}
-        <div className={'flex items-center justify-center gap-3 py-6 ' + (className || '')} role="status" aria-live="polite">
+        <div className={"flex items-center justify-center gap-3 py-6 " + (className || "")} role="status" aria-live="polite">
           <Orbit size={48} />
           {label ? <p className="text-sm font-medium text-muted-foreground">{label}</p> : null}
         </div>
-      </>
-    )
+      </>;
   }
-
-  /* ===== inline — بلوك جوه السيكشن ===== */
-  return (
-    <>
+  return <>
       {style}
-      <div className={'flex flex-col items-center justify-center gap-5 py-14 ' + (className || '')} role="status" aria-live="polite">
+      <div className={"flex flex-col items-center justify-center gap-5 py-14 " + (className || "")} role="status" aria-live="polite">
         <Orbit size={130} />
         {label ? <p className="text-muted-foreground text-sm font-medium">{label}</p> : null}
         <Dots />
       </div>
-    </>
-  )
+    </>;
 }
-
-/* ===== الستايل — ذاتي بالكامل (مفيش تعديل على globals.css) ===== */
 function PlatformLoaderStyle() {
-  return (
-    <style>{`
+  return <style>{`
       .pl-orbit { width: var(--pl-size); height: var(--pl-size); }
       .pl-glow {
         position: absolute; inset: -18%; border-radius: 9999px;
@@ -126,7 +85,7 @@ function PlatformLoaderStyle() {
       }
       .pl-r1 { inset: 0; }
       .pl-r2 { inset: 17%; border-color: rgba(234,88,12,.28); animation: pl-spin-rev 6.5s linear infinite; }
-      /* الرموز بتقف على الحلقة، والدوران العكسي بيخليها واقفة صح دايمًا */
+      /* \u0627\u0644\u0631\u0645\u0648\u0632 \u0628\u062A\u0642\u0641 \u0639\u0644\u0649 \u0627\u0644\u062D\u0644\u0642\u0629\u060C \u0648\u0627\u0644\u062F\u0648\u0631\u0627\u0646 \u0627\u0644\u0639\u0643\u0633\u064A \u0628\u064A\u062E\u0644\u064A\u0647\u0627 \u0648\u0627\u0642\u0641\u0629 \u0635\u062D \u062F\u0627\u064A\u0645\u064B\u0627 */
       .pl-sym {
         position: absolute; width: 1.9em; height: 1.9em;
         display: flex; align-items: center; justify-content: center;
@@ -189,6 +148,5 @@ function PlatformLoaderStyle() {
       @media (prefers-reduced-motion: reduce) {
         .pl-ring, .pl-sym, .pl-glow, .pl-core, .pl-wordmark, .pl-dots span, .pl-floaters span { animation: none !important; }
       }
-    `}</style>
-  )
+    `}</style>;
 }

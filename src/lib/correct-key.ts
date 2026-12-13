@@ -1,88 +1,53 @@
-// FILE: src/lib/correct-key.ts
-// PURPOSE: مصدر واحد لمفتاح الإجابة الصحيحة — بيتستخدم في السيرفر (تصحيح الواجب والامتحانات)
-//          وفي العميل (شاشة مراجعة الواجب) عشان الاثنين يحسبوا نفس الحرف بالظبط.
-//
-// ليه الملف ده موجود؟ (2026-و33)
-//   الإصلاح الأول (و32) طبّق التطبيع على السيرفر بس — شاشة المراجعة على العميل كانت لسه
-//   بتحسب «الإجابة الصحيحة» بالمفتاح الخام: typeof q.correct === 'number' ? q.correct : 0
-//   فأي مفتاح مخزن كنص "2" أو حرف "B" كان بيترجع 0 (يعني A) والطالب اللي حل صح
-//   بيلاقي كارت «إجابتك صحيحة» واريله حرف إجابة غلط — وكده بيبان إن التصحيح غلط
-//   حتى لو الدرجة نفسها محسوبة صح. من دلوقتي الاثنين بيستخدموا نفس الدالة دي بالظبط.
-//
-// (وN6) طلب المستر الحرفي: «مش عايز يكون في فرق ما بين الـ k السمول والكابتن،
-//   الحروف السمول والكابتن تكون هي هي — المصحح يعمل بذكاء»
-// (وN7) وطلبه الأوضح: «مش حرف الكاف بس، قصدي كل الحروف… والمسافات والكلام ده،
-//   خليه يفهم بذكاء» — التطبيع بقى شامل على كل الحروف وكل المسافات والعربي:
-//   كل الحروف كابتن = سمول (lowercase على كل شيء بلا استثناء)
-//   «K - 18» === «k-18» === «K  -  18» === «K- 18» — كل المسافات بتتشال نهائيًا
-//   التشكيل مالوش حكم «مُستطيل» === «مستطيل»
-//   همزات/ألف مقصورة/تاء مربوطة متكافئة «أب» === «اب» === «إب» === «آب» === «عب»
-//   ورموز الرياضيات «×» = «*»، «÷» = «/»، «−» = «-».
-
-/*
- * normalizeKeyText — تطبيع ذكي شامل لأي نص مفتاح/اختيار قبل المقارنة (وN7):
- *   كل الحروف lowercase (الكابتن = السمول بلا استثناء) + أرقام عربي → إنجليزي
- *   + كل المسافات تتشال نهائيًا + تطبيع عربي (تشكيل/همزات/مقصورة/مربوطة)
- *   + رموز رياضية متكافئة + تشال علامات الترقيم في الآخر
- *   — المقارنة بالقيمة والمعنى، مش بالشكل. المصحح يفهم بذكاء.
- */
-export function normalizeKeyText(s: any): string {
-  var t = String(s == null ? '' : s)
-  try { t = t.normalize('NFKC') } catch (eN) {}
-  /* كل الحروف بلا استثناء: الكابتن = السمول */
-  t = t.toLowerCase()
-  /* محارف خفية واتجاهات بتتلصق من النسخ واللصق — مالهاش أي حكم */
-  t = t.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
-  /* التشكيل مالوش قيمة في الإجابة */
-  t = t.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
-  /* أرقام عربية-هندية وفارسية → إنجليزية */
-  t = t.replace(/[٠-٩]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)) })
-  t = t.replace(/[۰-۹]/g, function (d) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)) })
-  /* حروف عربية متكافئة: الهمزات = ألف، الألف المقصورة = ياء، التاء المربوطة = هاء */
-  t = t.replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
-  /* رموز رياضية متكافئة: × · ✕ ✖ = نجمة، ÷ = سلاش، السالب الطويل/الشرطات = ماينس عادي، ٫ = نقطة */
-  t = t.replace(/[×·✕✖]/g, '*').replace(/÷/g, '/').replace(/[−–—―]/g, '-').replace(/٫/g, '.')
-  /* (وN7) كل المسافات بتتشال نهائيًا — المسافات مالهاش أي حكم:
-     «K - 18» === «k-18» === «K  -  18» === «k- 18» */
-  t = t.replace(/\s+/g, '')
-  /* علامات ترقيم في آخر النص — ما بتغيرش القيمة */
-  t = t.replace(/[.,؛،;:!?]+$/g, '')
-  return t
+export function normalizeKeyText(s) {
+  var t = String(s == null ? "" : s);
+  try {
+    t = t.normalize("NFKC");
+  } catch (eN) {
+  }
+  t = t.toLowerCase();
+  t = t.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "");
+  t = t.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g, "");
+  t = t.replace(/[٠-٩]/g, function(d) {
+    return String("\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669".indexOf(d));
+  });
+  t = t.replace(/[۰-۹]/g, function(d) {
+    return String("\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9".indexOf(d));
+  });
+  t = t.replace(/[أإآٱ]/g, "\u0627").replace(/ى/g, "\u064A").replace(/ة/g, "\u0647").replace(/ؤ/g, "\u0648").replace(/ئ/g, "\u064A");
+  t = t.replace(/[×·✕✖]/g, "*").replace(/÷/g, "/").replace(/[−–—―]/g, "-").replace(/٫/g, ".");
+  t = t.replace(/\s+/g, "");
+  t = t.replace(/[.,؛،;:!?]+$/g, "");
+  return t;
 }
-
-/*
- * normalizeCorrectKey — يحوّل أي صيغة مفتاح مخزنة لفهرس خيار صحيح:
- *   2 / "2" / "B" / "b" / نص الخيار نفسه → الفهرس الصح
- *   بيرجع -1 لو المفتاح مش موجود أو مش مفهوم (بدل ما يقع غلط على 0)
- *   عشان أي صيغة غريبة ما ترجعش لمفتاح غلط وتحكم على إجابة صح إنها غلط
- *   (ده كان سبب شكاوى «بحل صح وبيظهرلي غلط» في الواجب والامتحانات)
- */
-export function normalizeCorrectKey(q: any, opts: any[]): number {
-  var correctIdx = -1
-  if (!q) return correctIdx
-  var options = Array.isArray(opts) ? opts : []
-  if (typeof q.correct === 'number') correctIdx = q.correct
-  else if (typeof q.correct === 'string') {
-    var cTrim = q.correct.trim()
+export function normalizeCorrectKey(q, opts) {
+  var correctIdx = -1;
+  if (!q) return correctIdx;
+  var options = Array.isArray(opts) ? opts : [];
+  if (typeof q.correct === "number") correctIdx = q.correct;
+  else if (typeof q.correct === "string") {
+    var cTrim = q.correct.trim();
     if (/^[0-9]+$/.test(cTrim)) {
-      var n = parseInt(cTrim, 10)
-      if (n >= 0 && n < options.length) correctIdx = n
+      var n = parseInt(cTrim, 10);
+      if (n >= 0 && n < options.length) correctIdx = n;
       else if (options.length > 0) {
-        /* (وN6) مطابقة نصية بتطبيع — مش indexOf حساسة للحروف */
-        var cn = normalizeKeyText(q.correct)
+        var cn = normalizeKeyText(q.correct);
         for (var ni = 0; ni < options.length; ni++) {
-          if (normalizeKeyText(options[ni]) === cn) { correctIdx = ni; break }
+          if (normalizeKeyText(options[ni]) === cn) {
+            correctIdx = ni;
+            break;
+          }
         }
       }
-    } else if (/^[A-Za-z]$/.test(cTrim)) correctIdx = cTrim.toUpperCase().charCodeAt(0) - 65
+    } else if (/^[A-Za-z]$/.test(cTrim)) correctIdx = cTrim.toUpperCase().charCodeAt(0) - 65;
     else if (options.length > 0) {
-      /* (وN6) المطابقة النصية بقيت بتطبيع كامل: الكابتن = السمول +
-         المسافات موحّدة + الأرقام العربي = إنجليزي — «K - 18» === «k - 18» */
-      var cn2 = normalizeKeyText(q.correct)
+      var cn2 = normalizeKeyText(q.correct);
       for (var oi = 0; oi < options.length; oi++) {
-        if (normalizeKeyText(options[oi]) === cn2) { correctIdx = oi; break }
+        if (normalizeKeyText(options[oi]) === cn2) {
+          correctIdx = oi;
+          break;
+        }
       }
     }
   }
-  return correctIdx
+  return correctIdx;
 }

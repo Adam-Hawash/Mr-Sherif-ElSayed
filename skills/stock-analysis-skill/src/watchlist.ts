@@ -1,43 +1,29 @@
-/**
- * watchlist.ts
- * 自选股管理 + 价格提醒（使用平台 storage 持久化）
- * 移植原版三种提醒类型：目标价 / 止损价 / 信号变化
- */
-
 import ZAI from "z-ai-web-dev-sdk";
-import { WatchlistItem, WatchlistAlert, Market, Verdict } from "./types";
-
 const STORAGE_KEY = "watchlist-data";
-
-// ── Storage 封装 ──────────────────────────────────────────
-
-async function loadWatchlist(): Promise<WatchlistItem[]> {
+async function loadWatchlist() {
   try {
-    const result = await (window as any).storage?.get(STORAGE_KEY);
-    if (result?.value) return JSON.parse(result.value) as WatchlistItem[];
-  } catch {}
+    const result = await window.storage?.get(STORAGE_KEY);
+    if (result?.value) return JSON.parse(result.value);
+  } catch {
+  }
   return [];
 }
-
-async function saveWatchlist(items: WatchlistItem[]): Promise<void> {
+async function saveWatchlist(items) {
   try {
-    await (window as any).storage?.set(STORAGE_KEY, JSON.stringify(items));
-  } catch (err: any) {
-    console.error("[watchlist] 保存失败:", err.message);
+    await window.storage?.set(STORAGE_KEY, JSON.stringify(items));
+  } catch (err) {
+    console.error("[watchlist] \u4FDD\u5B58\u5931\u8D25:", err.message);
   }
 }
-
-// ── 获取当前价格 ──────────────────────────────────────────
-
-async function fetchCurrentPrice(ticker: string): Promise<number | null> {
+async function fetchCurrentPrice(ticker) {
   try {
     const zai = await ZAI.create();
     const completion = await zai.chat.completions.create({
       messages: [{
         role: "user",
-        content: `查询 ${ticker} 当前股价，只返回一个 JSON：{"price": 数字}，不要其他内容。`,
+        content: `\u67E5\u8BE2 ${ticker} \u5F53\u524D\u80A1\u4EF7\uFF0C\u53EA\u8FD4\u56DE\u4E00\u4E2A JSON\uFF1A{"price": \u6570\u5B57}\uFF0C\u4E0D\u8981\u5176\u4ED6\u5185\u5BB9\u3002`
       }],
-      thinking: { type: "disabled" },
+      thinking: { type: "disabled" }
     });
     const raw = completion.choices[0]?.message?.content ?? "{}";
     const parsed = JSON.parse(raw.replace(/```json|```/g, "").trim());
@@ -46,247 +32,180 @@ async function fetchCurrentPrice(ticker: string): Promise<number | null> {
     return null;
   }
 }
-
-function detectMarket(code: string): Market {
+function detectMarket(code) {
   if (/^\d{6}$/.test(code)) return "CN";
   if (/^\d{4,5}\.HK$/i.test(code)) return "HK";
   return "US";
 }
-
-// ── 添加自选股 ────────────────────────────────────────────
-
-export async function addToWatchlist(
-  ticker: string,
-  opts: {
-    targetPrice?: number;
-    stopPrice?: number;
-    alertOnSignal?: boolean;
-    notes?: string;
-  } = {}
-): Promise<{ success: boolean; action: string; message: string; item?: WatchlistItem }> {
+export async function addToWatchlist(ticker, opts = {}) {
   ticker = ticker.toUpperCase();
   const currentPrice = await fetchCurrentPrice(ticker);
-
   if (currentPrice === null) {
-    return { success: false, action: "error", message: `无法获取 ${ticker} 的价格，请确认代码正确` };
+    return { success: false, action: "error", message: `\u65E0\u6CD5\u83B7\u53D6 ${ticker} \u7684\u4EF7\u683C\uFF0C\u8BF7\u786E\u8BA4\u4EE3\u7801\u6B63\u786E` };
   }
-
   const watchlist = await loadWatchlist();
   const existingIdx = watchlist.findIndex((i) => i.ticker === ticker);
-
   if (existingIdx >= 0) {
-    // 更新已有记录
     const existing = watchlist[existingIdx];
-    if (opts.targetPrice !== undefined) existing.targetPrice = opts.targetPrice;
-    if (opts.stopPrice !== undefined) existing.stopPrice = opts.stopPrice;
-    if (opts.alertOnSignal !== undefined) existing.alertOnSignal = opts.alertOnSignal;
-    if (opts.notes !== undefined) existing.notes = opts.notes;
+    if (opts.targetPrice !== void 0) existing.targetPrice = opts.targetPrice;
+    if (opts.stopPrice !== void 0) existing.stopPrice = opts.stopPrice;
+    if (opts.alertOnSignal !== void 0) existing.alertOnSignal = opts.alertOnSignal;
+    if (opts.notes !== void 0) existing.notes = opts.notes;
     watchlist[existingIdx] = existing;
     await saveWatchlist(watchlist);
-
-    return { success: true, action: "updated", message: `已更新 ${ticker} 的自选股设置`, item: existing };
+    return { success: true, action: "updated", message: `\u5DF2\u66F4\u65B0 ${ticker} \u7684\u81EA\u9009\u80A1\u8BBE\u7F6E`, item: existing };
   }
-
-  // 新增
-  const item: WatchlistItem = {
+  const item = {
     ticker,
     market: detectMarket(ticker),
-    addedAt: new Date().toISOString(),
+    addedAt: (/* @__PURE__ */ new Date()).toISOString(),
     priceAtAdd: currentPrice,
     targetPrice: opts.targetPrice ?? null,
     stopPrice: opts.stopPrice ?? null,
     alertOnSignal: opts.alertOnSignal ?? false,
     lastSignal: null,
     lastCheck: null,
-    notes: opts.notes ?? null,
+    notes: opts.notes ?? null
   };
-
   watchlist.push(item);
   await saveWatchlist(watchlist);
-
   const alertDesc = [
-    opts.targetPrice ? `目标价 $${opts.targetPrice}` : null,
-    opts.stopPrice ? `止损价 $${opts.stopPrice}` : null,
-    opts.alertOnSignal ? "信号变化提醒" : null,
-  ].filter(Boolean).join("，");
-
+    opts.targetPrice ? `\u76EE\u6807\u4EF7 $${opts.targetPrice}` : null,
+    opts.stopPrice ? `\u6B62\u635F\u4EF7 $${opts.stopPrice}` : null,
+    opts.alertOnSignal ? "\u4FE1\u53F7\u53D8\u5316\u63D0\u9192" : null
+  ].filter(Boolean).join("\uFF0C");
   return {
-    success: true, action: "added",
-    message: `已添加 ${ticker} 到自选股（当前价 $${currentPrice}${alertDesc ? `，设置了：${alertDesc}` : ""}）`,
-    item,
+    success: true,
+    action: "added",
+    message: `\u5DF2\u6DFB\u52A0 ${ticker} \u5230\u81EA\u9009\u80A1\uFF08\u5F53\u524D\u4EF7 $${currentPrice}${alertDesc ? `\uFF0C\u8BBE\u7F6E\u4E86\uFF1A${alertDesc}` : ""}\uFF09`,
+    item
   };
 }
-
-// ── 删除自选股 ────────────────────────────────────────────
-
-export async function removeFromWatchlist(
-  ticker: string
-): Promise<{ success: boolean; message: string }> {
+export async function removeFromWatchlist(ticker) {
   ticker = ticker.toUpperCase();
   const watchlist = await loadWatchlist();
   const filtered = watchlist.filter((i) => i.ticker !== ticker);
-
   if (filtered.length === watchlist.length) {
-    return { success: false, message: `${ticker} 不在自选股列表中` };
+    return { success: false, message: `${ticker} \u4E0D\u5728\u81EA\u9009\u80A1\u5217\u8868\u4E2D` };
   }
-
   await saveWatchlist(filtered);
-  return { success: true, message: `已从自选股中删除 ${ticker}` };
+  return { success: true, message: `\u5DF2\u4ECE\u81EA\u9009\u80A1\u4E2D\u5220\u9664 ${ticker}` };
 }
-
-// ── 查看自选股列表 ────────────────────────────────────────
-
-export async function listWatchlist(): Promise<{
-  items: Array<WatchlistItem & {
-    currentPrice: number | null;
-    changePct: number | null;
-    toTargetPct: number | null;
-    toStopPct: number | null;
-  }>;
-  count: number;
-}> {
+export async function listWatchlist() {
   const watchlist = await loadWatchlist();
   if (!watchlist.length) return { items: [], count: 0 };
-
   const items = await Promise.all(watchlist.map(async (item) => {
     const currentPrice = await fetchCurrentPrice(item.ticker);
-
-    const changePct = currentPrice && item.priceAtAdd
-      ? parseFloat((((currentPrice - item.priceAtAdd) / item.priceAtAdd) * 100).toFixed(2))
-      : null;
-
-    const toTargetPct = currentPrice && item.targetPrice
-      ? parseFloat((((item.targetPrice - currentPrice) / currentPrice) * 100).toFixed(2))
-      : null;
-
-    const toStopPct = currentPrice && item.stopPrice
-      ? parseFloat((((item.stopPrice - currentPrice) / currentPrice) * 100).toFixed(2))
-      : null;
-
+    const changePct = currentPrice && item.priceAtAdd ? parseFloat(((currentPrice - item.priceAtAdd) / item.priceAtAdd * 100).toFixed(2)) : null;
+    const toTargetPct = currentPrice && item.targetPrice ? parseFloat(((item.targetPrice - currentPrice) / currentPrice * 100).toFixed(2)) : null;
+    const toStopPct = currentPrice && item.stopPrice ? parseFloat(((item.stopPrice - currentPrice) / currentPrice * 100).toFixed(2)) : null;
     return { ...item, currentPrice, changePct, toTargetPct, toStopPct };
   }));
-
   return { items, count: items.length };
 }
-
-// ── 检查提醒 ──────────────────────────────────────────────
-
-export async function checkAlerts(
-  currentSignals?: Record<string, Verdict>
-): Promise<{ alerts: WatchlistAlert[]; count: number }> {
+export async function checkAlerts(currentSignals) {
   const watchlist = await loadWatchlist();
-  const alerts: WatchlistAlert[] = [];
-  const now = new Date().toISOString();
-
+  const alerts = [];
+  const now = (/* @__PURE__ */ new Date()).toISOString();
   for (const item of watchlist) {
     const currentPrice = await fetchCurrentPrice(item.ticker);
     if (currentPrice === null) continue;
-
-    // 目标价提醒
     if (item.targetPrice && currentPrice >= item.targetPrice) {
       alerts.push({
         ticker: item.ticker,
         alertType: "target_hit",
-        message: `🎯 ${item.ticker} 已触达目标价！当前 $${currentPrice.toFixed(2)} ≥ 目标 $${item.targetPrice}`,
+        message: `\u{1F3AF} ${item.ticker} \u5DF2\u89E6\u8FBE\u76EE\u6807\u4EF7\uFF01\u5F53\u524D $${currentPrice.toFixed(2)} \u2265 \u76EE\u6807 $${item.targetPrice}`,
         currentPrice,
         triggerValue: item.targetPrice,
-        timestamp: now,
+        timestamp: now
       });
     }
-
-    // 止损价提醒
     if (item.stopPrice && currentPrice <= item.stopPrice) {
       alerts.push({
         ticker: item.ticker,
         alertType: "stop_hit",
-        message: `🛑 ${item.ticker} 已触达止损价！当前 $${currentPrice.toFixed(2)} ≤ 止损 $${item.stopPrice}`,
+        message: `\u{1F6D1} ${item.ticker} \u5DF2\u89E6\u8FBE\u6B62\u635F\u4EF7\uFF01\u5F53\u524D $${currentPrice.toFixed(2)} \u2264 \u6B62\u635F $${item.stopPrice}`,
         currentPrice,
         triggerValue: item.stopPrice,
-        timestamp: now,
+        timestamp: now
       });
     }
-
-    // 信号变化提醒
     if (item.alertOnSignal && currentSignals?.[item.ticker]) {
       const newSignal = currentSignals[item.ticker];
       if (item.lastSignal && newSignal !== item.lastSignal) {
         alerts.push({
           ticker: item.ticker,
           alertType: "signal_change",
-          message: `📊 ${item.ticker} 信号变化：${item.lastSignal} → ${newSignal}`,
+          message: `\u{1F4CA} ${item.ticker} \u4FE1\u53F7\u53D8\u5316\uFF1A${item.lastSignal} \u2192 ${newSignal}`,
           currentPrice,
-          triggerValue: `${item.lastSignal} → ${newSignal}`,
-          timestamp: now,
+          triggerValue: `${item.lastSignal} \u2192 ${newSignal}`,
+          timestamp: now
         });
       }
-      // 更新最新信号
       item.lastSignal = newSignal;
     }
-
     item.lastCheck = now;
   }
-
-  // 保存更新后的 lastSignal 和 lastCheck
   await saveWatchlist(watchlist);
-
   return { alerts, count: alerts.length };
 }
-
-// ── 格式化自选股列表（Markdown）─────────────────────────
-
-export function formatWatchlistMarkdown(data: Awaited<ReturnType<typeof listWatchlist>>): string {
+export function formatWatchlistMarkdown(data) {
   if (data.count === 0) {
-    return `## 📋 自选股列表\n\n_自选股为空。使用 \`/stock_watch AAPL\` 添加股票。_\n`;
+    return `## \u{1F4CB} \u81EA\u9009\u80A1\u5217\u8868
+
+_\u81EA\u9009\u80A1\u4E3A\u7A7A\u3002\u4F7F\u7528 \`/stock_watch AAPL\` \u6DFB\u52A0\u80A1\u7968\u3002_
+`;
   }
+  let md = `## \u{1F4CB} \u81EA\u9009\u80A1\u5217\u8868\uFF08\u5171 ${data.count} \u53EA\uFF09
 
-  let md = `## 📋 自选股列表（共 ${data.count} 只）\n\n`;
-  md += `| 代码 | 当前价 | 较买入 | 目标价 | 止损价 | 距目标 | 最新信号 |\n`;
-  md += `|------|--------|--------|--------|--------|--------|----------|\n`;
-
+`;
+  md += `| \u4EE3\u7801 | \u5F53\u524D\u4EF7 | \u8F83\u4E70\u5165 | \u76EE\u6807\u4EF7 | \u6B62\u635F\u4EF7 | \u8DDD\u76EE\u6807 | \u6700\u65B0\u4FE1\u53F7 |
+`;
+  md += `|------|--------|--------|--------|--------|--------|----------|
+`;
   for (const item of data.items) {
-    const price = item.currentPrice ? `$${item.currentPrice.toFixed(2)}` : "暂缺";
-    const change = item.changePct !== null
-      ? `${item.changePct > 0 ? "🟢+" : "🔴"}${item.changePct.toFixed(2)}%`
-      : "—";
-    const target = item.targetPrice ? `$${item.targetPrice}` : "—";
-    const stop = item.stopPrice ? `$${item.stopPrice}` : "—";
-    const toTarget = item.toTargetPct !== null ? `${item.toTargetPct > 0 ? "+" : ""}${item.toTargetPct.toFixed(1)}%` : "—";
-    const signal = item.lastSignal ?? "—";
-
-    md += `| ${item.ticker} | ${price} | ${change} | ${target} | ${stop} | ${toTarget} | ${signal} |\n`;
+    const price = item.currentPrice ? `$${item.currentPrice.toFixed(2)}` : "\u6682\u7F3A";
+    const change = item.changePct !== null ? `${item.changePct > 0 ? "\u{1F7E2}+" : "\u{1F534}"}${item.changePct.toFixed(2)}%` : "\u2014";
+    const target = item.targetPrice ? `$${item.targetPrice}` : "\u2014";
+    const stop = item.stopPrice ? `$${item.stopPrice}` : "\u2014";
+    const toTarget = item.toTargetPct !== null ? `${item.toTargetPct > 0 ? "+" : ""}${item.toTargetPct.toFixed(1)}%` : "\u2014";
+    const signal = item.lastSignal ?? "\u2014";
+    md += `| ${item.ticker} | ${price} | ${change} | ${target} | ${stop} | ${toTarget} | ${signal} |
+`;
   }
-
-  // 已触发的提醒
   const triggered = data.items.filter(
-    (i) => (i.targetPrice && i.currentPrice && i.currentPrice >= i.targetPrice) ||
-            (i.stopPrice && i.currentPrice && i.currentPrice <= i.stopPrice)
+    (i) => i.targetPrice && i.currentPrice && i.currentPrice >= i.targetPrice || i.stopPrice && i.currentPrice && i.currentPrice <= i.stopPrice
   );
-
   if (triggered.length > 0) {
-    md += `\n### ⚡ 已触发提醒\n`;
+    md += `
+### \u26A1 \u5DF2\u89E6\u53D1\u63D0\u9192
+`;
     for (const item of triggered) {
       if (item.targetPrice && item.currentPrice && item.currentPrice >= item.targetPrice) {
-        md += `- 🎯 **${item.ticker}** 已达目标价 $${item.targetPrice}\n`;
+        md += `- \u{1F3AF} **${item.ticker}** \u5DF2\u8FBE\u76EE\u6807\u4EF7 $${item.targetPrice}
+`;
       }
       if (item.stopPrice && item.currentPrice && item.currentPrice <= item.stopPrice) {
-        md += `- 🛑 **${item.ticker}** 已触止损 $${item.stopPrice}\n`;
+        md += `- \u{1F6D1} **${item.ticker}** \u5DF2\u89E6\u6B62\u635F $${item.stopPrice}
+`;
       }
     }
   }
-
   return md;
 }
-
-// ── 格式化提醒结果（Markdown）────────────────────────────
-
-export function formatAlertsMarkdown(result: Awaited<ReturnType<typeof checkAlerts>>): string {
+export function formatAlertsMarkdown(result) {
   if (result.count === 0) {
-    return `## 🔔 自选股提醒检查\n\n_当前没有触发任何提醒。_\n`;
-  }
+    return `## \u{1F514} \u81EA\u9009\u80A1\u63D0\u9192\u68C0\u67E5
 
-  let md = `## 🔔 自选股提醒（${result.count} 条触发）\n\n`;
+_\u5F53\u524D\u6CA1\u6709\u89E6\u53D1\u4EFB\u4F55\u63D0\u9192\u3002_
+`;
+  }
+  let md = `## \u{1F514} \u81EA\u9009\u80A1\u63D0\u9192\uFF08${result.count} \u6761\u89E6\u53D1\uFF09
+
+`;
   for (const alert of result.alerts) {
-    md += `- ${alert.message}\n`;
+    md += `- ${alert.message}
+`;
   }
   return md;
 }

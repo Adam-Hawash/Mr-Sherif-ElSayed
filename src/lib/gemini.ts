@@ -1,669 +1,529 @@
 // @ts-nocheck
-// ============================================================
-// FILE: src/lib/gemini.ts
-// PURPOSE: Central Gemini AI helper used by ALL AI features
-//          (المساعد الذكي + استخراج الواجبات والامتحانات + تصحيح الصور)
-//
-// MODEL: Gemini 3.6 first (as requested). PLUS: automatic model
-//        discovery — we ask Google "what models does this key
-//        support?" and pick the best ones, so ANY new API key
-//        works even if model names change in the future.
-// KEYS:  Supports MULTIPLE API keys for automatic rotation when
-//        quota (429) is exhausted on one key:
-//          - GEMINI_API_KEY       (single key, as before)
-//          - GEMINI_API_KEYS      (comma-separated keys — preferred)
-//        Example in Vercel Environment Variables:
-//          GEMINI_API_KEYS=AIzaSy....,AIzaSy....,AIzaSy....
-// ============================================================
-
-export var GEMINI_MODELS = ['gemini-3.6-flash', 'gemini-flash-latest']
-
-/* (2026-وN8) طلب المستر: «فيا ريت في نموذج أعلى من كده يفهم الماث» —
-   سلسلة التصحيح بتبدأ بالموديلات الـ Pro (أذكى في الرياضيات) وبعدين Flash
-   كشبكة أمان. أي موديل مش موجود عند المفتاح بيرجع 404 وبيتخطى تلقائيًا،
-   فالسلسلة دي آمنة مع أي مفتاح. بتتستخدم في نداءات التصحيح (smart-grader
-   + ai-image-grader + حَلّال الأسئلة) مش في الشات السريع. */
-export var GEMINI_GRADING_MODELS = ['gemini-3.6-pro', 'gemini-pro-latest']
-
-/* (و77) كاش الموديل الشغال في قاعدة البيانات — عشان الكولد ستارت ما يعيدش
-   محاولات فاشلة على موديلات راجعة (404). جداول/قرايات كلها try/catch —
-   الكاش ده self-contained: أي فشل فيه ما يبوّظش أي نداء AI أبدًا. */
-import { db } from '@/lib/db'
-import { attemptInteractions, isAuthKey, isAuthKeyPathError } from './gemini-interactions'
-
-var aiCacheReady = false
-var aiCacheLoading: Promise<void> | null = null
-
-function ensureAiCache(): Promise<void> {
-  if (aiCacheReady) return Promise.resolve()
-  if (aiCacheLoading) return aiCacheLoading
-  aiCacheLoading = (async function () {
+export var GEMINI_MODELS = ["gemini-3.6-flash", "gemini-flash-latest"];
+export var GEMINI_GRADING_MODELS = ["gemini-3.6-pro", "gemini-pro-latest"];
+import { db } from "@/lib/db";
+import { attemptInteractions, isAuthKey, isAuthKeyPathError } from "./gemini-interactions";
+var aiCacheReady = false;
+var aiCacheLoading = null;
+function ensureAiCache() {
+  if (aiCacheReady) return Promise.resolve();
+  if (aiCacheLoading) return aiCacheLoading;
+  aiCacheLoading = (async function() {
     try {
-      await db.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS AiModelCache (key TEXT PRIMARY KEY, value TEXT)')
-      aiCacheReady = true
-    } catch (e) {}
-  })()
-  return aiCacheLoading
+      await db.$executeRawUnsafe("CREATE TABLE IF NOT EXISTS AiModelCache (key TEXT PRIMARY KEY, value TEXT)");
+      aiCacheReady = true;
+    } catch (e) {
+    }
+  })();
+  return aiCacheLoading;
 }
-
-async function cacheGet(key: string): Promise<string> {
+async function cacheGet(key) {
   try {
-    await ensureAiCache()
-    if (!aiCacheReady) return ''
-    var rows: any = await db.$queryRawUnsafe('SELECT value FROM AiModelCache WHERE key = ? LIMIT 1', key)
-    if (rows && rows.length > 0) return String(rows[0].value || '')
-  } catch (e) {}
-  return ''
+    await ensureAiCache();
+    if (!aiCacheReady) return "";
+    var rows = await db.$queryRawUnsafe("SELECT value FROM AiModelCache WHERE key = ? LIMIT 1", key);
+    if (rows && rows.length > 0) return String(rows[0].value || "");
+  } catch (e) {
+  }
+  return "";
 }
-
-async function cacheSet(key: string, value: string): Promise<void> {
+async function cacheSet(key, value) {
   try {
-    await ensureAiCache()
-    if (!aiCacheReady) return
-    await db.$executeRawUnsafe('INSERT OR REPLACE INTO AiModelCache (key, value) VALUES (?, ?)', key, value)
-  } catch (e) {}
+    await ensureAiCache();
+    if (!aiCacheReady) return;
+    await db.$executeRawUnsafe("INSERT OR REPLACE INTO AiModelCache (key, value) VALUES (?, ?)", key, value);
+  } catch (e) {
+  }
 }
-
-/* مرايا في الميموري — بتتملي مرة واحدة في حياة العملية (فوق كده getStaticChain
-   التزامنية بتشوف الكاش من غير ما تتنظر حاجة) */
-var memWorkingModel = ''
-var memModelsJson: string[] = []
-var memLoaded = false
-
-async function loadModelCache(): Promise<void> {
-  if (memLoaded) return
-  memLoaded = true
-  var wm = await cacheGet('working_model')
-  if (wm) { memWorkingModel = wm }
-  var mj = await cacheGet('models_json')
+var memWorkingModel = "";
+var memModelsJson = [];
+var memLoaded = false;
+async function loadModelCache() {
+  if (memLoaded) return;
+  memLoaded = true;
+  var wm = await cacheGet("working_model");
+  if (wm) {
+    memWorkingModel = wm;
+  }
+  var mj = await cacheGet("models_json");
   if (mj) {
     try {
-      var arr = JSON.parse(mj)
+      var arr = JSON.parse(mj);
       if (Array.isArray(arr)) {
-        var clean: string[] = []
-        for (var i = 0; i < arr.length; i++) if (typeof arr[i] === 'string' && arr[i]) clean.push(arr[i])
-        memModelsJson = clean
+        var clean = [];
+        for (var i = 0; i < arr.length; i++) if (typeof arr[i] === "string" && arr[i]) clean.push(arr[i]);
+        memModelsJson = clean;
       }
-    } catch (e) {}
-  }
-}
-
-/* بتنادى قبل أول محاولة — بس بسقف زمني بسيط: لو القاعدة بطيئة (Turso كولد)
-   مكمنّطش الرد الأول، والكاش يكمّل تحميل في الخلفية للنداءات الجاية */
-async function warmModelCache(): Promise<void> {
-  try {
-    await Promise.race([loadModelCache(), new Promise(function (r) { setTimeout(r, 1500) })])
-  } catch (e) {}
-}
-
-// Optional API base override (proxy/self-host testing). Defaults to Google's
-// official endpoint — production/Vercel behavior is unchanged.
-var GEMINI_BASE = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '')
-
-const QUOTA_HINT = 'الحصة اليومية لمفتاح Gemini خلصت (429). الحل: ضيف مفتاح/مفاتيح تانية في Vercel → Settings → Environment Variables باسم GEMINI_API_KEYS (مفصولة بفواصل) أو فعّل الفاتورة من Google AI Studio.'
-
-// Collect all configured keys, in order
-export function getGeminiApiKeys(): string[] {
-  var keys = []
-  var multi = process.env.GEMINI_API_KEYS || ''
-  var single = process.env.GEMINI_API_KEY || ''
-  if (multi.trim()) {
-    /* (و108) فصل متسامح: فاصلة إنجليزية , أو عربية ، أو منقوطة ; أو سطر جديد —
-       الفاصلة العربي كانت بتخلّي كل المفاتيح مفتاح واحد طويل بايظ */
-    var parts = multi.split(/[,،;\n\r\t]+/)
-    for (var i = 0; i < parts.length; i++) {
-      var k = parts[i].replace(/[\u200B-\u200D\uFEFF]/g, '').trim()
-      if (k) keys.push(k)
+    } catch (e) {
     }
   }
-  if (single.trim()) keys.push(single.replace(/[\u200B-\u200D\uFEFF]/g, '').trim())
-  // de-duplicate
-  var seen = {}
-  var unique = []
-  for (var j = 0; j < keys.length; j++) {
-    if (!seen[keys[j]]) { seen[keys[j]] = true; unique.push(keys[j]) }
+}
+async function warmModelCache() {
+  try {
+    await Promise.race([loadModelCache(), new Promise(function(r) {
+      setTimeout(r, 1500);
+    })]);
+  } catch (e) {
   }
-  return unique
 }
-
-export function hasGeminiKey(): boolean {
-  return getGeminiApiKeys().length > 0
+var GEMINI_BASE = (process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com").replace(/\/$/, "");
+const QUOTA_HINT = "\u0627\u0644\u062D\u0635\u0629 \u0627\u0644\u064A\u0648\u0645\u064A\u0629 \u0644\u0645\u0641\u062A\u0627\u062D Gemini \u062E\u0644\u0635\u062A (429). \u0627\u0644\u062D\u0644: \u0636\u064A\u0641 \u0645\u0641\u062A\u0627\u062D/\u0645\u0641\u0627\u062A\u064A\u062D \u062A\u0627\u0646\u064A\u0629 \u0641\u064A Vercel \u2192 Settings \u2192 Environment Variables \u0628\u0627\u0633\u0645 GEMINI_API_KEYS (\u0645\u0641\u0635\u0648\u0644\u0629 \u0628\u0641\u0648\u0627\u0635\u0644) \u0623\u0648 \u0641\u0639\u0651\u0644 \u0627\u0644\u0641\u0627\u062A\u0648\u0631\u0629 \u0645\u0646 Google AI Studio.";
+export function getGeminiApiKeys() {
+  var keys = [];
+  var multi = process.env.GEMINI_API_KEYS || "";
+  var single = process.env.GEMINI_API_KEY || "";
+  if (multi.trim()) {
+    var parts = multi.split(/[,،;\n\r\t]+/);
+    for (var i = 0; i < parts.length; i++) {
+      var k = parts[i].replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+      if (k) keys.push(k);
+    }
+  }
+  if (single.trim()) keys.push(single.replace(/[\u200B-\u200D\uFEFF]/g, "").trim());
+  var seen = {};
+  var unique = [];
+  for (var j = 0; j < keys.length; j++) {
+    if (!seen[keys[j]]) {
+      seen[keys[j]] = true;
+      unique.push(keys[j]);
+    }
+  }
+  return unique;
 }
-
-export interface GeminiResult {
-  ok: boolean
-  text?: string
-  model?: string
-  error?: string
-  status?: number
+export function hasGeminiKey() {
+  return getGeminiApiKeys().length > 0;
 }
-
-/* ============================================================
- * Dynamic model discovery — ListModels, cached 10 minutes.
- * Ranks models: gemini-3.6-flash first, then other 3.6 models,
- * then latest aliases, then any flash, then any pro.
- * ============================================================ */
-var discoveredModels: string[] = []
-var discoveredAt = 0
-var discovering: Promise<string[]> | null = null
-
-function rankScore(modelId: string): number {
-  var m = modelId.toLowerCase()
-  // 3.6 flash is THE requested default
-  if (m === 'gemini-3.6-flash') return 100
-  if (m.indexOf('3.6') >= 0 && m.indexOf('flash') >= 0) return 95
-  if (m.indexOf('3.6') >= 0 && m.indexOf('lite') >= 0) return 92
-  if (m.indexOf('3.6') >= 0) return 90
-  // latest aliases (always point to newest flash/pro)
-  if (m === 'gemini-flash-latest') return 85
-  if (m === 'gemini-flash-lite-latest') return 82
-  if (m === 'gemini-pro-latest') return 80
-  // 3.x flash
-  if (m.indexOf('gemini-3') === 0 && m.indexOf('flash') >= 0) return 75
-  if (m.indexOf('gemini-3') === 0 && m.indexOf('lite') >= 0) return 72
-  if (m.indexOf('gemini-3') === 0) return 70
-  // 2.5 flash
-  if (m.indexOf('2.5') >= 0 && m.indexOf('flash') >= 0 && m.indexOf('lite') < 0) return 65
-  if (m.indexOf('2.5') >= 0 && m.indexOf('flash') >= 0) return 62
-  if (m.indexOf('2.5') >= 0) return 60
-  // any other flash / pro (newer versions first via string compare trick)
-  if (m.indexOf('flash') >= 0) return 50
-  if (m.indexOf('pro') >= 0) return 40
-  return 10
+var discoveredModels = [];
+var discoveredAt = 0;
+var discovering = null;
+function rankScore(modelId) {
+  var m = modelId.toLowerCase();
+  if (m === "gemini-3.6-flash") return 100;
+  if (m.indexOf("3.6") >= 0 && m.indexOf("flash") >= 0) return 95;
+  if (m.indexOf("3.6") >= 0 && m.indexOf("lite") >= 0) return 92;
+  if (m.indexOf("3.6") >= 0) return 90;
+  if (m === "gemini-flash-latest") return 85;
+  if (m === "gemini-flash-lite-latest") return 82;
+  if (m === "gemini-pro-latest") return 80;
+  if (m.indexOf("gemini-3") === 0 && m.indexOf("flash") >= 0) return 75;
+  if (m.indexOf("gemini-3") === 0 && m.indexOf("lite") >= 0) return 72;
+  if (m.indexOf("gemini-3") === 0) return 70;
+  if (m.indexOf("2.5") >= 0 && m.indexOf("flash") >= 0 && m.indexOf("lite") < 0) return 65;
+  if (m.indexOf("2.5") >= 0 && m.indexOf("flash") >= 0) return 62;
+  if (m.indexOf("2.5") >= 0) return 60;
+  if (m.indexOf("flash") >= 0) return 50;
+  if (m.indexOf("pro") >= 0) return 40;
+  return 10;
 }
-
-function rankModels(list: string[]): string[] {
-  return list.slice().sort(function (a, b) {
-    var diff = rankScore(b) - rankScore(a)
-    if (diff !== 0) return diff
-    // same score → prefer the higher version number, then shorter name
-    return a.localeCompare(b, undefined, { numeric: true }) || (a.length - b.length)
-  })
+function rankModels(list) {
+  return list.slice().sort(function(a, b) {
+    var diff = rankScore(b) - rankScore(a);
+    if (diff !== 0) return diff;
+    return a.localeCompare(b, void 0, { numeric: true }) || a.length - b.length;
+  });
 }
-
-async function discoverModels(): Promise<string[]> {
-  var keys = getGeminiApiKeys()
-  if (keys.length === 0) return []
-  var now = Date.now()
-  if (discoveredModels.length > 0 && now - discoveredAt < 10 * 60 * 1000) return discoveredModels
-  if (discovering) return discovering
-
-  discovering = (async function () {
-    var found: string[] = []
+async function discoverModels() {
+  var keys = getGeminiApiKeys();
+  if (keys.length === 0) return [];
+  var now = Date.now();
+  if (discoveredModels.length > 0 && now - discoveredAt < 10 * 60 * 1e3) return discoveredModels;
+  if (discovering) return discovering;
+  discovering = (async function() {
+    var found = [];
     for (var i = 0; i < keys.length && found.length === 0; i++) {
       try {
-        var controller = new AbortController()
-        var to = setTimeout(function () { controller.abort() }, 8000)
-        var res = await fetch(GEMINI_BASE + '/v1beta/models?pageSize=200', {
-          method: 'GET',
-          headers: { 'x-goog-api-key': keys[i] },
-          signal: controller.signal,
-        })
-        clearTimeout(to)
-        if (!res.ok) continue
-        var data = await res.json()
-        var models = (data && data.models) || []
+        var controller = new AbortController();
+        var to = setTimeout(function() {
+          controller.abort();
+        }, 8e3);
+        var res = await fetch(GEMINI_BASE + "/v1beta/models?pageSize=200", {
+          method: "GET",
+          headers: { "x-goog-api-key": keys[i] },
+          signal: controller.signal
+        });
+        clearTimeout(to);
+        if (!res.ok) continue;
+        var data = await res.json();
+        var models = data && data.models || [];
         for (var mi = 0; mi < models.length; mi++) {
-          var mm = models[mi]
-          var name = (mm.name || '').replace(/^models\//, '')
-          var methods = mm.supportedGenerationMethods || []
-          if (!name || name.indexOf('gemini') !== 0) continue
-          if (name.indexOf('embedding') >= 0 || name.indexOf('aqa') >= 0 || name.indexOf('imagen') >= 0 || name.indexOf('veo') >= 0 || name.indexOf('tts') >= 0 || name.indexOf('live') >= 0) continue
-          if (methods.indexOf('generateContent') < 0) continue
-          found.push(name)
+          var mm = models[mi];
+          var name = (mm.name || "").replace(/^models\//, "");
+          var methods = mm.supportedGenerationMethods || [];
+          if (!name || name.indexOf("gemini") !== 0) continue;
+          if (name.indexOf("embedding") >= 0 || name.indexOf("aqa") >= 0 || name.indexOf("imagen") >= 0 || name.indexOf("veo") >= 0 || name.indexOf("tts") >= 0 || name.indexOf("live") >= 0) continue;
+          if (methods.indexOf("generateContent") < 0) continue;
+          found.push(name);
         }
-      } catch (e) {}
+      } catch (e) {
+      }
     }
     if (found.length > 0) {
-      discoveredModels = rankModels(found)
-      discoveredAt = Date.now()
-      try { console.log('[Gemini] Available models for this key:', discoveredModels.slice(0, 8).join(', ')) } catch (e) {}
-      /* (و77) خزّن اللستة في القاعدة — الكولد ستارت الجاي يبدأ بيها فورًا
-         من غير ما يستنى ListModels تاني (fire-and-forget) */
-      try { cacheSet('models_json', JSON.stringify(discoveredModels)) } catch (e) {}
+      discoveredModels = rankModels(found);
+      discoveredAt = Date.now();
+      try {
+        console.log("[Gemini] Available models for this key:", discoveredModels.slice(0, 8).join(", "));
+      } catch (e) {
+      }
+      try {
+        cacheSet("models_json", JSON.stringify(discoveredModels));
+      } catch (e) {
+      }
     }
-    return discoveredModels
-  })()
-
-  try { return await discovering } finally { discovering = null }
-}
-
-// ============================================================
-// SPEED FIX: the OLD getModelChain() AWAITED ListModels before the
-// first attempt — on a cold server the very first message paid up
-// to 8 extra seconds of discovery latency.
-// NEW: static preferred models first (+ anything already cached),
-// ZERO network before the first attempt. Discovery runs in the
-// BACKGROUND to keep the cache fresh, and is only AWAITED when
-// every static attempt already failed (self-healing preserved).
-// ============================================================
-function getStaticChain(): string[] {
-  var chain: string[] = []
-  /* (و77) الموديل اللي نجح آخر مرة (من قاعدة البيانات) بيتقدم السلسلة —
-     أسرع بداية وأقل محاولات فاشلة */
-  if (memWorkingModel && chain.indexOf(memWorkingModel) < 0) chain.push(memWorkingModel)
-  for (var i = 0; i < GEMINI_MODELS.length; i++) if (chain.indexOf(GEMINI_MODELS[i]) < 0) chain.push(GEMINI_MODELS[i])
-  for (var j = 0; j < discoveredModels.length; j++) if (chain.indexOf(discoveredModels[j]) < 0) chain.push(discoveredModels[j])
-  for (var k = 0; k < memModelsJson.length; k++) if (chain.indexOf(memModelsJson[k]) < 0) chain.push(memModelsJson[k])
-  return chain
-}
-
-/* (و77) أي محاولة ناجحة (callGemini / streamGemini) بتحط الموديل في الكاش —
-   fire-and-forget: مش بتنطّل نجاح الطلب الحالي ولا بتفشل لو القاعدة واقفة */
-function rememberWorkingModel(model: string): void {
+    return discoveredModels;
+  })();
   try {
-    memWorkingModel = model
-    cacheSet('working_model', model)
-  } catch (e) {}
-}
-
-/* ============================================================
- * Thinking config — reasoning models (Gemini 3.x / 2.5) burn
- * output tokens by "thinking". We lower thinking so replies are
- * fast and the token budget actually goes to the answer.
- * If a model rejects the field (400), we auto-retry without it.
- * ============================================================ */
-function buildThinkingConfig(model: string, mode: 'low' | 'off' | 'default'): any {
-  if (mode === 'default') return null
-  var m = (model || '').toLowerCase()
-  if (m.indexOf('gemini-3') === 0) {
-    // Gemini 3 family: thinking cannot be fully disabled → lowest level
-    return { thinkingConfig: { thinkingLevel: 'low' } }
+    return await discovering;
+  } finally {
+    discovering = null;
   }
-  if (m.indexOf('2.5') >= 0 && m.indexOf('flash') >= 0) {
-    // 2.5 Flash supports full disable
-    return mode === 'off' ? { thinkingConfig: { thinkingBudget: 0 } } : { thinkingConfig: { thinkingBudget: 512 } }
-  }
-  return null
 }
-
-function mergeConfig(base: any, extra: any): any {
-  if (!extra) return base
-  return Object.assign({}, base, extra)
+function getStaticChain() {
+  var chain = [];
+  if (memWorkingModel && chain.indexOf(memWorkingModel) < 0) chain.push(memWorkingModel);
+  for (var i = 0; i < GEMINI_MODELS.length; i++) if (chain.indexOf(GEMINI_MODELS[i]) < 0) chain.push(GEMINI_MODELS[i]);
+  for (var j = 0; j < discoveredModels.length; j++) if (chain.indexOf(discoveredModels[j]) < 0) chain.push(discoveredModels[j]);
+  for (var k = 0; k < memModelsJson.length; k++) if (chain.indexOf(memModelsJson[k]) < 0) chain.push(memModelsJson[k]);
+  return chain;
 }
-
-// Extract ALL text parts from a Gemini response (skip thought parts)
-function extractText(data: any): string {
-  var text = ''
+function rememberWorkingModel(model) {
   try {
-    var parts = data.candidates[0].content.parts || []
+    memWorkingModel = model;
+    cacheSet("working_model", model);
+  } catch (e) {
+  }
+}
+function buildThinkingConfig(model, mode) {
+  if (mode === "default") return null;
+  var m = (model || "").toLowerCase();
+  if (m.indexOf("gemini-3") === 0) {
+    return { thinkingConfig: { thinkingLevel: "low" } };
+  }
+  if (m.indexOf("2.5") >= 0 && m.indexOf("flash") >= 0) {
+    return mode === "off" ? { thinkingConfig: { thinkingBudget: 0 } } : { thinkingConfig: { thinkingBudget: 512 } };
+  }
+  return null;
+}
+function mergeConfig(base, extra) {
+  if (!extra) return base;
+  return Object.assign({}, base, extra);
+}
+function extractText(data) {
+  var text = "";
+  try {
+    var parts = data.candidates[0].content.parts || [];
     for (var i = 0; i < parts.length; i++) {
-      if (parts[i].thought) continue
-      if (parts[i].text) text += parts[i].text
+      if (parts[i].thought) continue;
+      if (parts[i].text) text += parts[i].text;
     }
-  } catch (e) {}
-  return text.trim()
-}
-
-// Single attempt against one model + one key
-async function attempt(model: string, apiKey: string, parts: any[], generationConfig: any, timeoutMs: number, thinkingMode: 'low' | 'off' | 'default'): Promise<GeminiResult> {
-  /* (و105) مفتاح auth (AQ.)؟ المسار القديم بيرفضه 401 غالبًا — روح
-     للمسار الجديد (interactions) على طول بدون ما نضيّع محاولة فاشلة */
-  if (isAuthKey(apiKey)) {
-    return attemptInteractions(model, apiKey, parts, generationConfig, timeoutMs, thinkingMode)
+  } catch (e) {
   }
-  var controller = new AbortController()
-  var timeoutHandle = setTimeout(function () { controller.abort() }, timeoutMs)
+  return text.trim();
+}
+async function attempt(model, apiKey, parts, generationConfig, timeoutMs, thinkingMode) {
+  if (isAuthKey(apiKey)) {
+    return attemptInteractions(model, apiKey, parts, generationConfig, timeoutMs, thinkingMode);
+  }
+  var controller = new AbortController();
+  var timeoutHandle = setTimeout(function() {
+    controller.abort();
+  }, timeoutMs);
   try {
-    var modelUrl = GEMINI_BASE + '/v1beta/models/' + model + ':generateContent'
-    var withThinking = mergeConfig(generationConfig, buildThinkingConfig(model, thinkingMode))
+    var modelUrl = GEMINI_BASE + "/v1beta/models/" + model + ":generateContent";
+    var withThinking = mergeConfig(generationConfig, buildThinkingConfig(model, thinkingMode));
     var res = await fetch(modelUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({ contents: [{ parts: parts }], generationConfig: withThinking }),
-      signal: controller.signal,
-    })
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: withThinking }),
+      signal: controller.signal
+    });
     if (res.ok) {
-      var data = await res.json()
-      var text = extractText(data)
-      if (text) return { ok: true, text: text, model: model }
-
-      // ---- Empty text: reasoning models may have burned the whole
-      // ---- output budget on thinking. Retry once with a 4x budget.
-      var curTokens = (generationConfig && generationConfig.maxOutputTokens) || 8192
+      var data = await res.json();
+      var text = extractText(data);
+      if (text) return { ok: true, text, model };
+      var curTokens = generationConfig && generationConfig.maxOutputTokens || 8192;
       if (curTokens < 32768) {
-        var biggerConfig = Object.assign({}, generationConfig, { maxOutputTokens: Math.min(32768, curTokens * 4) })
-        var withThinking2 = mergeConfig(biggerConfig, buildThinkingConfig(model, thinkingMode))
-        var controller2 = new AbortController()
-        var timeoutHandle2 = setTimeout(function () { controller2.abort() }, timeoutMs)
+        var biggerConfig = Object.assign({}, generationConfig, { maxOutputTokens: Math.min(32768, curTokens * 4) });
+        var withThinking2 = mergeConfig(biggerConfig, buildThinkingConfig(model, thinkingMode));
+        var controller2 = new AbortController();
+        var timeoutHandle2 = setTimeout(function() {
+          controller2.abort();
+        }, timeoutMs);
         try {
           var res2 = await fetch(modelUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-            body: JSON.stringify({ contents: [{ parts: parts }], generationConfig: withThinking2 }),
-            signal: controller2.signal,
-          })
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+            body: JSON.stringify({ contents: [{ parts }], generationConfig: withThinking2 }),
+            signal: controller2.signal
+          });
           if (res2.ok) {
-            var data2 = await res2.json()
-            var text2 = extractText(data2)
-            if (text2) return { ok: true, text: text2, model: model }
+            var data2 = await res2.json();
+            var text2 = extractText(data2);
+            if (text2) return { ok: true, text: text2, model };
           }
-        } catch (e) {} finally { clearTimeout(timeoutHandle2) }
+        } catch (e) {
+        } finally {
+          clearTimeout(timeoutHandle2);
+        }
       }
-      return { ok: false, error: model + ': response had no text', status: 200 }
+      return { ok: false, error: model + ": response had no text", status: 200 };
     }
-
-    var errBody = ''
-    try { errBody = await res.text() } catch (e) {}
-
-    // ---- 400 possibly caused by thinkingConfig on an unsupported model:
-    // ---- retry once WITHOUT any thinking fields (self-healing).
+    var errBody = "";
+    try {
+      errBody = await res.text();
+    } catch (e) {
+    }
     if (res.status === 400 && withThinking !== generationConfig) {
-      var controller3 = new AbortController()
-      var timeoutHandle3 = setTimeout(function () { controller3.abort() }, timeoutMs)
+      var controller3 = new AbortController();
+      var timeoutHandle3 = setTimeout(function() {
+        controller3.abort();
+      }, timeoutMs);
       try {
         var res3 = await fetch(modelUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-          body: JSON.stringify({ contents: [{ parts: parts }], generationConfig: generationConfig }),
-          signal: controller3.signal,
-        })
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({ contents: [{ parts }], generationConfig }),
+          signal: controller3.signal
+        });
         if (res3.ok) {
-          var data3 = await res3.json()
-          var text3 = extractText(data3)
-          if (text3) return { ok: true, text: text3, model: model }
+          var data3 = await res3.json();
+          var text3 = extractText(data3);
+          if (text3) return { ok: true, text: text3, model };
         }
-      } catch (e) {} finally { clearTimeout(timeoutHandle3) }
+      } catch (e) {
+      } finally {
+        clearTimeout(timeoutHandle3);
+      }
     }
-
-    /* (و105) مفاتيح الـ auth بترفض على المسار القديم — جرّب المسار الجديد قبل ما نستسلم */
     if (isAuthKeyPathError(res.status, errBody) && !isAuthKey(apiKey)) {
-      var inter = await attemptInteractions(model, apiKey, parts, generationConfig, timeoutMs, thinkingMode)
-      if (inter.ok) return inter
+      var inter = await attemptInteractions(model, apiKey, parts, generationConfig, timeoutMs, thinkingMode);
+      if (inter.ok) return inter;
     }
-
-    return { ok: false, error: model + ': ' + res.status + ' ' + (errBody || '').substring(0, 300), status: res.status }
+    return { ok: false, error: model + ": " + res.status + " " + (errBody || "").substring(0, 300), status: res.status };
   } catch (e) {
-    var msg = (e && e.name === 'AbortError') ? 'timeout after ' + timeoutMs + 'ms' : (e.message || 'network error')
-    return { ok: false, error: model + ': ' + msg }
+    var msg = e && e.name === "AbortError" ? "timeout after " + timeoutMs + "ms" : e.message || "network error";
+    return { ok: false, error: model + ": " + msg };
   } finally {
-    clearTimeout(timeoutHandle)
+    clearTimeout(timeoutHandle);
   }
 }
-
-// ============================================================
-// Main entry — try the STATIC chain immediately (no discovery
-// latency), rotate keys on 429 (quota), and only fall back to a
-// full discovery await when everything static failed.
-//   opts.thinking: 'low' (fast chat) | 'off' | 'default' (deep tasks)
-// ============================================================
-export async function callGemini(opts: {
-  parts: any[]
-  generationConfig?: any
-  timeoutMs?: number          // per-attempt timeout (default 30000)
-  fastFailFirstMs?: number    // optional shorter timeout for the very first attempt
-  thinking?: 'low' | 'off' | 'default'
-  /* (2026-وN8) سلسلة موديلات مخصصة — بتجري على الموديلات دي الأول بنفس ترتيبها
-     (للفايلوفر بتاع الاكتشاف شغال زي ما هو لو كلهم فشلوا). بتنفع عشان نحط
-     Pro أولاً في نداءات التصحيح من غير ما نغيّر سلوك الشات. */
-  models?: string[]
-}): Promise<GeminiResult> {
-  var keys = getGeminiApiKeys()
+export async function callGemini(opts) {
+  var keys = getGeminiApiKeys();
   if (keys.length === 0) {
-    return { ok: false, error: 'GEMINI_API_KEY not found — أضف المفتاح في Vercel Environment Variables أو ملف .env.local' }
+    return { ok: false, error: "GEMINI_API_KEY not found \u2014 \u0623\u0636\u0641 \u0627\u0644\u0645\u0641\u062A\u0627\u062D \u0641\u064A Vercel Environment Variables \u0623\u0648 \u0645\u0644\u0641 .env.local" };
   }
-
-  var generationConfig = opts.generationConfig || { temperature: 0.1, maxOutputTokens: 8192 }
-  var timeoutMs = opts.timeoutMs || 30000
-  var thinkingMode = opts.thinking || 'default'
-  var lastError = ''
-  var sawQuota = false
-  var attemptIndex = 0
-  /* (ز17) ساعة الميزانية: لو الموديلات بتلف ومحدش بيرد بنوقف بدل ما الطالب يستنى كتير */
-  var budgetStart = Date.now()
-  function budgetExceeded(): boolean {
-    return !!opts.budgetMs && (Date.now() - budgetStart) > opts.budgetMs
+  var generationConfig = opts.generationConfig || { temperature: 0.1, maxOutputTokens: 8192 };
+  var timeoutMs = opts.timeoutMs || 3e4;
+  var thinkingMode = opts.thinking || "default";
+  var lastError = "";
+  var sawQuota = false;
+  var attemptIndex = 0;
+  var budgetStart = Date.now();
+  function budgetExceeded() {
+    return !!opts.budgetMs && Date.now() - budgetStart > opts.budgetMs;
   }
-
-  // (و77) حط كاش الموديل الشغال في السلسلة قبل أول محاولة — محلي/سريع وبسقف 1.5ث
-  await warmModelCache()
-
-  // background refresh (cached 10 min) — never awaited on the fast path
-  var discoveryPromise = discoverModels()
-  /* (2026-وN8) سلسلة مخصصة؟ اشتغل بيها بالحرف — مفيش موديل شغال قديم يقفز 
-     اللانية لو مش من ضمن اللي المُستدعي طلبهم */
-  var staticModels = (opts.models && opts.models.length > 0) ? opts.models.slice() : getStaticChain()
-
-  var tryModels = async function (models: string[]): Promise<GeminiResult | null> {
-    // Outer: passes (2nd pass clears short RPM blips) — then models — then keys
+  await warmModelCache();
+  var discoveryPromise = discoverModels();
+  var staticModels = opts.models && opts.models.length > 0 ? opts.models.slice() : getStaticChain();
+  var tryModels = async function(models) {
     for (var pass = 0; pass < 2; pass++) {
       if (pass > 0) {
-        if (!sawQuota) break
-        await new Promise(function (r) { setTimeout(r, 2500) })
+        if (!sawQuota) break;
+        await new Promise(function(r) {
+          setTimeout(r, 2500);
+        });
       }
       for (var mi = 0; mi < models.length; mi++) {
         for (var ki = 0; ki < keys.length; ki++) {
-          /* (ز17) الميزانية خلصت؟ اخرج فورًا وسلّم للمحرك التالي (ZAI) */
-          if (budgetExceeded()) return null
-          attemptIndex++
-          var t = timeoutMs
-          if (attemptIndex === 1 && opts.fastFailFirstMs) t = opts.fastFailFirstMs
-          var result = await attempt(models[mi], keys[ki], opts.parts, generationConfig, t, thinkingMode)
-          if (result.ok) { rememberWorkingModel(models[mi]); return result }
-          lastError = result.error || ''
+          if (budgetExceeded()) return null;
+          attemptIndex++;
+          var t = timeoutMs;
+          if (attemptIndex === 1 && opts.fastFailFirstMs) t = opts.fastFailFirstMs;
+          var result = await attempt(models[mi], keys[ki], opts.parts, generationConfig, t, thinkingMode);
+          if (result.ok) {
+            rememberWorkingModel(models[mi]);
+            return result;
+          }
+          lastError = result.error || "";
           if (result.status === 429) {
-            sawQuota = true
-            // small pause before switching key/model so we don't burn RPM
-            await new Promise(function (r) { setTimeout(r, 400) })
+            sawQuota = true;
+            await new Promise(function(r) {
+              setTimeout(r, 400);
+            });
           } else if (result.status === 404) {
-            // model retired — skip its remaining keys
-            break
+            break;
           } else if (result.status === 401 || result.status === 403) {
-            // key invalid / API not enabled for this key — move to next key
-            continue
+            continue;
           }
         }
       }
     }
-    return null
-  }
-
-  var win = await tryModels(staticModels)
-  if (win) return win
-
-  // Everything static failed → NOW pay the discovery cost and try any
-  // newly discovered models we have not tried yet (self-healing when
-  // Google renames/retires models).
+    return null;
+  };
+  var win = await tryModels(staticModels);
+  if (win) return win;
   try {
-    var fresh = await discoveryPromise
-    var extra: string[] = []
-    for (var fi = 0; fi < fresh.length; fi++) if (staticModels.indexOf(fresh[fi]) < 0) extra.push(fresh[fi])
+    var fresh = await discoveryPromise;
+    var extra = [];
+    for (var fi = 0; fi < fresh.length; fi++) if (staticModels.indexOf(fresh[fi]) < 0) extra.push(fresh[fi]);
     if (extra.length > 0) {
-      win = await tryModels(extra)
-      if (win) return win
+      win = await tryModels(extra);
+      if (win) return win;
     }
-  } catch (e) {}
-
+  } catch (e) {
+  }
   if (sawQuota) {
-    lastError = QUOTA_HINT + ' [' + lastError + ']'
+    lastError = QUOTA_HINT + " [" + lastError + "]";
   }
-  return { ok: false, error: lastError, status: sawQuota ? 429 : undefined }
+  return { ok: false, error: lastError, status: sawQuota ? 429 : void 0 };
 }
-
-/* ============================================================
- * STREAMING entry (token-by-token, huge perceived speed win for
- * the assistant chat). Uses :streamGenerateContent?alt=sse and
- * forwards every text delta to opts.onDelta AS IT ARRIVES.
- *
- * Retry safety: once a delta reached the client we can NOT retry
- * another model (the client would see a duplicated answer), so a
- * stream that emitted text and then died returns ok:true with the
- * partial text — the client gracefully keeps what it saw.
- * ============================================================ */
-async function streamAttempt(model: string, apiKey: string, parts: any[], generationConfig: any, timeoutMs: number, thinkingMode: 'low' | 'off' | 'default', onDelta?: (d: string) => void): Promise<GeminiResult> {
-  var emitted = 0
-
-  /* (و105) مفتاح auth (AQ.)؟ الاستريم القديم بيرفضه — المسار الجديد
-     non-streaming والراوت بيعمل typewriter محلي في الحالة دي */
+async function streamAttempt(model, apiKey, parts, generationConfig, timeoutMs, thinkingMode, onDelta) {
+  var emitted = 0;
   if (isAuthKey(apiKey)) {
-    return attemptInteractions(model, apiKey, parts, generationConfig, timeoutMs, thinkingMode)
+    return attemptInteractions(model, apiKey, parts, generationConfig, timeoutMs, thinkingMode);
   }
-
-  var runStream = async function (cfg: any): Promise<GeminiResult> {
-    var controller = new AbortController()
-    var timeoutHandle = setTimeout(function () { controller.abort() }, timeoutMs)
+  var runStream = async function(cfg) {
+    var controller = new AbortController();
+    var timeoutHandle = setTimeout(function() {
+      controller.abort();
+    }, timeoutMs);
     try {
-      var modelUrl = GEMINI_BASE + '/v1beta/models/' + model + ':streamGenerateContent?alt=sse'
+      var modelUrl = GEMINI_BASE + "/v1beta/models/" + model + ":streamGenerateContent?alt=sse";
       var res = await fetch(modelUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({ contents: [{ parts: parts }], generationConfig: cfg }),
-        signal: controller.signal,
-      })
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: cfg }),
+        signal: controller.signal
+      });
       if (!res.ok || !res.body) {
-        var errBody = ''
-        try { errBody = await res.text() } catch (e) {}
-        return { ok: false, error: model + ': ' + res.status + ' ' + (errBody || '').substring(0, 300), status: res.status }
+        var errBody = "";
+        try {
+          errBody = await res.text();
+        } catch (e) {
+        }
+        return { ok: false, error: model + ": " + res.status + " " + (errBody || "").substring(0, 300), status: res.status };
       }
-      var reader = res.body.getReader()
-      var decoder = new TextDecoder()
-      var buf = ''
-      var full = ''
+      var reader = res.body.getReader();
+      var decoder = new TextDecoder();
+      var buf = "";
+      var full = "";
       while (true) {
-        var chunk = await reader.read()
-        if (chunk.done) break
-        buf += decoder.decode(chunk.value, { stream: true })
-        var lines = buf.split('\n')
-        buf = lines.pop() || ''
+        var chunk = await reader.read();
+        if (chunk.done) break;
+        buf += decoder.decode(chunk.value, { stream: true });
+        var lines = buf.split("\n");
+        buf = lines.pop() || "";
         for (var li = 0; li < lines.length; li++) {
-          var line = lines[li].trim()
-          if (!line || line.indexOf('data:') !== 0) continue
-          var payload = line.slice(5).trim()
-          if (!payload || payload === '[DONE]') continue
+          var line = lines[li].trim();
+          if (!line || line.indexOf("data:") !== 0) continue;
+          var payload = line.slice(5).trim();
+          if (!payload || payload === "[DONE]") continue;
           try {
-            var j = JSON.parse(payload)
-            var cps = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || []
+            var j = JSON.parse(payload);
+            var cps = j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts || [];
             for (var pi = 0; pi < cps.length; pi++) {
-              if (cps[pi].thought) continue
+              if (cps[pi].thought) continue;
               if (cps[pi].text) {
-                full += cps[pi].text
-                emitted++
-                if (onDelta) onDelta(cps[pi].text)
+                full += cps[pi].text;
+                emitted++;
+                if (onDelta) onDelta(cps[pi].text);
               }
             }
-          } catch (e) {}
+          } catch (e) {
+          }
         }
       }
-      if (full.trim()) return { ok: true, text: full.trim(), model: model }
-      return { ok: false, error: model + ': stream had no text', status: 200 }
+      if (full.trim()) return { ok: true, text: full.trim(), model };
+      return { ok: false, error: model + ": stream had no text", status: 200 };
     } catch (e) {
-      // Already emitted text (timeout/network cut mid-stream)? The client
-      // has the partial answer — return it as success instead of restarting
-      // on another model (which would duplicate text).
-      if (emitted > 0) return { ok: true, text: full.trim(), model: model }
-      var msg = (e && e.name === 'AbortError') ? 'timeout after ' + timeoutMs + 'ms' : ((e && e.message) || 'network error')
-      return { ok: false, error: model + ': ' + msg }
+      if (emitted > 0) return { ok: true, text: full.trim(), model };
+      var msg = e && e.name === "AbortError" ? "timeout after " + timeoutMs + "ms" : e && e.message || "network error";
+      return { ok: false, error: model + ": " + msg };
     } finally {
-      clearTimeout(timeoutHandle)
+      clearTimeout(timeoutHandle);
     }
-  }
-
-  var withThinking = mergeConfig(generationConfig, buildThinkingConfig(model, thinkingMode))
-  var first = await runStream(withThinking)
-  if (first.ok) return first
-  // 400 possibly caused by thinkingConfig on an unsupported model →
-  // retry once WITHOUT thinking fields (same self-healing as non-stream).
+  };
+  var withThinking = mergeConfig(generationConfig, buildThinkingConfig(model, thinkingMode));
+  var first = await runStream(withThinking);
+  if (first.ok) return first;
   if (first.status === 400 && withThinking !== generationConfig) {
-    var second = await runStream(generationConfig)
-    if (second.ok) return second
-    return second
+    var second = await runStream(generationConfig);
+    if (second.ok) return second;
+    return second;
   }
-  /* (و105) مفتاح auth اترفض ومفيش أي دلتا اتبعت — جرّب المسار الجديد */
-  if (first.status && isAuthKeyPathError(first.status, first.error || '') && emitted === 0) {
-    var inter = await attemptInteractions(model, apiKey, parts, generationConfig, timeoutMs, thinkingMode)
-    if (inter.ok) return inter
+  if (first.status && isAuthKeyPathError(first.status, first.error || "") && emitted === 0) {
+    var inter = await attemptInteractions(model, apiKey, parts, generationConfig, timeoutMs, thinkingMode);
+    if (inter.ok) return inter;
   }
-  return first
+  return first;
 }
-
-export async function streamGemini(opts: {
-  parts: any[]
-  generationConfig?: any
-  timeoutMs?: number
-  fastFailFirstMs?: number    // (ز17) مهلة قصيرة للمحاولة الأولى فقط
-  budgetMs?: number           // (ز17) ميزانية كلية قبل التسليم للمحرك الاحتياطي
-  thinking?: 'low' | 'off' | 'default'
-  onDelta?: (delta: string) => void
-}): Promise<GeminiResult> {
-  var keys = getGeminiApiKeys()
+export async function streamGemini(opts) {
+  var keys = getGeminiApiKeys();
   if (keys.length === 0) {
-    return { ok: false, error: 'GEMINI_API_KEY not found — أضف المفتاح في Vercel Environment Variables أو ملف .env.local' }
+    return { ok: false, error: "GEMINI_API_KEY not found \u2014 \u0623\u0636\u0641 \u0627\u0644\u0645\u0641\u062A\u0627\u062D \u0641\u064A Vercel Environment Variables \u0623\u0648 \u0645\u0644\u0641 .env.local" };
   }
-  // (و77) كاش الموديل الشغال قبل أول محاولة — نفس callGemini بالظبط
-  await warmModelCache()
-  var generationConfig = opts.generationConfig || { temperature: 0.3, maxOutputTokens: 2048 }
-  var timeoutMs = opts.timeoutMs || 30000
-  var thinkingMode = opts.thinking || 'low'
-  var lastError = ''
-  var sawQuota = false
-  /* (ز17) ساعة الميزانية للستريم — نفس منطق callGemini */
-  var budgetStart = Date.now()
-  function budgetExceeded(): boolean {
-    return !!opts.budgetMs && (Date.now() - budgetStart) > opts.budgetMs
+  await warmModelCache();
+  var generationConfig = opts.generationConfig || { temperature: 0.3, maxOutputTokens: 2048 };
+  var timeoutMs = opts.timeoutMs || 3e4;
+  var thinkingMode = opts.thinking || "low";
+  var lastError = "";
+  var sawQuota = false;
+  var budgetStart = Date.now();
+  function budgetExceeded() {
+    return !!opts.budgetMs && Date.now() - budgetStart > opts.budgetMs;
   }
-
-  var discoveryPromise = discoverModels()
-  var staticModels = getStaticChain()
-
-  var tryList = async function (models: string[]): Promise<GeminiResult | null> {
+  var discoveryPromise = discoverModels();
+  var staticModels = getStaticChain();
+  var tryList = async function(models) {
     for (var mi = 0; mi < models.length; mi++) {
       for (var ki = 0; ki < keys.length; ki++) {
-        /* (ز17) الميزانية خلصت؟ اخرج فورًا — ZAI بياخد الباقي */
-        if (budgetExceeded()) return null
-        var t = timeoutMs
-        if (mi === 0 && ki === 0 && opts.fastFailFirstMs) t = opts.fastFailFirstMs
-        var result = await streamAttempt(models[mi], keys[ki], opts.parts, generationConfig, t, thinkingMode, opts.onDelta)
-        if (result.ok) { rememberWorkingModel(models[mi]); return result }
-        lastError = result.error || ''
+        if (budgetExceeded()) return null;
+        var t = timeoutMs;
+        if (mi === 0 && ki === 0 && opts.fastFailFirstMs) t = opts.fastFailFirstMs;
+        var result = await streamAttempt(models[mi], keys[ki], opts.parts, generationConfig, t, thinkingMode, opts.onDelta);
+        if (result.ok) {
+          rememberWorkingModel(models[mi]);
+          return result;
+        }
+        lastError = result.error || "";
         if (result.status === 429) {
-          sawQuota = true
-          await new Promise(function (r) { setTimeout(r, 400) })
+          sawQuota = true;
+          await new Promise(function(r) {
+            setTimeout(r, 400);
+          });
         } else if (result.status === 404) {
-          break
+          break;
         } else if (result.status === 401 || result.status === 403) {
-          continue
+          continue;
         }
       }
     }
-    return null
-  }
-
-  var win = await tryList(staticModels)
-  if (win) return win
-
+    return null;
+  };
+  var win = await tryList(staticModels);
+  if (win) return win;
   try {
-    var fresh = await discoveryPromise
-    var extra: string[] = []
-    for (var fi = 0; fi < fresh.length; fi++) if (staticModels.indexOf(fresh[fi]) < 0) extra.push(fresh[fi])
+    var fresh = await discoveryPromise;
+    var extra = [];
+    for (var fi = 0; fi < fresh.length; fi++) if (staticModels.indexOf(fresh[fi]) < 0) extra.push(fresh[fi]);
     if (extra.length > 0) {
-      win = await tryList(extra)
-      if (win) return win
+      win = await tryList(extra);
+      if (win) return win;
     }
-  } catch (e) {}
-
-  if (sawQuota) lastError = QUOTA_HINT + ' [' + lastError + ']'
-  return { ok: false, error: lastError, status: sawQuota ? 429 : undefined }
-}
-
-/* (و77) اسم قديم — بقى غلاف رقيق فوق streamGemini (نفس التوقيع والسلوك) */
-export async function callGeminiStream(opts: {
-  parts: any[]
-  generationConfig?: any
-  timeoutMs?: number
-  thinking?: 'low' | 'off' | 'default'
-  onDelta?: (delta: string) => void
-}): Promise<GeminiResult> {
-  return streamGemini(opts)
-}
-
-// Extract first JSON object from an AI text response
-export function parseGeminiJson(text: string): any | null {
-  if (!text || !text.trim()) return null
-  var jsonMatch = text.match(/\{[\s\S]*\}/)
-  if (!jsonMatch) return null
-  try {
-    return JSON.parse(jsonMatch[0])
   } catch (e) {
-    return null
+  }
+  if (sawQuota) lastError = QUOTA_HINT + " [" + lastError + "]";
+  return { ok: false, error: lastError, status: sawQuota ? 429 : void 0 };
+}
+export async function callGeminiStream(opts) {
+  return streamGemini(opts);
+}
+export function parseGeminiJson(text) {
+  if (!text || !text.trim()) return null;
+  var jsonMatch = text.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) return null;
+  try {
+    return JSON.parse(jsonMatch[0]);
+  } catch (e) {
+    return null;
   }
 }

@@ -1,39 +1,26 @@
 // @ts-nocheck
-// POST /api/exams/regrade
-// PURPOSE: زرار المستر — إعادة تصحيح نتيجة امتحان موجودة:
-//   1. الـ MCQ بيتحسب من الإجابات الخام + الأسئلة الحالية (تعديلات المستر بتطبق فوراً)
-//   2. الأسئلة المقالية بتتصحح بالذكاء الاصطناعي (حسم نهائي — مفيش تصحيح يدوي)
-//   3. score / maxScore / writingGrades / writingResults بيتحدثوا في مكانهم
-//      (التعديلات اليدوية للمستر gradeOverrides بتتحسب دايماً)
-// Input: { resultId }
-// Output: { success, score, maxScore }
-
-import { NextRequest, NextResponse } from 'next/server'
-import { regradeExamResult } from '@/lib/regrade-core'
-
-export const runtime = 'nodejs'
-export const maxDuration = 180
-
-export async function POST(request: NextRequest) {
+import { NextResponse } from "next/server";
+import { regradeExamResult } from "@/lib/regrade-core";
+export const runtime = "nodejs";
+export const maxDuration = 180;
+export async function POST(request) {
   try {
-    var body = await request.json()
-    var resultId = body.resultId
+    var body = await request.json();
+    var resultId = body.resultId;
     if (!resultId) {
-      return NextResponse.json({ error: 'مفيش resultId' }, { status: 400 })
+      return NextResponse.json({ error: "\u0645\u0641\u064A\u0634 resultId" }, { status: 400 });
     }
-
-    var outcome = await regradeExamResult(resultId)
+    var outcome = await regradeExamResult(resultId);
     if (!outcome) {
-      return NextResponse.json({ error: 'النتيجة أو الامتحان غير موجود' }, { status: 404 })
+      return NextResponse.json({ error: "\u0627\u0644\u0646\u062A\u064A\u062C\u0629 \u0623\u0648 \u0627\u0644\u0627\u0645\u062A\u062D\u0627\u0646 \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F" }, { status: 404 });
     }
-
     return NextResponse.json({
       success: true,
       score: outcome.score,
-      maxScore: outcome.maxScore,
-    })
+      maxScore: outcome.maxScore
+    });
   } catch (error) {
-    console.error('Exam regrade error:', error)
-    return NextResponse.json({ error: 'Error: ' + (error.message || 'Unknown') }, { status: 500 })
+    console.error("Exam regrade error:", error);
+    return NextResponse.json({ error: "Error: " + (error.message || "Unknown") }, { status: 500 });
   }
 }

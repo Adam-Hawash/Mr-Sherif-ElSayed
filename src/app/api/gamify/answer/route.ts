@@ -1,30 +1,28 @@
 // @ts-nocheck
-// FILE: src/app/api/gamify/answer/route.ts
-// (2026-غ1) إجابة سؤال اليوم — صح = XP + ستريك، غلط = مفيش XP + رسالة تشجيع
-//   الإجابة الصح **مش بترجع من السيرفر للطالب** في أي وقت (أمان)
-import { NextRequest, NextResponse } from 'next/server'
-import { answerQuestion } from '@/lib/gamify'
-
-export async function POST(req: NextRequest) {
+import { NextResponse } from "next/server";
+import { answerQuestion } from "@/lib/gamify";
+export async function POST(req) {
   try {
-    var body = await req.json()
-    var studentId = String(body.studentId || '')
-    var seriesId = String(body.seriesId || '')
-    var questionId = String(body.questionId || '')
-    var choiceIndex = Number(body.choiceIndex)
-    var answerText = String(body.answerText || '')
+    var body = await req.json();
+    var studentId = String(body.studentId || "");
+    var seriesId = String(body.seriesId || "");
+    var questionId = String(body.questionId || "");
+    var choiceIndex = Number(body.choiceIndex);
+    var answerText = String(body.answerText || "");
     if (!studentId || !seriesId || !questionId) {
-      return NextResponse.json({ error: 'بيانات ناقصة' }, { status: 400 })
+      return NextResponse.json({ error: "\u0628\u064A\u0627\u0646\u0627\u062A \u0646\u0627\u0642\u0635\u0629" }, { status: 400 });
     }
     var result = await answerQuestion({
-      studentId, seriesId, questionId,
+      studentId,
+      seriesId,
+      questionId,
       choiceIndex: isNaN(choiceIndex) ? -1 : choiceIndex,
-      answerText,
-    })
-    if (!result.ok) return NextResponse.json(result, { status: 404 })
-    return NextResponse.json(result)
+      answerText
+    });
+    if (!result.ok) return NextResponse.json(result, { status: 404 });
+    return NextResponse.json(result);
   } catch (error) {
-    console.error('gamify answer error:', error)
-    return NextResponse.json({ error: 'خطأ في تسجيل الإجابة' }, { status: 500 })
+    console.error("gamify answer error:", error);
+    return NextResponse.json({ error: "\u062E\u0637\u0623 \u0641\u064A \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u0625\u062C\u0627\u0628\u0629" }, { status: 500 });
   }
 }

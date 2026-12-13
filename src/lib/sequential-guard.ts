@@ -1,252 +1,178 @@
-// ============================================================
-// SEQUENTIAL GUARD — الترتيب التسلسلي للواجبات والامتحانات
-// ============================================================
-// (طلب المستر — نفس نظام الفيديوهات بالظبط)
-// الواجب/الامتحان مينفعش يتفتح غير لما اللي قبله يتسلّم/يتقدّم.
-// الترتيب: من الأقدم للأحدث (ترتيب النزول على المنصة نفسه).
-// العناصر اللي مش قابلة للتسليم (من غير أسئلة — ملف بس) بتتخطى
-// عشان التسلسل ميقلعش على حاجة الطالب مش قادر يسلمها.
-//
-// (2026-و40) إعادة كتابة من الجذر — سبب علة «الطالب سلّم الواجب الأول
-// وبيتقاله سلّمه»:
-//   1) السلسلة كانت كل الواجبات اللي grade بتاعها **مساوي حرفيًا** لصف
-//      الواجب الحالي — من غير نفس فلاتر قايمة الطالب (تطابق الصف الضبابي
-//      normalizeGrade + استهداف الطلاب/المجموعات + إخفاء المجدول مستقبلًا)
-//      فكان بيحسب في "اللي قبله" عناصر الطالب مش شايفها أصلًا — والقايمة
-//      على الشاشة والسيرفر بقوا بيشوفوا سلسلتين مختلفتين.
-//   2) أي خطأ قاعدة بيانات وقت فحص التسليم كان بيرجّع "مش مسلّم" → قفل
-//      423 لطالب بريء سلّم فعلًا. دلوقتي: **fail-open** — أي خطأ في فحص
-//      تسليم سابق = نتعامل معاه كأنه مسلّم (console.warn + نكمل).
-// الشين السيرفري دلوقتي بيطابق حرفيًا قايمة /api/homework و /api/exams
-// اللي الطالب شايفها (نفس الفلاتر بنفس الترتيب) — فاللي شايفه هو اللي
-// بيتحسب عليه، ولا حاجة تانية.
-// الرد {ok,code,reason} + التوصيل 423 في مسارَي التسليم زي ما هما بالظبط.
-// ============================================================
-import { db, withRetry } from '@/lib/db'
-
-export interface SeqCheckResult {
-  ok: boolean
-  code?: number
-  reason?: string
-}
-
-function hasQuestions(questionsJson: string | null | undefined): boolean {
+import { db, withRetry } from "@/lib/db";
+function hasQuestions(questionsJson) {
   try {
-    var qs = JSON.parse(String(questionsJson || '[]'))
-    return Array.isArray(qs) && qs.length > 0
+    var qs = JSON.parse(String(questionsJson || "[]"));
+    return Array.isArray(qs) && qs.length > 0;
   } catch (e) {
-    return false
+    return false;
   }
 }
-
-/* (إصلاح 2026-و10 + تعزيز 2026-و40) الفحص الخام مباشرة من الداتابيز — سبب علة
-   «الامتحان ده مش هيتسلم غير لما تاخد اللي قبله» رغم إن الطالب سلمه:
-   كان findUnique بمفتاح مركب studentId_examId لكن ExamResult مفيهوش
-   @@unique مركب في الـ schema → Prisma بيرمي ValidationError والـ catch
-   كان بيبلعه ويرجّع null → الحارس بيفتكر إن التسليم مش موجود ويرفض
-   كل تسليم جاي للأبد. الاستعلام الخام مفيهوش أي علاقة بالـ schema.
-   (2026-و40) + غلاف withRetry (SQLITE_BUSY/انقطاع لحظي) + **fail-open**:
-   أي خطأ بعد المعاودة = نرجّع true (اتعامل مع التسليم كأنه موجود) —
-   ده اللي كان بيحصل بالعكس (false → قفل طالب بريء). الجدول نفسه مش موجود
-   أصلاً بيدخل نفس المسار: ممنوع نمنع طالب على خطأ داخلي، ومسار التسليم
-   بيعمل ensureTable بنفسه قبل الحارس. */
-async function rowExists(table: 'ExamResult' | 'HomeworkResult', studentId: string, itemId: string): Promise<boolean> {
-  var col = table === 'ExamResult' ? 'examId' : 'homeworkId'
+async function rowExists(table, studentId, itemId) {
+  var col = table === "ExamResult" ? "examId" : "homeworkId";
   try {
-    var rows: any[] = await withRetry(function () {
-      return (db as any).$queryRawUnsafe(
-        'SELECT id FROM ' + table + ' WHERE studentId = ? AND ' + col + ' = ? LIMIT 1',
+    var rows = await withRetry(function() {
+      return db.$queryRawUnsafe(
+        "SELECT id FROM " + table + " WHERE studentId = ? AND " + col + " = ? LIMIT 1",
         studentId,
         itemId
-      )
-    }, 3, 300)
-    return Array.isArray(rows) && rows.length > 0
+      );
+    }, 3, 300);
+    return Array.isArray(rows) && rows.length > 0;
   } catch (e) {
-    /* (2026-و40) fail-open — كانت ترجّع false فتقفل الطالب رغم إنه سلّم */
-    console.warn('[SequentialGuard] rowExists failed — failing OPEN (' + table + ' ' + itemId + '):', e)
-    return true
+    console.warn("[SequentialGuard] rowExists failed \u2014 failing OPEN (" + table + " " + itemId + "):", e);
+    return true;
   }
 }
-
-/* (2026-و40) تطبيع الصف — نسخة مطابقة من normalizeGrade المعرّفة محليًا جوه
-   /api/homework و /api/exams (مش في lib مشترك — لو اتعدلت هناك لازم تتعدل هنا)
-   عشان السلسلة السيرفرية تطابق قايمة الطالب بنفس منطق المطابقة الضبابية */
-function normalizeGradeSeq(grade: string): string {
-  if (!grade) return ''
-  var g = grade.trim()
-  g = g.replace(/^الصف\s+/i, '')
-  g = g.replace(/الاعدادي/gi, 'إعدادي')
-  g = g.replace(/الإعدادي/gi, 'إعدادي')
-  g = g.replace(/البكالوريا/gi, 'بكالوريا')
-  g = g.replace(/بكالوريا/gi, 'بكالوريا')
-  if (g.includes('أولى') || g.includes('اولى') || g.includes('الأول')) g = 'أولى'
-  if (g.includes('تانية') || g.includes('الثاني')) g = 'تانية'
-  if (g.includes('تالتة') || g.includes('الثالث')) g = 'تالتة'
-  if (g.includes('الرابع')) g = 'الرابع'
-  if (g.includes('الخامس')) g = 'الخامس'
-  if (g.includes('السادس')) g = 'السادس'
-  if (g === 'أولى' && grade.includes('عداد')) g = 'أولى إعدادي'
-  if (g === 'تانية' && grade.includes('عداد')) g = 'تانية إعدادي'
-  if (g === 'تالتة' && grade.includes('عداد')) g = 'تالتة إعدادي'
-  if (g === 'أولى' && grade.includes('كالور')) g = 'أولى بكالوريا'
-  return g
+function normalizeGradeSeq(grade) {
+  if (!grade) return "";
+  var g = grade.trim();
+  g = g.replace(/^الصف\s+/i, "");
+  g = g.replace(/الاعدادي/gi, "\u0625\u0639\u062F\u0627\u062F\u064A");
+  g = g.replace(/الإعدادي/gi, "\u0625\u0639\u062F\u0627\u062F\u064A");
+  g = g.replace(/البكالوريا/gi, "\u0628\u0643\u0627\u0644\u0648\u0631\u064A\u0627");
+  g = g.replace(/بكالوريا/gi, "\u0628\u0643\u0627\u0644\u0648\u0631\u064A\u0627");
+  if (g.includes("\u0623\u0648\u0644\u0649") || g.includes("\u0627\u0648\u0644\u0649") || g.includes("\u0627\u0644\u0623\u0648\u0644")) g = "\u0623\u0648\u0644\u0649";
+  if (g.includes("\u062A\u0627\u0646\u064A\u0629") || g.includes("\u0627\u0644\u062B\u0627\u0646\u064A")) g = "\u062A\u0627\u0646\u064A\u0629";
+  if (g.includes("\u062A\u0627\u0644\u062A\u0629") || g.includes("\u0627\u0644\u062B\u0627\u0644\u062B")) g = "\u062A\u0627\u0644\u062A\u0629";
+  if (g.includes("\u0627\u0644\u0631\u0627\u0628\u0639")) g = "\u0627\u0644\u0631\u0627\u0628\u0639";
+  if (g.includes("\u0627\u0644\u062E\u0627\u0645\u0633")) g = "\u0627\u0644\u062E\u0627\u0645\u0633";
+  if (g.includes("\u0627\u0644\u0633\u0627\u062F\u0633")) g = "\u0627\u0644\u0633\u0627\u062F\u0633";
+  if (g === "\u0623\u0648\u0644\u0649" && grade.includes("\u0639\u062F\u0627\u062F")) g = "\u0623\u0648\u0644\u0649 \u0625\u0639\u062F\u0627\u062F\u064A";
+  if (g === "\u062A\u0627\u0646\u064A\u0629" && grade.includes("\u0639\u062F\u0627\u062F")) g = "\u062A\u0627\u0646\u064A\u0629 \u0625\u0639\u062F\u0627\u062F\u064A";
+  if (g === "\u062A\u0627\u0644\u062A\u0629" && grade.includes("\u0639\u062F\u0627\u062F")) g = "\u062A\u0627\u0644\u062A\u0629 \u0625\u0639\u062F\u0627\u062F\u064A";
+  if (g === "\u0623\u0648\u0644\u0649" && grade.includes("\u0643\u0627\u0644\u0648\u0631")) g = "\u0623\u0648\u0644\u0649 \u0628\u0643\u0627\u0644\u0648\u0631\u064A\u0627";
+  return g;
 }
-
-/* (2026-و40) قراءة قايمة الاستهداف — نفس parseTargetIds في مسارَي القايمة */
-function parseTargetIds(raw: unknown): string[] {
-  try { var p = JSON.parse(String(raw || '[]')); return Array.isArray(p) ? p : [] } catch (e) { return [] }
-}
-
-/* مجموعة الطالب — نفس استعلام القايمتين بالظبط (نداء واحد رخيص، فاضي لو مفيش) */
-async function studentGroupOf(studentId: string): Promise<string> {
+function parseTargetIds(raw) {
   try {
-    var rows: any[] = await (db as any).$queryRawUnsafe('SELECT groupId FROM Student WHERE id = ? LIMIT 1', studentId)
-    if (rows && rows.length > 0) return String(rows[0].groupId || '')
-  } catch (e) {}
-  return ''
-}
-
-/* (2026-و40) نفس فلتر الاستهداف في /api/homework و /api/exams حرفيًا:
-   من غير استهداف = الكل — فيه استهداف طلاب/مجموعات = اسمه في الطلاب
-   أو مجموعته في المجموعات بس */
-function isVisibleToStudent(item: any, studentId: string, groupId: string): boolean {
-  var t = parseTargetIds(item && item.targetStudentIds)
-  var g = parseTargetIds(item && item.targetGroupIds)
-  if (t.length === 0 && g.length === 0) return true
-  var byStudent = !!studentId && t.indexOf(studentId) !== -1
-  var byGroup = !!groupId && g.indexOf(groupId) !== -1
-  return byStudent || byGroup
-}
-
-/* (2026-و40) الإخفاء المجدول — نفس سطر القايمتين: أي عنصر موعده في المستقبل
-   مش موجود في قايمة الطالب أصلًا فمش بيدخل في التسلسل (زي isExamScheduledAhead
-   على العميل بالظبط) */
-function isScheduledAhead(item: any): boolean {
-  try {
-    var s = item && item.scheduledAt ? new Date(item.scheduledAt).getTime() : 0
-    return !!s && s > Date.now()
-  } catch (e) { return false }
-}
-
-/* (2026-و40) سلسلة العناصر المرئية لنفس الصف — **نفس فلاتر قايمة الطالب
-   بالترتيب**: تطابق الصف الضبابي (exact + normalized + يحتوي أول كلمة —
-   نفس where.OR في القايمتين) ← إخفاء المجدول ← فلتر الاستهداف ← تخطي
-   اللي ملوش أسئلة — ومرتبة من الأقدم للأحدث زي orderedHw/orderedExams.
-   أي فشل في تحميل السلسلة نفسها = فاضي = مفيش "قبله" = فتح (fail-open). */
-async function loadVisibleChain(
-  kind: 'homework' | 'exam',
-  grade: string,
-  studentId: string
-): Promise<any[]> {
-  var table = kind === 'homework' ? 'Homework' : 'Exam'
-  var normalized = normalizeGradeSeq(grade)
-  var firstWord = String(normalized || grade || '').trim().split(' ')[0] || ''
-  var rows: any[] = []
-  try {
-    rows = await withRetry(function () {
-      return (db as any).$queryRawUnsafe(
-        'SELECT id, title, questions, scheduledAt, targetStudentIds, targetGroupIds FROM ' + table +
-        ' WHERE grade = ? OR grade = ? OR grade LIKE ? ORDER BY createdAt ASC',
-        grade, normalized, '%' + firstWord + '%'
-      )
-    }, 3, 300) as any[]
+    var p = JSON.parse(String(raw || "[]"));
+    return Array.isArray(p) ? p : [];
   } catch (e) {
-    console.warn('[SequentialGuard] chain load failed — failing OPEN (' + table + '):', e)
-    return []
+    return [];
   }
-  if (!Array.isArray(rows)) return []
-  var groupId = await studentGroupOf(studentId)
-  return rows.filter(function (item: any) {
-    if (isScheduledAhead(item)) return false
-    if (!isVisibleToStudent(item, studentId, groupId)) return false
-    if (!hasQuestions(item.questions)) return false // ملف بس — مش قابل للتسليم، نتخطاه
-    return true
-  })
 }
-
-/** الواجب بيفتح بس لو الواجب اللي قبله (نفس قايمة الطالب المرئية، الأقدم الأول) متسلّم */
-export async function checkHwSequential(
-  homeworkId: string,
-  studentId: string | null | undefined
-): Promise<SeqCheckResult> {
-  if (!studentId) return { ok: true }
+async function studentGroupOf(studentId) {
   try {
-    var hw: any = null
+    var rows = await db.$queryRawUnsafe("SELECT groupId FROM Student WHERE id = ? LIMIT 1", studentId);
+    if (rows && rows.length > 0) return String(rows[0].groupId || "");
+  } catch (e) {
+  }
+  return "";
+}
+function isVisibleToStudent(item, studentId, groupId) {
+  var t = parseTargetIds(item && item.targetStudentIds);
+  var g = parseTargetIds(item && item.targetGroupIds);
+  if (t.length === 0 && g.length === 0) return true;
+  var byStudent = !!studentId && t.indexOf(studentId) !== -1;
+  var byGroup = !!groupId && g.indexOf(groupId) !== -1;
+  return byStudent || byGroup;
+}
+function isScheduledAhead(item) {
+  try {
+    var s = item && item.scheduledAt ? new Date(item.scheduledAt).getTime() : 0;
+    return !!s && s > Date.now();
+  } catch (e) {
+    return false;
+  }
+}
+async function loadVisibleChain(kind, grade, studentId) {
+  var table = kind === "homework" ? "Homework" : "Exam";
+  var normalized = normalizeGradeSeq(grade);
+  var firstWord = String(normalized || grade || "").trim().split(" ")[0] || "";
+  var rows = [];
+  try {
+    rows = await withRetry(function() {
+      return db.$queryRawUnsafe(
+        "SELECT id, title, questions, scheduledAt, targetStudentIds, targetGroupIds FROM " + table + " WHERE grade = ? OR grade = ? OR grade LIKE ? ORDER BY createdAt ASC",
+        grade,
+        normalized,
+        "%" + firstWord + "%"
+      );
+    }, 3, 300);
+  } catch (e) {
+    console.warn("[SequentialGuard] chain load failed \u2014 failing OPEN (" + table + "):", e);
+    return [];
+  }
+  if (!Array.isArray(rows)) return [];
+  var groupId = await studentGroupOf(studentId);
+  return rows.filter(function(item) {
+    if (isScheduledAhead(item)) return false;
+    if (!isVisibleToStudent(item, studentId, groupId)) return false;
+    if (!hasQuestions(item.questions)) return false;
+    return true;
+  });
+}
+export async function checkHwSequential(homeworkId, studentId) {
+  if (!studentId) return { ok: true };
+  try {
+    var hw = null;
     try {
-      var hwRows: any[] = await withRetry(function () {
-        return (db as any).$queryRawUnsafe('SELECT id, title, grade FROM Homework WHERE id = ? LIMIT 1', homeworkId)
-      }, 3, 300)
-      hw = hwRows && hwRows.length > 0 ? hwRows[0] : null
+      var hwRows = await withRetry(function() {
+        return db.$queryRawUnsafe("SELECT id, title, grade FROM Homework WHERE id = ? LIMIT 1", homeworkId);
+      }, 3, 300);
+      hw = hwRows && hwRows.length > 0 ? hwRows[0] : null;
     } catch (e) {
-      /* فشل قراءة الواجب نفسه = مفيش سلسلة نقدر نتحكم بيها → فتح */
-      console.warn('[SequentialGuard] target homework load failed — failing OPEN:', e)
-      return { ok: true }
+      console.warn("[SequentialGuard] target homework load failed \u2014 failing OPEN:", e);
+      return { ok: true };
     }
-    if (!hw) return { ok: true }
-    var chain = await loadVisibleChain('homework', String(hw.grade || ''), studentId)
-    var idx = chain.findIndex(function (h) { return h.id === homeworkId })
-    if (idx <= 0) return { ok: true } // أول واجب مفتوح دايمًا
+    if (!hw) return { ok: true };
+    var chain = await loadVisibleChain("homework", String(hw.grade || ""), studentId);
+    var idx = chain.findIndex(function(h) {
+      return h.id === homeworkId;
+    });
+    if (idx <= 0) return { ok: true };
     for (var i = idx - 1; i >= 0; i--) {
-      var prev = chain[i]
-      /* (إصلاح 2026-و10) فحص خام — findUnique المركب كان بينكسر صامت
-         (2026-و40) + retry + fail-open جوه rowExists نفسها */
-      var done = await rowExists('HomeworkResult', studentId, prev.id)
+      var prev = chain[i];
+      var done = await rowExists("HomeworkResult", studentId, prev.id);
       if (!done) {
         return {
           ok: false,
           code: 423,
-          reason: 'الواجب ده هيتفتح أول ما تسلّم الواجب اللي قبله' + (prev.title ? ' — "' + prev.title + '"' : ''),
-        }
+          reason: "\u0627\u0644\u0648\u0627\u062C\u0628 \u062F\u0647 \u0647\u064A\u062A\u0641\u062A\u062D \u0623\u0648\u0644 \u0645\u0627 \u062A\u0633\u0644\u0651\u0645 \u0627\u0644\u0648\u0627\u062C\u0628 \u0627\u0644\u0644\u064A \u0642\u0628\u0644\u0647" + (prev.title ? ' \u2014 "' + prev.title + '"' : "")
+        };
       }
-      break // أقرب واجب قبله قابل للتسليم اتسلّم → الواجب ده مفتوح
+      break;
     }
-    return { ok: true }
+    return { ok: true };
   } catch (e) {
-    /* (2026-و40) fail-open نهائي — أي خطأ غير متوقع ممنوع يقفل طالب بريء */
-    console.warn('[SequentialGuard] checkHwSequential failed — failing OPEN:', e)
-    return { ok: true }
+    console.warn("[SequentialGuard] checkHwSequential failed \u2014 failing OPEN:", e);
+    return { ok: true };
   }
 }
-
-/** الامتحان بيفتح بس لو الامتحان اللي قبله (نفس قايمة الطالب المرئية، الأقدم الأول) اتقدّم */
-export async function checkExamSequential(
-  examId: string,
-  studentId: string | null | undefined
-): Promise<SeqCheckResult> {
-  if (!studentId) return { ok: true }
+export async function checkExamSequential(examId, studentId) {
+  if (!studentId) return { ok: true };
   try {
-    var exam: any = null
+    var exam = null;
     try {
-      var examRows: any[] = await withRetry(function () {
-        return (db as any).$queryRawUnsafe('SELECT id, title, grade FROM Exam WHERE id = ? LIMIT 1', examId)
-      }, 3, 300)
-      exam = examRows && examRows.length > 0 ? examRows[0] : null
+      var examRows = await withRetry(function() {
+        return db.$queryRawUnsafe("SELECT id, title, grade FROM Exam WHERE id = ? LIMIT 1", examId);
+      }, 3, 300);
+      exam = examRows && examRows.length > 0 ? examRows[0] : null;
     } catch (e) {
-      console.warn('[SequentialGuard] target exam load failed — failing OPEN:', e)
-      return { ok: true }
+      console.warn("[SequentialGuard] target exam load failed \u2014 failing OPEN:", e);
+      return { ok: true };
     }
-    if (!exam) return { ok: true }
-    var chain = await loadVisibleChain('exam', String(exam.grade || ''), studentId)
-    var idx = chain.findIndex(function (e2) { return e2.id === examId })
-    if (idx <= 0) return { ok: true }
+    if (!exam) return { ok: true };
+    var chain = await loadVisibleChain("exam", String(exam.grade || ""), studentId);
+    var idx = chain.findIndex(function(e2) {
+      return e2.id === examId;
+    });
+    if (idx <= 0) return { ok: true };
     for (var i = idx - 1; i >= 0; i--) {
-      var prev = chain[i]
-      /* (إصلاح 2026-و10) فحص خام — findUnique المركب كان بينكسر صامت
-         (ValidationError مبلوع → done دايماً null → رفض دائم)
-         (2026-و40) + retry + fail-open جوه rowExists نفسها */
-      var done = await rowExists('ExamResult', studentId, prev.id)
+      var prev = chain[i];
+      var done = await rowExists("ExamResult", studentId, prev.id);
       if (!done) {
         return {
           ok: false,
           code: 423,
-          reason: 'الامتحان ده هيتفتح أول ما تاخد الامتحان اللي قبله' + (prev.title ? ' — "' + prev.title + '"' : ''),
-        }
+          reason: "\u0627\u0644\u0627\u0645\u062A\u062D\u0627\u0646 \u062F\u0647 \u0647\u064A\u062A\u0641\u062A\u062D \u0623\u0648\u0644 \u0645\u0627 \u062A\u0627\u062E\u062F \u0627\u0644\u0627\u0645\u062A\u062D\u0627\u0646 \u0627\u0644\u0644\u064A \u0642\u0628\u0644\u0647" + (prev.title ? ' \u2014 "' + prev.title + '"' : "")
+        };
       }
-      break
+      break;
     }
-    return { ok: true }
+    return { ok: true };
   } catch (e) {
-    console.warn('[SequentialGuard] checkExamSequential failed — failing OPEN:', e)
-    return { ok: true }
+    console.warn("[SequentialGuard] checkExamSequential failed \u2014 failing OPEN:", e);
+    return { ok: true };
   }
 }

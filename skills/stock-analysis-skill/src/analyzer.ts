@@ -1,264 +1,220 @@
-/**
- * analyzer.ts — LLM/VLM 分析层
- * 七段式决策仪表盘 + 美股可附加股息分析
- */
-
 import ZAI from "z-ai-web-dev-sdk";
-import { StockData, AnalysisResult, OutputFormat, Market, Verdict, PositionInfo } from "./types";
 import { validateStockData } from "./dataFetcher";
 import { analyzeDividend, formatDividendMarkdown } from "./dividend";
+const MARKET_LABEL = { CN: "A\u80A1", HK: "\u6E2F\u80A1", US: "\u7F8E\u80A1" };
+function buildDashboardPrompt(data, position, warnings) {
+  const warningBlock = warnings.length > 0 ? `\u26A0\uFE0F \u6570\u636E\u9884\u8B66\uFF08\u5FC5\u987B\u5728\u62A5\u544A\u4E2D\u4F53\u73B0\uFF09\uFF1A
+${warnings.map((w) => `- ${w}`).join("\n")}
 
-const MARKET_LABEL: Record<Market, string> = { CN: "A股", HK: "港股", US: "美股" };
-
-// ── 仪表盘 Prompt ─────────────────────────────────────────
-
-function buildDashboardPrompt(
-  data: StockData,
-  position: PositionInfo | undefined,
-  warnings: string[]
-): string {
-  const warningBlock = warnings.length > 0
-    ? `⚠️ 数据预警（必须在报告中体现）：\n${warnings.map((w) => `- ${w}`).join("\n")}\n\n`
-    : "";
-
-  const positionBlock = position
-    ? position.status === "holding"
-      ? `用户持仓：持仓中，成本价 ${position.cost ?? "未知"} 元${position.shares ? `，${position.shares} 股` : ""}。请给出盈亏分析和针对性建议。`
-      : `用户持仓：当前空仓。`
-    : `用户持仓：未提供（请同时给出空仓者和持仓者两套建议）。`;
-
+` : "";
+  const positionBlock = position ? position.status === "holding" ? `\u7528\u6237\u6301\u4ED3\uFF1A\u6301\u4ED3\u4E2D\uFF0C\u6210\u672C\u4EF7 ${position.cost ?? "\u672A\u77E5"} \u5143${position.shares ? `\uFF0C${position.shares} \u80A1` : ""}\u3002\u8BF7\u7ED9\u51FA\u76C8\u4E8F\u5206\u6790\u548C\u9488\u5BF9\u6027\u5EFA\u8BAE\u3002` : `\u7528\u6237\u6301\u4ED3\uFF1A\u5F53\u524D\u7A7A\u4ED3\u3002` : `\u7528\u6237\u6301\u4ED3\uFF1A\u672A\u63D0\u4F9B\uFF08\u8BF7\u540C\u65F6\u7ED9\u51FA\u7A7A\u4ED3\u8005\u548C\u6301\u4ED3\u8005\u4E24\u5957\u5EFA\u8BAE\uFF09\u3002`;
   return `${warningBlock}${positionBlock}
 
-股票数据：
+\u80A1\u7968\u6570\u636E\uFF1A
 \`\`\`json
 ${JSON.stringify(data, null, 2)}
 \`\`\`
 
-请输出以下格式的完整决策仪表盘（严格按结构，不增删章节）：
+\u8BF7\u8F93\u51FA\u4EE5\u4E0B\u683C\u5F0F\u7684\u5B8C\u6574\u51B3\u7B56\u4EEA\u8868\u76D8\uFF08\u4E25\u683C\u6309\u7ED3\u6784\uFF0C\u4E0D\u589E\u5220\u7AE0\u8282\uFF09\uFF1A
 
 ---
 
-## 决策仪表盘 · {名称}({代码}) · {市场}
+## \u51B3\u7B56\u4EEA\u8868\u76D8 \xB7 {\u540D\u79F0}({\u4EE3\u7801}) \xB7 {\u5E02\u573A}
 
 ---
 
-### 📰 重要信息速览
-**💭 舆情情绪：** 一句话描述
-**📊 业绩预期：** 结合 PE/ROE/行业简述，数据缺失标"暂缺"
-**🚨 风险警报：**
-- 风险1（技术面或宏观）
-- 风险2（基本面或行业）
-**✨ 利好催化：**
-- 利好1（技术面）
-- 利好2（基本面或行业）
-**📢 最新动态：** 结合行业背景，补充1条关键信息
+### \u{1F4F0} \u91CD\u8981\u4FE1\u606F\u901F\u89C8
+**\u{1F4AD} \u8206\u60C5\u60C5\u7EEA\uFF1A** \u4E00\u53E5\u8BDD\u63CF\u8FF0
+**\u{1F4CA} \u4E1A\u7EE9\u9884\u671F\uFF1A** \u7ED3\u5408 PE/ROE/\u884C\u4E1A\u7B80\u8FF0\uFF0C\u6570\u636E\u7F3A\u5931\u6807"\u6682\u7F3A"
+**\u{1F6A8} \u98CE\u9669\u8B66\u62A5\uFF1A**
+- \u98CE\u96691\uFF08\u6280\u672F\u9762\u6216\u5B8F\u89C2\uFF09
+- \u98CE\u96692\uFF08\u57FA\u672C\u9762\u6216\u884C\u4E1A\uFF09
+**\u2728 \u5229\u597D\u50AC\u5316\uFF1A**
+- \u5229\u597D1\uFF08\u6280\u672F\u9762\uFF09
+- \u5229\u597D2\uFF08\u57FA\u672C\u9762\u6216\u884C\u4E1A\uFF09
+**\u{1F4E2} \u6700\u65B0\u52A8\u6001\uFF1A** \u7ED3\u5408\u884C\u4E1A\u80CC\u666F\uFF0C\u8865\u51451\u6761\u5173\u952E\u4FE1\u606F
 
 ---
 
-### 📌 核心结论
-**[emoji] 结论：强烈买入 / 买入 / 观望 / 卖出**（四选一，乖离率>5%不得为买入）
-**💬 一句话决策：** 核心逻辑
-**⏰ 时效性：** 立即行动 / 今日内 / 不急
+### \u{1F4CC} \u6838\u5FC3\u7ED3\u8BBA
+**[emoji] \u7ED3\u8BBA\uFF1A\u5F3A\u70C8\u4E70\u5165 / \u4E70\u5165 / \u89C2\u671B / \u5356\u51FA**\uFF08\u56DB\u9009\u4E00\uFF0C\u4E56\u79BB\u7387>5%\u4E0D\u5F97\u4E3A\u4E70\u5165\uFF09
+**\u{1F4AC} \u4E00\u53E5\u8BDD\u51B3\u7B56\uFF1A** \u6838\u5FC3\u903B\u8F91
+**\u23F0 \u65F6\u6548\u6027\uFF1A** \u7ACB\u5373\u884C\u52A8 / \u4ECA\u65E5\u5185 / \u4E0D\u6025
 
-（根据持仓状态输出）
-- **🆕 空仓者：** 是否进场、建仓点位、仓位比例
-- **💼 持仓者：** 持有/加仓/减仓/止损建议${position?.status === "holding" && position.cost ? "，含成本盈亏分析" : ""}
-
----
-
-### 📈 当日行情
-列出：收盘价、昨收、开盘、最高、最低、涨跌幅、涨跌额、振幅、成交量、成交额（缺失标"暂缺"）
+\uFF08\u6839\u636E\u6301\u4ED3\u72B6\u6001\u8F93\u51FA\uFF09
+- **\u{1F195} \u7A7A\u4ED3\u8005\uFF1A** \u662F\u5426\u8FDB\u573A\u3001\u5EFA\u4ED3\u70B9\u4F4D\u3001\u4ED3\u4F4D\u6BD4\u4F8B
+- **\u{1F4BC} \u6301\u4ED3\u8005\uFF1A** \u6301\u6709/\u52A0\u4ED3/\u51CF\u4ED3/\u6B62\u635F\u5EFA\u8BAE${position?.status === "holding" && position.cost ? "\uFF0C\u542B\u6210\u672C\u76C8\u4E8F\u5206\u6790" : ""}
 
 ---
 
-### 📊 数据透视
-
-**技术面：**
-表格（指标 | 数值 | 解读）：MA5、MA10、MA20、乖离率(BIAS20)、RSI（如有）、支撑位、压力位
-结论：均线状态 + 趋势强度（xx/100）
-
-**基本面（注明报告期）：**
-表格（指标 | 数值 | 行业对比）：ROE、毛利率、净利率、资产负债率、PE、PB
-数据缺失标"暂缺"，不得捏造
-
-**资金面：**（A股/港股适用，美股可略）
-- 主力净流入：金额（占比%），一句话解读
-- 筹码：获利比例 | 平均成本 | 集中度
+### \u{1F4C8} \u5F53\u65E5\u884C\u60C5
+\u5217\u51FA\uFF1A\u6536\u76D8\u4EF7\u3001\u6628\u6536\u3001\u5F00\u76D8\u3001\u6700\u9AD8\u3001\u6700\u4F4E\u3001\u6DA8\u8DCC\u5E45\u3001\u6DA8\u8DCC\u989D\u3001\u632F\u5E45\u3001\u6210\u4EA4\u91CF\u3001\u6210\u4EA4\u989D\uFF08\u7F3A\u5931\u6807"\u6682\u7F3A"\uFF09
 
 ---
 
-### 🎯 作战计划
+### \u{1F4CA} \u6570\u636E\u900F\u89C6
 
-| 点位类型 | 价格 | 说明 |
+**\u6280\u672F\u9762\uFF1A**
+\u8868\u683C\uFF08\u6307\u6807 | \u6570\u503C | \u89E3\u8BFB\uFF09\uFF1AMA5\u3001MA10\u3001MA20\u3001\u4E56\u79BB\u7387(BIAS20)\u3001RSI\uFF08\u5982\u6709\uFF09\u3001\u652F\u6491\u4F4D\u3001\u538B\u529B\u4F4D
+\u7ED3\u8BBA\uFF1A\u5747\u7EBF\u72B6\u6001 + \u8D8B\u52BF\u5F3A\u5EA6\uFF08xx/100\uFF09
+
+**\u57FA\u672C\u9762\uFF08\u6CE8\u660E\u62A5\u544A\u671F\uFF09\uFF1A**
+\u8868\u683C\uFF08\u6307\u6807 | \u6570\u503C | \u884C\u4E1A\u5BF9\u6BD4\uFF09\uFF1AROE\u3001\u6BDB\u5229\u7387\u3001\u51C0\u5229\u7387\u3001\u8D44\u4EA7\u8D1F\u503A\u7387\u3001PE\u3001PB
+\u6570\u636E\u7F3A\u5931\u6807"\u6682\u7F3A"\uFF0C\u4E0D\u5F97\u634F\u9020
+
+**\u8D44\u91D1\u9762\uFF1A**\uFF08A\u80A1/\u6E2F\u80A1\u9002\u7528\uFF0C\u7F8E\u80A1\u53EF\u7565\uFF09
+- \u4E3B\u529B\u51C0\u6D41\u5165\uFF1A\u91D1\u989D\uFF08\u5360\u6BD4%\uFF09\uFF0C\u4E00\u53E5\u8BDD\u89E3\u8BFB
+- \u7B79\u7801\uFF1A\u83B7\u5229\u6BD4\u4F8B | \u5E73\u5747\u6210\u672C | \u96C6\u4E2D\u5EA6
+
+---
+
+### \u{1F3AF} \u4F5C\u6218\u8BA1\u5212
+
+| \u70B9\u4F4D\u7C7B\u578B | \u4EF7\u683C | \u8BF4\u660E |
 |---------|------|------|
-| 🎯 理想买入 | xxx | |
-| 🔵 次优买入 | xxx | |
-| 🛑 止损位   | xxx | |
-| 🎊 目标位   | xxx | |
+| \u{1F3AF} \u7406\u60F3\u4E70\u5165 | xxx | |
+| \u{1F535} \u6B21\u4F18\u4E70\u5165 | xxx | |
+| \u{1F6D1} \u6B62\u635F\u4F4D   | xxx | |
+| \u{1F38A} \u76EE\u6807\u4F4D   | xxx | |
 
-**💰 仓位建议：** x成
-**建仓策略：** 分批策略
-**风控策略：** 止损纪律
-
----
-
-### ✅ 检查清单
-- ✅/⚠️/❌ 均线状态
-- ✅/⚠️/❌ 乖离率安全（<5%）
-- ✅/⚠️/❌ 量能配合
-- ✅/⚠️/❌ 估值合理
-- ✅/⚠️/❌ 资金流向
-- ✅/⚠️/❌ 筹码健康
-
-**综合结论：** 一句话总结当前状态和建议。
+**\u{1F4B0} \u4ED3\u4F4D\u5EFA\u8BAE\uFF1A** x\u6210
+**\u5EFA\u4ED3\u7B56\u7565\uFF1A** \u5206\u6279\u7B56\u7565
+**\u98CE\u63A7\u7B56\u7565\uFF1A** \u6B62\u635F\u7EAA\u5F8B
 
 ---
-*以上分析仅供参考，不构成投资建议，据此操作风险自担。*`;
+
+### \u2705 \u68C0\u67E5\u6E05\u5355
+- \u2705/\u26A0\uFE0F/\u274C \u5747\u7EBF\u72B6\u6001
+- \u2705/\u26A0\uFE0F/\u274C \u4E56\u79BB\u7387\u5B89\u5168\uFF08<5%\uFF09
+- \u2705/\u26A0\uFE0F/\u274C \u91CF\u80FD\u914D\u5408
+- \u2705/\u26A0\uFE0F/\u274C \u4F30\u503C\u5408\u7406
+- \u2705/\u26A0\uFE0F/\u274C \u8D44\u91D1\u6D41\u5411
+- \u2705/\u26A0\uFE0F/\u274C \u7B79\u7801\u5065\u5EB7
+
+**\u7EFC\u5408\u7ED3\u8BBA\uFF1A** \u4E00\u53E5\u8BDD\u603B\u7ED3\u5F53\u524D\u72B6\u6001\u548C\u5EFA\u8BAE\u3002
+
+---
+*\u4EE5\u4E0A\u5206\u6790\u4EC5\u4F9B\u53C2\u8003\uFF0C\u4E0D\u6784\u6210\u6295\u8D44\u5EFA\u8BAE\uFF0C\u636E\u6B64\u64CD\u4F5C\u98CE\u9669\u81EA\u62C5\u3002*`;
 }
-
-// ── 研报 Prompt（PDF/Word）──────────────────────────────
-
-function buildReportPrompt(data: StockData, position: PositionInfo | undefined): string {
-  const positionBlock = position?.status === "holding"
-    ? `用户持仓成本：${position.cost ?? "未知"}`
-    : "用户当前空仓";
-
+function buildReportPrompt(data, position) {
+  const positionBlock = position?.status === "holding" ? `\u7528\u6237\u6301\u4ED3\u6210\u672C\uFF1A${position.cost ?? "\u672A\u77E5"}` : "\u7528\u6237\u5F53\u524D\u7A7A\u4ED3";
   return `${positionBlock}
 
-股票数据：
+\u80A1\u7968\u6570\u636E\uFF1A
 \`\`\`json
 ${JSON.stringify(data, null, 2)}
 \`\`\`
 
-请生成结构化研报：
+\u8BF7\u751F\u6210\u7ED3\u6784\u5316\u7814\u62A5\uFF1A
 
-【研究报告】{名称}({代码}) · {市场} · {日期}
+\u3010\u7814\u7A76\u62A5\u544A\u3011{\u540D\u79F0}({\u4EE3\u7801}) \xB7 {\u5E02\u573A} \xB7 {\u65E5\u671F}
 
-一、投资结论（买入/强烈买入/观望/卖出，含目标价、止损价，分空仓/持仓两套建议）
-二、重要信息速览（舆情/业绩预期/风险/利好/最新动态）
-三、数据透视（技术面/基本面/资金面）
-四、作战计划（点位表/仓位/持仓周期）
-五、风险提示（2-3条）
+\u4E00\u3001\u6295\u8D44\u7ED3\u8BBA\uFF08\u4E70\u5165/\u5F3A\u70C8\u4E70\u5165/\u89C2\u671B/\u5356\u51FA\uFF0C\u542B\u76EE\u6807\u4EF7\u3001\u6B62\u635F\u4EF7\uFF0C\u5206\u7A7A\u4ED3/\u6301\u4ED3\u4E24\u5957\u5EFA\u8BAE\uFF09
+\u4E8C\u3001\u91CD\u8981\u4FE1\u606F\u901F\u89C8\uFF08\u8206\u60C5/\u4E1A\u7EE9\u9884\u671F/\u98CE\u9669/\u5229\u597D/\u6700\u65B0\u52A8\u6001\uFF09
+\u4E09\u3001\u6570\u636E\u900F\u89C6\uFF08\u6280\u672F\u9762/\u57FA\u672C\u9762/\u8D44\u91D1\u9762\uFF09
+\u56DB\u3001\u4F5C\u6218\u8BA1\u5212\uFF08\u70B9\u4F4D\u8868/\u4ED3\u4F4D/\u6301\u4ED3\u5468\u671F\uFF09
+\u4E94\u3001\u98CE\u9669\u63D0\u793A\uFF082-3\u6761\uFF09
 
-免责声明：本报告由AI辅助生成，仅供参考，不构成投资建议，据此操作风险自担。`;
+\u514D\u8D23\u58F0\u660E\uFF1A\u672C\u62A5\u544A\u7531AI\u8F85\u52A9\u751F\u6210\uFF0C\u4EC5\u4F9B\u53C2\u8003\uFF0C\u4E0D\u6784\u6210\u6295\u8D44\u5EFA\u8BAE\uFF0C\u636E\u6B64\u64CD\u4F5C\u98CE\u9669\u81EA\u62C5\u3002`;
 }
-
-// ── 提取结论 ──────────────────────────────────────────────
-
-function extractVerdict(text: string): Verdict {
+function extractVerdict(text) {
   const patterns = [
     /结论[：:]\s*[💚🟢🟡🔴⚪]?\s*(强烈买入|买入|观望|卖出)/,
     /核心结论[：:]\s*[💚🟢🟡🔴⚪]?\s*(强烈买入|买入|观望|卖出)/,
-    /\*\*(强烈买入|买入|观望|卖出)\*\*/,
+    /\*\*(强烈买入|买入|观望|卖出)\*\*/
   ];
   for (const p of patterns) {
     const m = text.match(p);
-    if (m) return m[1] as Verdict;
+    if (m) return m[1];
   }
-  return "观望";
+  return "\u89C2\u671B";
 }
-
-// ── 核心分析 ──────────────────────────────────────────────
-
-export async function analyzeStock(
-  data: StockData,
-  outputFormat: OutputFormat = "markdown",
-  position?: PositionInfo,
-  includeDividend = false
-): Promise<AnalysisResult> {
+export async function analyzeStock(data, outputFormat = "markdown", position, includeDividend = false) {
   const { valid, warnings } = validateStockData(data);
   const name = data.name ?? data.code;
-
   if (!valid) {
     return {
-      code: data.code, market: data.market, name,
-      verdict: "观望",
-      analysis: `## ⚠️ 数据获取失败\n\n${data.code} 数据无法获取（${data.error ?? "未知错误"}），建议手动核实。`,
-      warnings, outputFormat,
-      generatedAt: new Date().toISOString(),
+      code: data.code,
+      market: data.market,
+      name,
+      verdict: "\u89C2\u671B",
+      analysis: `## \u26A0\uFE0F \u6570\u636E\u83B7\u53D6\u5931\u8D25
+
+${data.code} \u6570\u636E\u65E0\u6CD5\u83B7\u53D6\uFF08${data.error ?? "\u672A\u77E5\u9519\u8BEF"}\uFF09\uFF0C\u5EFA\u8BAE\u624B\u52A8\u6838\u5B9E\u3002`,
+      warnings,
+      outputFormat,
+      generatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
   }
-
   const zai = await ZAI.create();
-  const userPrompt = outputFormat === "markdown"
-    ? buildDashboardPrompt(data, position, warnings)
-    : buildReportPrompt(data, position);
-
-  let analysisText = "⚠️ LLM 未返回内容，请重试。";
+  const userPrompt = outputFormat === "markdown" ? buildDashboardPrompt(data, position, warnings) : buildReportPrompt(data, position);
+  let analysisText = "\u26A0\uFE0F LLM \u672A\u8FD4\u56DE\u5185\u5BB9\uFF0C\u8BF7\u91CD\u8BD5\u3002";
   try {
     const completion = await zai.chat.completions.create({
       messages: [
-        { role: "system", content: `你是一位资深${MARKET_LABEL[data.market]}股票分析师。数据缺失标"暂缺"，严禁捏造。乖离率>5%不得建议买入。结论四选一：强烈买入/买入/观望/卖出。输出语言：中文。` },
-        { role: "user", content: userPrompt },
+        { role: "system", content: `\u4F60\u662F\u4E00\u4F4D\u8D44\u6DF1${MARKET_LABEL[data.market]}\u80A1\u7968\u5206\u6790\u5E08\u3002\u6570\u636E\u7F3A\u5931\u6807"\u6682\u7F3A"\uFF0C\u4E25\u7981\u634F\u9020\u3002\u4E56\u79BB\u7387>5%\u4E0D\u5F97\u5EFA\u8BAE\u4E70\u5165\u3002\u7ED3\u8BBA\u56DB\u9009\u4E00\uFF1A\u5F3A\u70C8\u4E70\u5165/\u4E70\u5165/\u89C2\u671B/\u5356\u51FA\u3002\u8F93\u51FA\u8BED\u8A00\uFF1A\u4E2D\u6587\u3002` },
+        { role: "user", content: userPrompt }
       ],
-      thinking: { type: "disabled" },
+      thinking: { type: "disabled" }
     });
     analysisText = completion.choices[0]?.message?.content ?? analysisText;
-  } catch (err: any) {
-    analysisText = `## ⚠️ 分析失败\n\nLLM 调用出错：${err.message}`;
-  }
+  } catch (err) {
+    analysisText = `## \u26A0\uFE0F \u5206\u6790\u5931\u8D25
 
-  // 美股附加股息分析
+LLM \u8C03\u7528\u51FA\u9519\uFF1A${err.message}`;
+  }
   if (includeDividend && data.market === "US" && outputFormat === "markdown") {
     try {
       const dividend = await analyzeDividend(data.code);
       const dividendMd = formatDividendMarkdown(dividend);
-      analysisText += `\n\n${dividendMd}`;
-    } catch {}
-  }
+      analysisText += `
 
+${dividendMd}`;
+    } catch {
+    }
+  }
   return {
-    code: data.code, market: data.market, name,
+    code: data.code,
+    market: data.market,
+    name,
     verdict: extractVerdict(analysisText),
     analysis: analysisText,
-    warnings, outputFormat,
-    generatedAt: new Date().toISOString(),
+    warnings,
+    outputFormat,
+    generatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
 }
-
-// ── 批量分析 ──────────────────────────────────────────────
-
-export async function analyzeMultipleStocks(
-  stockDataList: StockData[],
-  outputFormat: OutputFormat = "markdown",
-  positions?: Record<string, PositionInfo>,
-  includeDividend = false
-): Promise<AnalysisResult[]> {
-  const results: AnalysisResult[] = [];
+export async function analyzeMultipleStocks(stockDataList, outputFormat = "markdown", positions, includeDividend = false) {
+  const results = [];
   for (const data of stockDataList) {
     const position = positions?.[data.code];
     results.push(await analyzeStock(data, outputFormat, position, includeDividend));
   }
   return results;
 }
-
-// ── K线图分析（VLM）──────────────────────────────────────
-
-export async function analyzeChartImage(
-  imageUrlOrBase64: string,
-  stockCode: string,
-  isBase64 = false
-): Promise<string> {
+export async function analyzeChartImage(imageUrlOrBase64, stockCode, isBase64 = false) {
   try {
     const zai = await ZAI.create();
-    const imageContent = isBase64
-      ? { type: "base64" as const, data: imageUrlOrBase64, mediaType: "image/png" as const }
-      : { type: "url" as const, url: imageUrlOrBase64 };
-
+    const imageContent = isBase64 ? { type: "base64", data: imageUrlOrBase64, mediaType: "image/png" } : { type: "url", url: imageUrlOrBase64 };
     const completion = await zai.chat.completions.create({
       messages: [
-        { role: "system", content: "你是技术分析专家，擅长K线形态识别。请用中文回答。" },
+        { role: "system", content: "\u4F60\u662F\u6280\u672F\u5206\u6790\u4E13\u5BB6\uFF0C\u64C5\u957FK\u7EBF\u5F62\u6001\u8BC6\u522B\u3002\u8BF7\u7528\u4E2D\u6587\u56DE\u7B54\u3002" },
         {
           role: "user",
           content: [
             { type: "image", image: imageContent },
-            { type: "text", text: `这是 ${stockCode} 的K线图，请分析：\n1. 当前K线形态\n2. 趋势方向\n3. 关键支撑位和压力位\n4. 成交量配合\n5. 短期操作建议` },
-          ],
-        },
-      ],
+            { type: "text", text: `\u8FD9\u662F ${stockCode} \u7684K\u7EBF\u56FE\uFF0C\u8BF7\u5206\u6790\uFF1A
+1. \u5F53\u524DK\u7EBF\u5F62\u6001
+2. \u8D8B\u52BF\u65B9\u5411
+3. \u5173\u952E\u652F\u6491\u4F4D\u548C\u538B\u529B\u4F4D
+4. \u6210\u4EA4\u91CF\u914D\u5408
+5. \u77ED\u671F\u64CD\u4F5C\u5EFA\u8BAE` }
+          ]
+        }
+      ]
     });
-    return completion.choices[0]?.message?.content ?? "⚠️ VLM 未返回内容";
-  } catch (err: any) {
-    return `K线图分析失败：${err.message}`;
+    return completion.choices[0]?.message?.content ?? "\u26A0\uFE0F VLM \u672A\u8FD4\u56DE\u5185\u5BB9";
+  } catch (err) {
+    return `K\u7EBF\u56FE\u5206\u6790\u5931\u8D25\uFF1A${err.message}`;
   }
 }

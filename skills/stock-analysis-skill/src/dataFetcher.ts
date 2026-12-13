@@ -1,130 +1,97 @@
-/**
- * dataFetcher.ts — 全部通过 finance skill 获取数据
- */
-
 import ZAI from "z-ai-web-dev-sdk";
-import { Market, FetchMode, StockData } from "./types";
-
-export function detectMarket(code: string): Market {
+export function detectMarket(code) {
   if (/^\d{6}$/.test(code)) return "CN";
   if (/^\d{4,5}\.HK$/i.test(code)) return "HK";
   return "US";
 }
-
-const MARKET_LABEL: Record<Market, string> = {
-  CN: "A股", HK: "港股", US: "美股",
+const MARKET_LABEL = {
+  CN: "A\u80A1",
+  HK: "\u6E2F\u80A1",
+  US: "\u7F8E\u80A1"
 };
-
-// ── 单只股票数据 ──────────────────────────────────────────
-
-export async function fetchStockData(
-  code: string,
-  mode: FetchMode = "full"
-): Promise<StockData> {
+export async function fetchStockData(code, mode = "full") {
   const market = detectMarket(code);
   const zai = await ZAI.create();
-
-  const prompt = mode === "quote"
-    ? `查询 ${code}（${MARKET_LABEL[market]}）实时股价，只返回 JSON，字段：
-       name, price, prev_close, change_pct, change_amount, volume, amount, turnover, volume_ratio, market_cap, pe_ttm, pb。`
-    : `获取 ${code}（${MARKET_LABEL[market]}）完整股票数据，只返回 JSON，包含：
+  const prompt = mode === "quote" ? `\u67E5\u8BE2 ${code}\uFF08${MARKET_LABEL[market]}\uFF09\u5B9E\u65F6\u80A1\u4EF7\uFF0C\u53EA\u8FD4\u56DE JSON\uFF0C\u5B57\u6BB5\uFF1A
+       name, price, prev_close, change_pct, change_amount, volume, amount, turnover, volume_ratio, market_cap, pe_ttm, pb\u3002` : `\u83B7\u53D6 ${code}\uFF08${MARKET_LABEL[market]}\uFF09\u5B8C\u6574\u80A1\u7968\u6570\u636E\uFF0C\u53EA\u8FD4\u56DE JSON\uFF0C\u5305\u542B\uFF1A
        name, price, prev_close, open, high, low, change_pct, change_amount, amplitude,
        volume, amount, turnover, volume_ratio, market_cap, pe_ttm, pb, high_52w, low_52w, dividend_yield,
-       ma5, ma10, ma20, bias_pct（相对MA20乖离率%）,
-       trend（"多头排列"/"空头排列"/"震荡整理"）, overbought_warning（bias_pct>5则true）,
-       support（支撑位）, resistance（压力位）, rsi,
-       kline_recent_10（最近10日，每项含 date/open/close/high/low/volume）,
-       profit_ratio（获利比例%）, avg_cost（平均成本）, chip_concentration（筹码集中度）,
+       ma5, ma10, ma20, bias_pct\uFF08\u76F8\u5BF9MA20\u4E56\u79BB\u7387%\uFF09,
+       trend\uFF08"\u591A\u5934\u6392\u5217"/"\u7A7A\u5934\u6392\u5217"/"\u9707\u8361\u6574\u7406"\uFF09, overbought_warning\uFF08bias_pct>5\u5219true\uFF09,
+       support\uFF08\u652F\u6491\u4F4D\uFF09, resistance\uFF08\u538B\u529B\u4F4D\uFF09, rsi,
+       kline_recent_10\uFF08\u6700\u8FD110\u65E5\uFF0C\u6BCF\u9879\u542B date/open/close/high/low/volume\uFF09,
+       profit_ratio\uFF08\u83B7\u5229\u6BD4\u4F8B%\uFF09, avg_cost\uFF08\u5E73\u5747\u6210\u672C\uFF09, chip_concentration\uFF08\u7B79\u7801\u96C6\u4E2D\u5EA6\uFF09,
        roe, gross_margin, net_margin, debt_ratio, eps, revenue_growth,
-       main_net（主力净流入金额）, main_net_pct（主力净流入占比%）。
-       缺失字段填 null，不得捏造。`;
-
+       main_net\uFF08\u4E3B\u529B\u51C0\u6D41\u5165\u91D1\u989D\uFF09, main_net_pct\uFF08\u4E3B\u529B\u51C0\u6D41\u5165\u5360\u6BD4%\uFF09\u3002
+       \u7F3A\u5931\u5B57\u6BB5\u586B null\uFF0C\u4E0D\u5F97\u634F\u9020\u3002`;
   try {
     const completion = await zai.chat.completions.create({
       messages: [{ role: "user", content: prompt }],
-      thinking: { type: "disabled" },
+      thinking: { type: "disabled" }
     });
     const raw = completion.choices[0]?.message?.content ?? "";
     const parsed = JSON.parse(raw.replace(/```json|```/g, "").trim());
-    return { code, market, timestamp: new Date().toISOString(), ...parsed };
-  } catch (err: any) {
-    return { code, market, timestamp: new Date().toISOString(), error: err.message };
+    return { code, market, timestamp: (/* @__PURE__ */ new Date()).toISOString(), ...parsed };
+  } catch (err) {
+    return { code, market, timestamp: (/* @__PURE__ */ new Date()).toISOString(), error: err.message };
   }
 }
-
-// ── 批量抓取（串行）──────────────────────────────────────
-
-export async function fetchMultipleStocks(
-  codes: string[],
-  mode: FetchMode = "full"
-): Promise<StockData[]> {
-  const results: StockData[] = [];
+export async function fetchMultipleStocks(codes, mode = "full") {
+  const results = [];
   for (let i = 0; i < codes.length; i++) {
     results.push(await fetchStockData(codes[i], mode));
     if (i < codes.length - 1) await new Promise((r) => setTimeout(r, 300));
   }
   return results;
 }
-
-// ── 全球宏观 ──────────────────────────────────────────────
-
-export async function fetchGlobalMacro(): Promise<string> {
+export async function fetchGlobalMacro() {
   const zai = await ZAI.create();
   try {
     const completion = await zai.chat.completions.create({
       messages: [{
         role: "user",
-        content: `请获取今日全球市场关键信息，简洁 Markdown 输出，包含：
-- 美股三大指数昨收涨跌（道指/纳指/标普）
-- 美元指数、人民币汇率动向
-- 黄金、原油最新价格
-- 美联储最新政策动向（如有）
-- 影响 A股/港股的1-2条关键宏观事件
-控制在150字以内。`,
+        content: `\u8BF7\u83B7\u53D6\u4ECA\u65E5\u5168\u7403\u5E02\u573A\u5173\u952E\u4FE1\u606F\uFF0C\u7B80\u6D01 Markdown \u8F93\u51FA\uFF0C\u5305\u542B\uFF1A
+- \u7F8E\u80A1\u4E09\u5927\u6307\u6570\u6628\u6536\u6DA8\u8DCC\uFF08\u9053\u6307/\u7EB3\u6307/\u6807\u666E\uFF09
+- \u7F8E\u5143\u6307\u6570\u3001\u4EBA\u6C11\u5E01\u6C47\u7387\u52A8\u5411
+- \u9EC4\u91D1\u3001\u539F\u6CB9\u6700\u65B0\u4EF7\u683C
+- \u7F8E\u8054\u50A8\u6700\u65B0\u653F\u7B56\u52A8\u5411\uFF08\u5982\u6709\uFF09
+- \u5F71\u54CD A\u80A1/\u6E2F\u80A1\u76841-2\u6761\u5173\u952E\u5B8F\u89C2\u4E8B\u4EF6
+\u63A7\u5236\u5728150\u5B57\u4EE5\u5185\u3002`
       }],
-      thinking: { type: "disabled" },
+      thinking: { type: "disabled" }
     });
-    return completion.choices[0]?.message?.content ?? "全球宏观数据获取失败";
-  } catch (err: any) {
-    return `全球宏观数据获取失败：${err.message}`;
+    return completion.choices[0]?.message?.content ?? "\u5168\u7403\u5B8F\u89C2\u6570\u636E\u83B7\u53D6\u5931\u8D25";
+  } catch (err) {
+    return `\u5168\u7403\u5B8F\u89C2\u6570\u636E\u83B7\u53D6\u5931\u8D25\uFF1A${err.message}`;
   }
 }
-
-// ── 大盘复盘 ──────────────────────────────────────────────
-
-export async function fetchMarketOverview(): Promise<string> {
+export async function fetchMarketOverview() {
   const zai = await ZAI.create();
   try {
     const completion = await zai.chat.completions.create({
       messages: [{
         role: "user",
-        content: `请获取今日 A股大盘数据，Markdown 输出，包含：
-- 上证/深证/创业板/科创50 最新点位和涨跌幅
-- 今日上涨/下跌/涨停/跌停家数，成交额
-- 领涨板块 TOP3 和领跌板块 TOP3
-- 北向资金净流入
-- 一句话后市展望和仓位策略
-控制在200字以内。`,
+        content: `\u8BF7\u83B7\u53D6\u4ECA\u65E5 A\u80A1\u5927\u76D8\u6570\u636E\uFF0CMarkdown \u8F93\u51FA\uFF0C\u5305\u542B\uFF1A
+- \u4E0A\u8BC1/\u6DF1\u8BC1/\u521B\u4E1A\u677F/\u79D1\u521B50 \u6700\u65B0\u70B9\u4F4D\u548C\u6DA8\u8DCC\u5E45
+- \u4ECA\u65E5\u4E0A\u6DA8/\u4E0B\u8DCC/\u6DA8\u505C/\u8DCC\u505C\u5BB6\u6570\uFF0C\u6210\u4EA4\u989D
+- \u9886\u6DA8\u677F\u5757 TOP3 \u548C\u9886\u8DCC\u677F\u5757 TOP3
+- \u5317\u5411\u8D44\u91D1\u51C0\u6D41\u5165
+- \u4E00\u53E5\u8BDD\u540E\u5E02\u5C55\u671B\u548C\u4ED3\u4F4D\u7B56\u7565
+\u63A7\u5236\u5728200\u5B57\u4EE5\u5185\u3002`
       }],
-      thinking: { type: "disabled" },
+      thinking: { type: "disabled" }
     });
-    return completion.choices[0]?.message?.content ?? "大盘数据获取失败";
-  } catch (err: any) {
-    return `大盘数据获取失败：${err.message}`;
+    return completion.choices[0]?.message?.content ?? "\u5927\u76D8\u6570\u636E\u83B7\u53D6\u5931\u8D25";
+  } catch (err) {
+    return `\u5927\u76D8\u6570\u636E\u83B7\u53D6\u5931\u8D25\uFF1A${err.message}`;
   }
 }
-
-// ── 数据校验 ──────────────────────────────────────────────
-
-export function validateStockData(data: StockData): {
-  valid: boolean;
-  warnings: string[];
-} {
-  const warnings: string[] = [];
-  if (data.error) return { valid: false, warnings: [`数据获取失败：${data.error}`] };
-  if (!data.price) warnings.push("价格数据缺失");
-  if (!data.ma5 && !data.ma20) warnings.push("技术面数据缺失");
-  if (data.overbought_warning) warnings.push(`⚠️ 乖离率 ${data.bias_pct}% 超过5%，严禁追高`);
-  if (!data.roe && !data.pe_ttm) warnings.push("基本面数据不完整");
+export function validateStockData(data) {
+  const warnings = [];
+  if (data.error) return { valid: false, warnings: [`\u6570\u636E\u83B7\u53D6\u5931\u8D25\uFF1A${data.error}`] };
+  if (!data.price) warnings.push("\u4EF7\u683C\u6570\u636E\u7F3A\u5931");
+  if (!data.ma5 && !data.ma20) warnings.push("\u6280\u672F\u9762\u6570\u636E\u7F3A\u5931");
+  if (data.overbought_warning) warnings.push(`\u26A0\uFE0F \u4E56\u79BB\u7387 ${data.bias_pct}% \u8D85\u8FC75%\uFF0C\u4E25\u7981\u8FFD\u9AD8`);
+  if (!data.roe && !data.pe_ttm) warnings.push("\u57FA\u672C\u9762\u6570\u636E\u4E0D\u5B8C\u6574");
   return { valid: !!data.price, warnings };
 }

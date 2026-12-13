@@ -1,38 +1,28 @@
 // @ts-nocheck
-// POST /api/ai/grade-image
-// Input: { mediaId, question, modelAnswer, acceptedAnswers?, maxPoints? }
-// Output: { extractedAnswer, isCorrect, feedback, awardedPoints, maxPoints }
-//
-// Calls Gemini with the student's uploaded image + question + model answer
-// Extracts the answer from the image and compares it to the model answer.
-
-import { NextResponse } from 'next/server'
-import { gradeImageAnswer } from '@/lib/ai-image-grader'
-
-export const runtime = 'nodejs'
-export const maxDuration = 60
-
-export async function POST(request: Request) {
+import { NextResponse } from "next/server";
+import { gradeImageAnswer } from "@/lib/ai-image-grader";
+export const runtime = "nodejs";
+export const maxDuration = 60;
+export async function POST(request) {
   try {
-    var body = await request.json()
+    var body = await request.json();
     var result = await gradeImageAnswer({
       mediaId: body.mediaId,
-      question: body.question || '',
-      modelAnswer: body.modelAnswer || '',
+      question: body.question || "",
+      modelAnswer: body.modelAnswer || "",
       acceptedAnswers: Array.isArray(body.acceptedAnswers) ? body.acceptedAnswers : [],
-      maxPoints: typeof body.maxPoints === 'number' ? body.maxPoints : 5,
-    })
-
-    return NextResponse.json(result, { status: 200 })
-  } catch (error: any) {
-    console.error('[AI Grade Image] Error:', error)
+      maxPoints: typeof body.maxPoints === "number" ? body.maxPoints : 5
+    });
+    return NextResponse.json(result, { status: 200 });
+  } catch (error) {
+    console.error("[AI Grade Image] Error:", error);
     return NextResponse.json({
-      extractedAnswer: '',
+      extractedAnswer: "",
       isCorrect: false,
-      feedback: 'خطأ في التصحيح',
+      feedback: "\u062E\u0637\u0623 \u0641\u064A \u0627\u0644\u062A\u0635\u062D\u064A\u062D",
       awardedPoints: 0,
       maxPoints: 5,
-      error: error.message || 'Server error',
-    }, { status: 200 })
+      error: error.message || "Server error"
+    }, { status: 200 });
   }
 }

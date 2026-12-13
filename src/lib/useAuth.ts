@@ -1,32 +1,13 @@
 "use client";
-
 import { useState, useEffect } from "react";
-
-export interface CurrentStudent {
-  id: string;
-  name: string;
-  phone: string;
-  grade: string;
-  status: string;
-  isPaidAccess: boolean;
-}
-
-export interface CurrentAdmin {
-  id: string;
-  email: string;
-  name: string;
-}
-
 export function useAuth() {
-  const [student, setStudent] = useState<CurrentStudent | null>(null);
-  const [admin, setAdmin] = useState<CurrentAdmin | null>(null);
+  const [student, setStudent] = useState(null);
+  const [admin, setAdmin] = useState(null);
   const [loading, setLoading] = useState(true);
-
   useEffect(() => {
     try {
       const storedStudent = localStorage.getItem("mg_student");
       const storedAdmin = localStorage.getItem("mg_admin");
-
       if (storedStudent) {
         setStudent(JSON.parse(storedStudent));
       }
@@ -39,21 +20,18 @@ export function useAuth() {
       setLoading(false);
     }
   }, []);
-
-  const loginStudent = (data: CurrentStudent) => {
+  const loginStudent = (data) => {
     localStorage.setItem("mg_student", JSON.stringify(data));
     localStorage.removeItem("mg_admin");
     setStudent(data);
     setAdmin(null);
   };
-
-  const loginAdmin = (data: CurrentAdmin) => {
+  const loginAdmin = (data) => {
     localStorage.setItem("mg_admin", JSON.stringify(data));
     localStorage.removeItem("mg_student");
     setAdmin(data);
     setStudent(null);
   };
-
   const logout = () => {
     localStorage.removeItem("mg_student");
     localStorage.removeItem("mg_admin");
@@ -61,7 +39,6 @@ export function useAuth() {
     setAdmin(null);
     window.location.href = "/";
   };
-
   const refreshStudent = async () => {
     if (!student?.id) return;
     try {
@@ -75,7 +52,6 @@ export function useAuth() {
       console.error("Refresh student failed", e);
     }
   };
-
   return {
     student,
     admin,
@@ -85,6 +61,6 @@ export function useAuth() {
     logout,
     refreshStudent,
     isStudent: !!student,
-    isAdmin: !!admin,
+    isAdmin: !!admin
   };
 }

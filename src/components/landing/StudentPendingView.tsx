@@ -1,14 +1,10 @@
-'use client'
-
-import { useAppStore } from '@/stores/app-store'
-import { GraduationCap } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-
+"use client";
+import { useAppStore } from "@/stores/app-store";
+import { GraduationCap } from "lucide-react";
+import { Button } from "@/components/ui/button";
 export function StudentPendingView() {
-  const { logout } = useAppStore()
-
-  return (
-    <div className="flex-1 flex items-center justify-center p-6">
+  const { logout } = useAppStore();
+  return <div className="flex-1 flex items-center justify-center p-6">
       <div className="text-center space-y-6 max-w-md">
         <div className="relative inline-block">
           <div className="absolute -inset-6 rounded-full bg-amber-500/10 blur-xl" />
@@ -26,7 +22,5 @@ export function StudentPendingView() {
           تسجيل خروج
         </Button>
       </div>
-    </div>
-  )
+    </div>;
 }
-

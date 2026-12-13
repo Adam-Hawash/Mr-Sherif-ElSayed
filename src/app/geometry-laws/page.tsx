@@ -1,14 +1,8 @@
-import type { Metadata } from 'next'
-import { GeometryLaws } from '@/components/landing/GeometryLaws'
-
-/* (2026-و31) نقل من منصة مستر وائل (Math Genius) طبق الأصل «هي هي» — طلب المستر حرفيًا:
-   «عايزك تضيف لي الـ geometry برضه... الـ geometry بالظبط هو هو بتاع منصة مستر وائل، تكون هي هي» */
-export var metadata: Metadata = {
-  title: 'Geometry Laws — قوانين الهندسة | Mr. Sherif ElSayed',
-  description:
-    'كل قوانين الهندسة في صفحة واحدة: مساحات ومحيطات كل الأشكال، الحجوم ومساحات السطح، ونظرية فيثاغورس — من منصة مستر شريف السيد.',
-}
-
+import { GeometryLaws } from "@/components/landing/GeometryLaws";
+export var metadata = {
+  title: "Geometry Laws \u2014 \u0642\u0648\u0627\u0646\u064A\u0646 \u0627\u0644\u0647\u0646\u062F\u0633\u0629 | Mr. Sherif ElSayed",
+  description: "\u0643\u0644 \u0642\u0648\u0627\u0646\u064A\u0646 \u0627\u0644\u0647\u0646\u062F\u0633\u0629 \u0641\u064A \u0635\u0641\u062D\u0629 \u0648\u0627\u062D\u062F\u0629: \u0645\u0633\u0627\u062D\u0627\u062A \u0648\u0645\u062D\u064A\u0637\u0627\u062A \u0643\u0644 \u0627\u0644\u0623\u0634\u0643\u0627\u0644\u060C \u0627\u0644\u062D\u062C\u0648\u0645 \u0648\u0645\u0633\u0627\u062D\u0627\u062A \u0627\u0644\u0633\u0637\u062D\u060C \u0648\u0646\u0638\u0631\u064A\u0629 \u0641\u064A\u062B\u0627\u063A\u0648\u0631\u0633 \u2014 \u0645\u0646 \u0645\u0646\u0635\u0629 \u0645\u0633\u062A\u0631 \u0634\u0631\u064A\u0641 \u0627\u0644\u0633\u064A\u062F."
+};
 export default function GeometryLawsPage() {
-  return <GeometryLaws />
+  return <GeometryLaws />;
 }

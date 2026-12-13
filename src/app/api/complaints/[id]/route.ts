@@ -1,97 +1,86 @@
 // @ts-nocheck
-// ============================================================
-// PATCH /api/complaints/[id] — الأدمن بس:
-//  { status: 'resolved' }                → اعتبرها اتحلت
-//  { status: 'new' }                     → رجّعها للجديد
-//  { reply: '...' }                      → اكتب رد يشوفه الطالب
-//  { reply: '...', status: 'resolved' }  → ابعته واعتبرها اتحلت
-// ============================================================
-import { NextResponse } from 'next/server'
-import { db, safeWrite } from '@/lib/db'
-import { notifyStudent } from '@/lib/notify'
-import { ensureDeviceMessageTables, insertDeviceMessage } from '@/lib/device-messages'
-
-export var maxDuration = 10
-
-function cleanText(v: any, max: number): string {
-  return String(v == null ? '' : v).trim().slice(0, max)
+import { NextResponse } from "next/server";
+import { db, safeWrite } from "@/lib/db";
+import { notifyStudent } from "@/lib/notify";
+import { insertDeviceMessage } from "@/lib/device-messages";
+export var maxDuration = 10;
+function cleanText(v, max) {
+  return String(v == null ? "" : v).trim().slice(0, max);
 }
-
-export async function PATCH(request: Request, ctx: any) {
+export async function PATCH(request, ctx) {
   try {
-    var id = ''
+    var id = "";
     try {
-      var p = ctx && ctx.params && typeof ctx.params.then === 'function' ? await ctx.params : ctx.params
-      id = cleanText(p && p.id, 64)
-    } catch (e) {}
-    if (!id) return NextResponse.json({ error: 'مفيش رقم شكوى' }, { status: 400 })
-
-    var body: any = {}
-    try { body = await request.json() } catch (e) {}
-
-    var status = cleanText(body.status, 20)
-    var reply = cleanText(body.reply, 2000)
-    if (status && status !== 'new' && status !== 'resolved') status = ''
-
-    var sets: string[] = []
-    var vals: any[] = []
-    if (status) { sets.push('status = ?'); vals.push(status) }
-    if (body.reply !== undefined) { sets.push('reply = ?'); vals.push(reply) }
-    if (!sets.length) return NextResponse.json({ error: 'مفيش تغييرات' }, { status: 400 })
-    sets.push('reviewedAt = CURRENT_TIMESTAMP')
-    sets.push('updatedAt = CURRENT_TIMESTAMP')
-    vals.push(id)
-
-    await safeWrite(function () {
-      return db.$executeRawUnsafe('UPDATE Complaint SET ' + sets.join(', ') + ' WHERE id = ?', ...vals)
-    })
-
-    var rows = (await db.$queryRawUnsafe('SELECT * FROM Complaint WHERE id = ? LIMIT 1', id)) || []
-    if (!rows.length) return NextResponse.json({ error: 'الشكوى مش موجودة' }, { status: 404 })
-    /* (و44) طلب المستر: لما الأدمن يرد على الطالب يجيله إشعار إن الشكوى اتحلت */
+      var p = ctx && ctx.params && typeof ctx.params.then === "function" ? await ctx.params : ctx.params;
+      id = cleanText(p && p.id, 64);
+    } catch (e) {
+    }
+    if (!id) return NextResponse.json({ error: "\u0645\u0641\u064A\u0634 \u0631\u0642\u0645 \u0634\u0643\u0648\u0649" }, { status: 400 });
+    var body = {};
     try {
-      var cid = String(rows[0].studentId || '')
-      if (cid && (body.reply !== undefined || status === 'resolved')) {
-        var nTitle = status === 'resolved' ? '✅ المستر رد على شكواك — واتحلت' : '💬 المستر رد على شكواك'
-        /* (و45) await — الإشعار بيتكتب قبل الرد على السيرفلس
-           (fire-and-forget كان بيتقتل أحيانًا على السيرفلس بعد إرسال الرد) */
-        try { await notifyStudent(cid, 'complaint_reply', nTitle, String(reply || '').slice(0, 240) || 'افتح تاب الشكاوى وشوف الرد') } catch (nE2) {}
+      body = await request.json();
+    } catch (e) {
+    }
+    var status = cleanText(body.status, 20);
+    var reply = cleanText(body.reply, 2e3);
+    if (status && status !== "new" && status !== "resolved") status = "";
+    var sets = [];
+    var vals = [];
+    if (status) {
+      sets.push("status = ?");
+      vals.push(status);
+    }
+    if (body.reply !== void 0) {
+      sets.push("reply = ?");
+      vals.push(reply);
+    }
+    if (!sets.length) return NextResponse.json({ error: "\u0645\u0641\u064A\u0634 \u062A\u063A\u064A\u064A\u0631\u0627\u062A" }, { status: 400 });
+    sets.push("reviewedAt = CURRENT_TIMESTAMP");
+    sets.push("updatedAt = CURRENT_TIMESTAMP");
+    vals.push(id);
+    await safeWrite(function() {
+      return db.$executeRawUnsafe("UPDATE Complaint SET " + sets.join(", ") + " WHERE id = ?", ...vals);
+    });
+    var rows = await db.$queryRawUnsafe("SELECT * FROM Complaint WHERE id = ? LIMIT 1", id) || [];
+    if (!rows.length) return NextResponse.json({ error: "\u0627\u0644\u0634\u0643\u0648\u0649 \u0645\u0634 \u0645\u0648\u062C\u0648\u062F\u0629" }, { status: 404 });
+    try {
+      var cid = String(rows[0].studentId || "");
+      if (cid && (body.reply !== void 0 || status === "resolved")) {
+        var nTitle = status === "resolved" ? "\u2705 \u0627\u0644\u0645\u0633\u062A\u0631 \u0631\u062F \u0639\u0644\u0649 \u0634\u0643\u0648\u0627\u0643 \u2014 \u0648\u0627\u062A\u062D\u0644\u062A" : "\u{1F4AC} \u0627\u0644\u0645\u0633\u062A\u0631 \u0631\u062F \u0639\u0644\u0649 \u0634\u0643\u0648\u0627\u0643";
+        try {
+          await notifyStudent(cid, "complaint_reply", nTitle, String(reply || "").slice(0, 240) || "\u0627\u0641\u062A\u062D \u062A\u0627\u0628 \u0627\u0644\u0634\u0643\u0627\u0648\u0649 \u0648\u0634\u0648\u0641 \u0627\u0644\u0631\u062F");
+        } catch (nE2) {
+        }
       }
-    } catch (nErr) {}
-    /* (2026-و111) رسالة الحل على جهاز الطالب — بطلب المستر:
-       الطالب اللي بعت شكوى من جهازه (مثلاً ناسي الباسورد) — أول ما
-       يفتح المنصة من نفس الجهاز تظهرله رسالة فيها رد الأدمن (والباسورد
-       الجديد لو كتبه في الرد). بتتسجل قبل مسح الشكوى. */
+    } catch (nErr) {
+    }
     try {
-      var devId = String(rows[0].deviceId || '').trim()
-      if (status === 'resolved' && devId.length >= 8) {
-        var dTitle = '✅ المستر حلّ شكوى بتاعتك'
-        var dBody = String(reply || '').trim() || 'تم حل الشكوى اللي بعتّها — لو محتاج أي حاجة تانية ابعت شكوى جديدة.'
-        await insertDeviceMessage(devId, dTitle, dBody, String(rows[0].phone || ''))
+      var devId = String(rows[0].deviceId || "").trim();
+      if (status === "resolved" && devId.length >= 8) {
+        var dTitle = "\u2705 \u0627\u0644\u0645\u0633\u062A\u0631 \u062D\u0644\u0651 \u0634\u0643\u0648\u0649 \u0628\u062A\u0627\u0639\u062A\u0643";
+        var dBody = String(reply || "").trim() || "\u062A\u0645 \u062D\u0644 \u0627\u0644\u0634\u0643\u0648\u0649 \u0627\u0644\u0644\u064A \u0628\u0639\u062A\u0651\u0647\u0627 \u2014 \u0644\u0648 \u0645\u062D\u062A\u0627\u062C \u0623\u064A \u062D\u0627\u062C\u0629 \u062A\u0627\u0646\u064A\u0629 \u0627\u0628\u0639\u062A \u0634\u0643\u0648\u0649 \u062C\u062F\u064A\u062F\u0629.";
+        await insertDeviceMessage(devId, dTitle, dBody, String(rows[0].phone || ""));
       }
-    } catch (dErr) {}
-    /* (2026-و84) طلب المستر حرفيًا: «الشكاوي بعد ما احل الشكوى عاوزها
-       تتمسح من صفحة الادمن» — أول ما الحالة بتبقى resolved الشكوى تتمسح
-       نهائيًا من الداتابيز (الطالب واخد إشعار الحل والرد فوق) — مبتفضلش
-       متراكة في صفحة الأدمن للأبد زي ما كانت */
-    var deleted = false
-    if (status === 'resolved') {
+    } catch (dErr) {
+    }
+    var deleted = false;
+    if (status === "resolved") {
       try {
-        await safeWrite(function () {
-          return db.$executeRawUnsafe('DELETE FROM Complaint WHERE id = ?', id)
-        })
-        deleted = true
+        await safeWrite(function() {
+          return db.$executeRawUnsafe("DELETE FROM Complaint WHERE id = ?", id);
+        });
+        deleted = true;
       } catch (dErr) {
-        console.error('[Complaints] حذف الشكوى المحلولة فشل:', dErr)
+        console.error("[Complaints] \u062D\u0630\u0641 \u0627\u0644\u0634\u0643\u0648\u0649 \u0627\u0644\u0645\u062D\u0644\u0648\u0644\u0629 \u0641\u0634\u0644:", dErr);
       }
     }
     return NextResponse.json({
       complaint: rows[0],
-      deleted: deleted,
-      message: deleted ? 'تم حل الشكوى وتمسح من القايمة ✅' : 'تم الحفظ ✅',
-    })
+      deleted,
+      message: deleted ? "\u062A\u0645 \u062D\u0644 \u0627\u0644\u0634\u0643\u0648\u0649 \u0648\u062A\u0645\u0633\u062D \u0645\u0646 \u0627\u0644\u0642\u0627\u064A\u0645\u0629 \u2705" : "\u062A\u0645 \u0627\u0644\u062D\u0641\u0638 \u2705"
+    });
   } catch (error) {
-    console.error('[Complaints] PATCH error:', error)
-    return NextResponse.json({ error: 'حصلت مشكلة في السيرفر' }, { status: 500 })
+    console.error("[Complaints] PATCH error:", error);
+    return NextResponse.json({ error: "\u062D\u0635\u0644\u062A \u0645\u0634\u0643\u0644\u0629 \u0641\u064A \u0627\u0644\u0633\u064A\u0631\u0641\u0631" }, { status: 500 });
   }
 }

@@ -1,27 +1,12 @@
-// ============================================================
-// /api/homework-group-schedule — (ز37) جدولة الواجبات للمجموعات
-// طلب المستر الحرفي: «أحدد ميعاد لكل مجموعة زي اللي موجود في الفيديوهات
-// وفي الامتحانات» — نفس نظام الفيديوهات بالظبط (VideoGroupSchedule):
-//
-// GET  ?homeworkId= (أدمن) → خطط المجموعات للواجب ده
-// POST { adminId, homeworkId, plans: [{ groupId, unlockAt: ISO|null }] } → استبدال كامل
-// DELETE ?adminId=&homeworkId= → مسح كل خطط المجموعات للواجب (يرجع ظاهر للكل)
-//
-// الفلترة نفسها بتحصل على السيرفر في GET /api/homework — قبل الميعاد
-// الواجب **مختفي خالص** عن طلاب المجموعة (بدون عداد)، وغير المجموعات
-// المستهدفة ما يشوفوه أصلًا. الواجب من غير خطط = سلوكه القديم زي ما هو.
-// ============================================================
-import { NextRequest, NextResponse } from 'next/server'
-import { db } from '@/lib/db'
-import { isAdmin } from '@/lib/video-guard-server'
-
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
-var ddlReady: Promise<void> | null = null
-function ensureTable(): Promise<void> {
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { isAdmin } from "@/lib/video-guard-server";
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+var ddlReady = null;
+function ensureTable() {
   if (!ddlReady) {
-    ddlReady = (async function () {
+    ddlReady = (async function() {
       try {
         await db.$executeRawUnsafe(`
           CREATE TABLE IF NOT EXISTS HomeworkGroupSchedule (
@@ -31,82 +16,86 @@ function ensureTable(): Promise<void> {
             unlockAt DATETIME,
             createdAt DATETIME DEFAULT CURRENT_TIMESTAMP
           )
-        `)
-        try { await db.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS idx_hgs_hw ON HomeworkGroupSchedule(homeworkId)') } catch (e) {}
-        try { await db.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS idx_hgs_group ON HomeworkGroupSchedule(groupId)') } catch (e) {}
+        `);
+        try {
+          await db.$executeRawUnsafe("CREATE INDEX IF NOT EXISTS idx_hgs_hw ON HomeworkGroupSchedule(homeworkId)");
+        } catch (e) {
+        }
+        try {
+          await db.$executeRawUnsafe("CREATE INDEX IF NOT EXISTS idx_hgs_group ON HomeworkGroupSchedule(groupId)");
+        } catch (e) {
+        }
       } catch (e) {
-        console.error('Ensure HomeworkGroupSchedule error:', e)
+        console.error("Ensure HomeworkGroupSchedule error:", e);
       }
-    })()
+    })();
   }
-  return ddlReady
+  return ddlReady;
 }
-
-export async function GET(request: NextRequest) {
+export async function GET(request) {
   try {
-    await ensureTable()
-    const { searchParams } = new URL(request.url)
-    var admin = await isAdmin(searchParams.get('adminId'))
-    if (!admin) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
-    var homeworkId = searchParams.get('homeworkId') || ''
-    if (!homeworkId) return NextResponse.json({ plans: [] })
-    var rows = await db.$queryRawUnsafe('SELECT id, homeworkId, groupId, unlockAt, createdAt FROM HomeworkGroupSchedule WHERE homeworkId = ? ORDER BY createdAt ASC', homeworkId)
-    return NextResponse.json({ plans: rows || [] })
-  } catch (error: any) {
-    console.error('HomeworkGroupSchedule GET error:', error)
-    return NextResponse.json({ plans: [] })
+    await ensureTable();
+    const { searchParams } = new URL(request.url);
+    var admin = await isAdmin(searchParams.get("adminId"));
+    if (!admin) return NextResponse.json({ error: "\u063A\u064A\u0631 \u0645\u0635\u0631\u062D" }, { status: 401 });
+    var homeworkId = searchParams.get("homeworkId") || "";
+    if (!homeworkId) return NextResponse.json({ plans: [] });
+    var rows = await db.$queryRawUnsafe("SELECT id, homeworkId, groupId, unlockAt, createdAt FROM HomeworkGroupSchedule WHERE homeworkId = ? ORDER BY createdAt ASC", homeworkId);
+    return NextResponse.json({ plans: rows || [] });
+  } catch (error) {
+    console.error("HomeworkGroupSchedule GET error:", error);
+    return NextResponse.json({ plans: [] });
   }
 }
-
-export async function POST(request: NextRequest) {
+export async function POST(request) {
   try {
-    await ensureTable()
-    var body = await request.json()
-    var admin = await isAdmin(body.adminId)
-    if (!admin) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
-    var homeworkId = String(body.homeworkId || '')
-    var plans: any[] = Array.isArray(body.plans) ? body.plans : []
-    if (!homeworkId) return NextResponse.json({ error: 'homeworkId مطلوب' }, { status: 400 })
-
-    // استبدال كامل: نمسح خطط الواجب القديمة ونكتب الجديدة
-    await db.$executeRawUnsafe('DELETE FROM HomeworkGroupSchedule WHERE homeworkId = ?', homeworkId)
-    var saved = 0
+    await ensureTable();
+    var body = await request.json();
+    var admin = await isAdmin(body.adminId);
+    if (!admin) return NextResponse.json({ error: "\u063A\u064A\u0631 \u0645\u0635\u0631\u062D" }, { status: 401 });
+    var homeworkId = String(body.homeworkId || "");
+    var plans = Array.isArray(body.plans) ? body.plans : [];
+    if (!homeworkId) return NextResponse.json({ error: "homeworkId \u0645\u0637\u0644\u0648\u0628" }, { status: 400 });
+    await db.$executeRawUnsafe("DELETE FROM HomeworkGroupSchedule WHERE homeworkId = ?", homeworkId);
+    var saved = 0;
     for (var i = 0; i < plans.length; i++) {
-      var p = plans[i] || {}
-      var groupId = String(p.groupId || '').trim()
-      if (!groupId) continue
-      var unlockAt: string | null = null
+      var p = plans[i] || {};
+      var groupId = String(p.groupId || "").trim();
+      if (!groupId) continue;
+      var unlockAt = null;
       if (p.unlockAt) {
         try {
-          var d = new Date(String(p.unlockAt))
-          if (!isNaN(d.getTime())) unlockAt = d.toISOString()
-        } catch (e) {}
+          var d = new Date(String(p.unlockAt));
+          if (!isNaN(d.getTime())) unlockAt = d.toISOString();
+        } catch (e) {
+        }
       }
-      var id = 'hgs_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9) + '_' + i
+      var id = "hgs_" + Date.now() + "_" + Math.random().toString(36).substr(2, 9) + "_" + i;
       try {
-        await db.$executeRawUnsafe('INSERT INTO HomeworkGroupSchedule (id, homeworkId, groupId, unlockAt, createdAt) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)', id, homeworkId, groupId, unlockAt)
-        saved++
-      } catch (e) { console.error('[hgs] insert error:', e) }
+        await db.$executeRawUnsafe("INSERT INTO HomeworkGroupSchedule (id, homeworkId, groupId, unlockAt, createdAt) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)", id, homeworkId, groupId, unlockAt);
+        saved++;
+      } catch (e) {
+        console.error("[hgs] insert error:", e);
+      }
     }
-    return NextResponse.json({ message: saved > 0 ? ('تم حفظ جدولة المجموعات (' + saved + ' مجموعة)') : 'تم مسح جدولة المجموعات — الواجب ظاهر للكل', saved: saved })
-  } catch (error: any) {
-    console.error('HomeworkGroupSchedule POST error:', error)
-    return NextResponse.json({ error: 'حدث خطأ أثناء حفظ الجدولة' }, { status: 500 })
+    return NextResponse.json({ message: saved > 0 ? "\u062A\u0645 \u062D\u0641\u0638 \u062C\u062F\u0648\u0644\u0629 \u0627\u0644\u0645\u062C\u0645\u0648\u0639\u0627\u062A (" + saved + " \u0645\u062C\u0645\u0648\u0639\u0629)" : "\u062A\u0645 \u0645\u0633\u062D \u062C\u062F\u0648\u0644\u0629 \u0627\u0644\u0645\u062C\u0645\u0648\u0639\u0627\u062A \u2014 \u0627\u0644\u0648\u0627\u062C\u0628 \u0638\u0627\u0647\u0631 \u0644\u0644\u0643\u0644", saved });
+  } catch (error) {
+    console.error("HomeworkGroupSchedule POST error:", error);
+    return NextResponse.json({ error: "\u062D\u062F\u062B \u062E\u0637\u0623 \u0623\u062B\u0646\u0627\u0621 \u062D\u0641\u0638 \u0627\u0644\u062C\u062F\u0648\u0644\u0629" }, { status: 500 });
   }
 }
-
-export async function DELETE(request: NextRequest) {
+export async function DELETE(request) {
   try {
-    await ensureTable()
-    const { searchParams } = new URL(request.url)
-    var admin = await isAdmin(searchParams.get('adminId'))
-    if (!admin) return NextResponse.json({ error: 'غير مصرح' }, { status: 401 })
-    var homeworkId = searchParams.get('homeworkId') || ''
-    if (!homeworkId) return NextResponse.json({ error: 'homeworkId مطلوب' }, { status: 400 })
-    await db.$executeRawUnsafe('DELETE FROM HomeworkGroupSchedule WHERE homeworkId = ?', homeworkId)
-    return NextResponse.json({ message: 'تم مسح جدولة المجموعات — الواجب ظاهر للكل' })
-  } catch (error: any) {
-    console.error('HomeworkGroupSchedule DELETE error:', error)
-    return NextResponse.json({ error: 'حدث خطأ أثناء مسح الجدولة' }, { status: 500 })
+    await ensureTable();
+    const { searchParams } = new URL(request.url);
+    var admin = await isAdmin(searchParams.get("adminId"));
+    if (!admin) return NextResponse.json({ error: "\u063A\u064A\u0631 \u0645\u0635\u0631\u062D" }, { status: 401 });
+    var homeworkId = searchParams.get("homeworkId") || "";
+    if (!homeworkId) return NextResponse.json({ error: "homeworkId \u0645\u0637\u0644\u0648\u0628" }, { status: 400 });
+    await db.$executeRawUnsafe("DELETE FROM HomeworkGroupSchedule WHERE homeworkId = ?", homeworkId);
+    return NextResponse.json({ message: "\u062A\u0645 \u0645\u0633\u062D \u062C\u062F\u0648\u0644\u0629 \u0627\u0644\u0645\u062C\u0645\u0648\u0639\u0627\u062A \u2014 \u0627\u0644\u0648\u0627\u062C\u0628 \u0638\u0627\u0647\u0631 \u0644\u0644\u0643\u0644" });
+  } catch (error) {
+    console.error("HomeworkGroupSchedule DELETE error:", error);
+    return NextResponse.json({ error: "\u062D\u062F\u062B \u062E\u0637\u0623 \u0623\u062B\u0646\u0627\u0621 \u0645\u0633\u062D \u0627\u0644\u062C\u062F\u0648\u0644\u0629" }, { status: 500 });
   }
 }

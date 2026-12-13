@@ -1,158 +1,159 @@
-/**
- * dividend.ts
- * 股息分析模块（适配 finance skill）
- * 移植原版评分逻辑：安全评分 / CAGR / 连续增长年数 / 派息可持续性
- */
-
 import ZAI from "z-ai-web-dev-sdk";
-import { DividendAnalysis, PayoutStatus, IncomeRating } from "./types";
-
-// ── 核心评分逻辑（与原版完全一致）──────────────────────────
-
-function calcPayoutStatus(payoutRatio: number | null): PayoutStatus {
+function calcPayoutStatus(payoutRatio) {
   if (payoutRatio === null) return "unknown";
   if (payoutRatio < 40) return "safe";
   if (payoutRatio < 60) return "moderate";
   if (payoutRatio < 80) return "high";
   return "unsustainable";
 }
-
-function calcSafetyScore(data: {
-  payoutRatio: number | null;
-  dividendGrowth5y: number | null;
-  consecutiveYears: number | null;
-  dividendYield: number | null;
-}): { score: number; factors: string[] } {
+function calcSafetyScore(data) {
   let score = 50;
-  const factors: string[] = [];
-
-  // 派息率（±20）
+  const factors = [];
   if (data.payoutRatio !== null) {
-    if (data.payoutRatio < 40) { score += 20; factors.push(`派息率健康（${data.payoutRatio.toFixed(0)}%）`); }
-    else if (data.payoutRatio < 60) { score += 10; factors.push(`派息率适中（${data.payoutRatio.toFixed(0)}%）`); }
-    else if (data.payoutRatio < 80) { score -= 10; factors.push(`派息率偏高（${data.payoutRatio.toFixed(0)}%）`); }
-    else { score -= 20; factors.push(`派息率不可持续（${data.payoutRatio.toFixed(0)}%）`); }
+    if (data.payoutRatio < 40) {
+      score += 20;
+      factors.push(`\u6D3E\u606F\u7387\u5065\u5EB7\uFF08${data.payoutRatio.toFixed(0)}%\uFF09`);
+    } else if (data.payoutRatio < 60) {
+      score += 10;
+      factors.push(`\u6D3E\u606F\u7387\u9002\u4E2D\uFF08${data.payoutRatio.toFixed(0)}%\uFF09`);
+    } else if (data.payoutRatio < 80) {
+      score -= 10;
+      factors.push(`\u6D3E\u606F\u7387\u504F\u9AD8\uFF08${data.payoutRatio.toFixed(0)}%\uFF09`);
+    } else {
+      score -= 20;
+      factors.push(`\u6D3E\u606F\u7387\u4E0D\u53EF\u6301\u7EED\uFF08${data.payoutRatio.toFixed(0)}%\uFF09`);
+    }
   }
-
-  // 5年增长率（±15）
   if (data.dividendGrowth5y !== null) {
-    if (data.dividendGrowth5y > 10) { score += 15; factors.push(`股息增长强劲（${data.dividendGrowth5y.toFixed(1)}% CAGR）`); }
-    else if (data.dividendGrowth5y > 5) { score += 10; factors.push(`股息增长良好（${data.dividendGrowth5y.toFixed(1)}% CAGR）`); }
-    else if (data.dividendGrowth5y > 0) { score += 5; factors.push(`股息小幅增长（${data.dividendGrowth5y.toFixed(1)}% CAGR）`); }
-    else { score -= 15; factors.push(`股息下降（${data.dividendGrowth5y.toFixed(1)}% CAGR）`); }
+    if (data.dividendGrowth5y > 10) {
+      score += 15;
+      factors.push(`\u80A1\u606F\u589E\u957F\u5F3A\u52B2\uFF08${data.dividendGrowth5y.toFixed(1)}% CAGR\uFF09`);
+    } else if (data.dividendGrowth5y > 5) {
+      score += 10;
+      factors.push(`\u80A1\u606F\u589E\u957F\u826F\u597D\uFF08${data.dividendGrowth5y.toFixed(1)}% CAGR\uFF09`);
+    } else if (data.dividendGrowth5y > 0) {
+      score += 5;
+      factors.push(`\u80A1\u606F\u5C0F\u5E45\u589E\u957F\uFF08${data.dividendGrowth5y.toFixed(1)}% CAGR\uFF09`);
+    } else {
+      score -= 15;
+      factors.push(`\u80A1\u606F\u4E0B\u964D\uFF08${data.dividendGrowth5y.toFixed(1)}% CAGR\uFF09`);
+    }
   }
-
-  // 连续增长年数（±15）
   if (data.consecutiveYears !== null) {
-    if (data.consecutiveYears >= 25) { score += 15; factors.push(`股息贵族（连续${data.consecutiveYears}年增长）`); }
-    else if (data.consecutiveYears >= 10) { score += 10; factors.push(`长期稳定股息（${data.consecutiveYears}年）`); }
-    else if (data.consecutiveYears >= 5) { score += 5; factors.push(`股息稳定（${data.consecutiveYears}年）`); }
+    if (data.consecutiveYears >= 25) {
+      score += 15;
+      factors.push(`\u80A1\u606F\u8D35\u65CF\uFF08\u8FDE\u7EED${data.consecutiveYears}\u5E74\u589E\u957F\uFF09`);
+    } else if (data.consecutiveYears >= 10) {
+      score += 10;
+      factors.push(`\u957F\u671F\u7A33\u5B9A\u80A1\u606F\uFF08${data.consecutiveYears}\u5E74\uFF09`);
+    } else if (data.consecutiveYears >= 5) {
+      score += 5;
+      factors.push(`\u80A1\u606F\u7A33\u5B9A\uFF08${data.consecutiveYears}\u5E74\uFF09`);
+    }
   }
-
-  // 高收益率风险（-10）
   if (data.dividendYield !== null) {
-    if (data.dividendYield > 8) { score -= 10; factors.push(`收益率过高（${data.dividendYield.toFixed(1)}%），需核实可持续性`); }
-    else if (data.dividendYield < 1) { factors.push(`收益率偏低（${data.dividendYield.toFixed(2)}%）`); }
+    if (data.dividendYield > 8) {
+      score -= 10;
+      factors.push(`\u6536\u76CA\u7387\u8FC7\u9AD8\uFF08${data.dividendYield.toFixed(1)}%\uFF09\uFF0C\u9700\u6838\u5B9E\u53EF\u6301\u7EED\u6027`);
+    } else if (data.dividendYield < 1) {
+      factors.push(`\u6536\u76CA\u7387\u504F\u4F4E\uFF08${data.dividendYield.toFixed(2)}%\uFF09`);
+    }
   }
-
   return { score: Math.max(0, Math.min(100, score)), factors };
 }
-
-function calcIncomeRating(safetyScore: number): IncomeRating {
+function calcIncomeRating(safetyScore) {
   if (safetyScore >= 80) return "excellent";
   if (safetyScore >= 60) return "good";
   if (safetyScore >= 40) return "moderate";
   return "poor";
 }
-
-// ── 通过 finance skill 获取股息数据 ──────────────────────
-
-async function fetchDividendData(ticker: string): Promise<Record<string, any>> {
+async function fetchDividendData(ticker) {
   const zai = await ZAI.create();
-
   const completion = await zai.chat.completions.create({
     messages: [{
       role: "user",
-      content: `请查询 ${ticker} 的股息数据，只返回 JSON，包含：
-name（公司名称）, currentPrice（当前股价）,
-dividendYield（年化股息率%）, annualDividend（年度每股股息）,
-trailingEps（过去12月每股收益）,
-exDividendDate（除权日 YYYY-MM-DD 格式）,
-paymentFrequency（"monthly"/"quarterly"/"annual"，根据派息频率判断）,
-dividendHistory（近5年年度股息数组，每项含 year 和 total，从新到旧排序）,
-consecutiveYears（连续股息增长年数，整数）,
-dividendGrowth5y（近5年股息 CAGR %）。
-缺失字段填 null，不得捏造。`,
+      content: `\u8BF7\u67E5\u8BE2 ${ticker} \u7684\u80A1\u606F\u6570\u636E\uFF0C\u53EA\u8FD4\u56DE JSON\uFF0C\u5305\u542B\uFF1A
+name\uFF08\u516C\u53F8\u540D\u79F0\uFF09, currentPrice\uFF08\u5F53\u524D\u80A1\u4EF7\uFF09,
+dividendYield\uFF08\u5E74\u5316\u80A1\u606F\u7387%\uFF09, annualDividend\uFF08\u5E74\u5EA6\u6BCF\u80A1\u80A1\u606F\uFF09,
+trailingEps\uFF08\u8FC7\u53BB12\u6708\u6BCF\u80A1\u6536\u76CA\uFF09,
+exDividendDate\uFF08\u9664\u6743\u65E5 YYYY-MM-DD \u683C\u5F0F\uFF09,
+paymentFrequency\uFF08"monthly"/"quarterly"/"annual"\uFF0C\u6839\u636E\u6D3E\u606F\u9891\u7387\u5224\u65AD\uFF09,
+dividendHistory\uFF08\u8FD15\u5E74\u5E74\u5EA6\u80A1\u606F\u6570\u7EC4\uFF0C\u6BCF\u9879\u542B year \u548C total\uFF0C\u4ECE\u65B0\u5230\u65E7\u6392\u5E8F\uFF09,
+consecutiveYears\uFF08\u8FDE\u7EED\u80A1\u606F\u589E\u957F\u5E74\u6570\uFF0C\u6574\u6570\uFF09,
+dividendGrowth5y\uFF08\u8FD15\u5E74\u80A1\u606F CAGR %\uFF09\u3002
+\u7F3A\u5931\u5B57\u6BB5\u586B null\uFF0C\u4E0D\u5F97\u634F\u9020\u3002`
     }],
-    thinking: { type: "disabled" },
+    thinking: { type: "disabled" }
   });
-
   const raw = completion.choices[0]?.message?.content ?? "{}";
   return JSON.parse(raw.replace(/```json|```/g, "").trim());
 }
-
-// ── 主分析函数 ────────────────────────────────────────────
-
-export async function analyzeDividend(ticker: string): Promise<DividendAnalysis> {
+export async function analyzeDividend(ticker) {
   ticker = ticker.toUpperCase();
-
-  let raw: Record<string, any> = {};
+  let raw = {};
   try {
     raw = await fetchDividendData(ticker);
-  } catch (err: any) {
+  } catch (err) {
     return {
-      ticker, name: ticker, currentPrice: null,
-      dividendYield: null, annualDividend: null,
-      payoutRatio: null, payoutStatus: "unknown",
-      dividendGrowth5y: null, consecutiveYears: null,
-      exDividendDate: null, paymentFrequency: null,
-      safetyScore: 0, safetyFactors: [`数据获取失败：${err.message}`],
-      incomeRating: "poor", dividendHistory: [],
-      summary: `${ticker} 股息数据获取失败。`,
+      ticker,
+      name: ticker,
+      currentPrice: null,
+      dividendYield: null,
+      annualDividend: null,
+      payoutRatio: null,
+      payoutStatus: "unknown",
+      dividendGrowth5y: null,
+      consecutiveYears: null,
+      exDividendDate: null,
+      paymentFrequency: null,
+      safetyScore: 0,
+      safetyFactors: [`\u6570\u636E\u83B7\u53D6\u5931\u8D25\uFF1A${err.message}`],
+      incomeRating: "poor",
+      dividendHistory: [],
+      summary: `${ticker} \u80A1\u606F\u6570\u636E\u83B7\u53D6\u5931\u8D25\u3002`
     };
   }
-
-  // 无股息
   if (!raw.annualDividend || raw.annualDividend === 0) {
     return {
-      ticker, name: raw.name ?? ticker,
+      ticker,
+      name: raw.name ?? ticker,
       currentPrice: raw.currentPrice ?? null,
-      dividendYield: null, annualDividend: null,
-      payoutRatio: null, payoutStatus: "no_dividend",
-      dividendGrowth5y: null, consecutiveYears: null,
-      exDividendDate: null, paymentFrequency: null,
-      safetyScore: 0, safetyFactors: ["该股票不派息"],
-      incomeRating: "no_dividend", dividendHistory: [],
-      summary: `${ticker} 目前不派发股息。`,
+      dividendYield: null,
+      annualDividend: null,
+      payoutRatio: null,
+      payoutStatus: "no_dividend",
+      dividendGrowth5y: null,
+      consecutiveYears: null,
+      exDividendDate: null,
+      paymentFrequency: null,
+      safetyScore: 0,
+      safetyFactors: ["\u8BE5\u80A1\u7968\u4E0D\u6D3E\u606F"],
+      incomeRating: "no_dividend",
+      dividendHistory: [],
+      summary: `${ticker} \u76EE\u524D\u4E0D\u6D3E\u53D1\u80A1\u606F\u3002`
     };
   }
-
-  // 计算派息率
-  const payoutRatio = (raw.trailingEps && raw.trailingEps > 0 && raw.annualDividend)
-    ? parseFloat(((raw.annualDividend / raw.trailingEps) * 100).toFixed(1))
-    : null;
-
+  const payoutRatio = raw.trailingEps && raw.trailingEps > 0 && raw.annualDividend ? parseFloat((raw.annualDividend / raw.trailingEps * 100).toFixed(1)) : null;
   const payoutStatus = calcPayoutStatus(payoutRatio);
   const { score: safetyScore, factors: safetyFactors } = calcSafetyScore({
     payoutRatio,
     dividendGrowth5y: raw.dividendGrowth5y ?? null,
     consecutiveYears: raw.consecutiveYears ?? null,
-    dividendYield: raw.dividendYield ?? null,
+    dividendYield: raw.dividendYield ?? null
   });
-
   const incomeRating = calcIncomeRating(safetyScore);
-
-  // 生成摘要
-  const parts: string[] = [];
-  if (raw.dividendYield) parts.push(`收益率 ${Number(raw.dividendYield).toFixed(2)}%`);
-  if (payoutRatio) parts.push(`派息率 ${payoutRatio.toFixed(0)}%`);
-  if (raw.dividendGrowth5y) parts.push(`5年增长 ${Number(raw.dividendGrowth5y) > 0 ? "+" : ""}${Number(raw.dividendGrowth5y).toFixed(1)}%`);
-  if (raw.consecutiveYears && raw.consecutiveYears >= 5) parts.push(`连续增长 ${raw.consecutiveYears} 年`);
-
-  const ratingLabel: Record<IncomeRating, string> = {
-    excellent: "优秀", good: "良好", moderate: "一般", poor: "较差", no_dividend: "无股息",
+  const parts = [];
+  if (raw.dividendYield) parts.push(`\u6536\u76CA\u7387 ${Number(raw.dividendYield).toFixed(2)}%`);
+  if (payoutRatio) parts.push(`\u6D3E\u606F\u7387 ${payoutRatio.toFixed(0)}%`);
+  if (raw.dividendGrowth5y) parts.push(`5\u5E74\u589E\u957F ${Number(raw.dividendGrowth5y) > 0 ? "+" : ""}${Number(raw.dividendGrowth5y).toFixed(1)}%`);
+  if (raw.consecutiveYears && raw.consecutiveYears >= 5) parts.push(`\u8FDE\u7EED\u589E\u957F ${raw.consecutiveYears} \u5E74`);
+  const ratingLabel = {
+    excellent: "\u4F18\u79C0",
+    good: "\u826F\u597D",
+    moderate: "\u4E00\u822C",
+    poor: "\u8F83\u5DEE",
+    no_dividend: "\u65E0\u80A1\u606F"
   };
-
   return {
     ticker,
     name: raw.name ?? ticker,
@@ -169,55 +170,56 @@ export async function analyzeDividend(ticker: string): Promise<DividendAnalysis>
     safetyFactors,
     incomeRating,
     dividendHistory: raw.dividendHistory ?? [],
-    summary: `${ticker}（${raw.name ?? ""}）：${parts.join("，")}。评级：${ratingLabel[incomeRating]}`,
+    summary: `${ticker}\uFF08${raw.name ?? ""}\uFF09\uFF1A${parts.join("\uFF0C")}\u3002\u8BC4\u7EA7\uFF1A${ratingLabel[incomeRating]}`
   };
 }
-
-// ── 格式化输出（Markdown 仪表盘）─────────────────────────
-
-export function formatDividendMarkdown(analysis: DividendAnalysis): string {
+export function formatDividendMarkdown(analysis) {
   if (analysis.incomeRating === "no_dividend") {
-    return `### 💰 股息分析 · ${analysis.ticker}\n\n该股票目前不派发股息。`;
+    return `### \u{1F4B0} \u80A1\u606F\u5206\u6790 \xB7 ${analysis.ticker}
+
+\u8BE5\u80A1\u7968\u76EE\u524D\u4E0D\u6D3E\u53D1\u80A1\u606F\u3002`;
   }
-
-  const ratingEmoji: Record<IncomeRating, string> = {
-    excellent: "🏆", good: "✅", moderate: "⚠️", poor: "❌", no_dividend: "—",
+  const ratingEmoji = {
+    excellent: "\u{1F3C6}",
+    good: "\u2705",
+    moderate: "\u26A0\uFE0F",
+    poor: "\u274C",
+    no_dividend: "\u2014"
   };
-
-  const payoutLabel: Record<string, string> = {
-    safe: "✅ 安全", moderate: "⚠️ 适中", high: "⚠️ 偏高", unsustainable: "❌ 不可持续", unknown: "暂缺",
+  const payoutLabel = {
+    safe: "\u2705 \u5B89\u5168",
+    moderate: "\u26A0\uFE0F \u9002\u4E2D",
+    high: "\u26A0\uFE0F \u504F\u9AD8",
+    unsustainable: "\u274C \u4E0D\u53EF\u6301\u7EED",
+    unknown: "\u6682\u7F3A"
   };
+  let md = `### \u{1F4B0} \u80A1\u606F\u5206\u6790 \xB7 ${analysis.ticker}\uFF08${analysis.name}\uFF09
 
-  let md = `### 💰 股息分析 · ${analysis.ticker}（${analysis.name}）
-
-| 指标 | 数值 |
+| \u6307\u6807 | \u6570\u503C |
 |------|------|
-| 股息收益率 | ${analysis.dividendYield ? `${analysis.dividendYield}%` : "暂缺"} |
-| 年度每股股息 | ${analysis.annualDividend ? `$${analysis.annualDividend}` : "暂缺"} |
-| 派息频率 | ${analysis.paymentFrequency ?? "暂缺"} |
-| 除权日 | ${analysis.exDividendDate ?? "暂缺"} |
-| 派息率 | ${analysis.payoutRatio ? `${analysis.payoutRatio}%（${payoutLabel[analysis.payoutStatus]}）` : "暂缺"} |
-| 5年股息增长 | ${analysis.dividendGrowth5y ? `${analysis.dividendGrowth5y > 0 ? "+" : ""}${analysis.dividendGrowth5y}%` : "暂缺"} |
-| 连续增长年数 | ${analysis.consecutiveYears ?? "暂缺"} |
+| \u80A1\u606F\u6536\u76CA\u7387 | ${analysis.dividendYield ? `${analysis.dividendYield}%` : "\u6682\u7F3A"} |
+| \u5E74\u5EA6\u6BCF\u80A1\u80A1\u606F | ${analysis.annualDividend ? `$${analysis.annualDividend}` : "\u6682\u7F3A"} |
+| \u6D3E\u606F\u9891\u7387 | ${analysis.paymentFrequency ?? "\u6682\u7F3A"} |
+| \u9664\u6743\u65E5 | ${analysis.exDividendDate ?? "\u6682\u7F3A"} |
+| \u6D3E\u606F\u7387 | ${analysis.payoutRatio ? `${analysis.payoutRatio}%\uFF08${payoutLabel[analysis.payoutStatus]}\uFF09` : "\u6682\u7F3A"} |
+| 5\u5E74\u80A1\u606F\u589E\u957F | ${analysis.dividendGrowth5y ? `${analysis.dividendGrowth5y > 0 ? "+" : ""}${analysis.dividendGrowth5y}%` : "\u6682\u7F3A"} |
+| \u8FDE\u7EED\u589E\u957F\u5E74\u6570 | ${analysis.consecutiveYears ?? "\u6682\u7F3A"} |
 
-**安全评分：${analysis.safetyScore}/100　${ratingEmoji[analysis.incomeRating]} 收入评级：${analysis.incomeRating.toUpperCase()}**
+**\u5B89\u5168\u8BC4\u5206\uFF1A${analysis.safetyScore}/100\u3000${ratingEmoji[analysis.incomeRating]} \u6536\u5165\u8BC4\u7EA7\uFF1A${analysis.incomeRating.toUpperCase()}**
 
-评分依据：
+\u8BC4\u5206\u4F9D\u636E\uFF1A
 ${analysis.safetyFactors.map((f) => `- ${f}`).join("\n")}
 `;
-
   if (analysis.dividendHistory.length > 0) {
-    md += `\n近年股息历史：\n`;
-    md += analysis.dividendHistory.slice(0, 5).map((h) => `- ${h.year}年：$${h.total}`).join("\n");
+    md += `
+\u8FD1\u5E74\u80A1\u606F\u5386\u53F2\uFF1A
+`;
+    md += analysis.dividendHistory.slice(0, 5).map((h) => `- ${h.year}\u5E74\uFF1A$${h.total}`).join("\n");
   }
-
   return md;
 }
-
-// ── 批量分析 ──────────────────────────────────────────────
-
-export async function analyzeDividends(tickers: string[]): Promise<DividendAnalysis[]> {
-  const results: DividendAnalysis[] = [];
+export async function analyzeDividends(tickers) {
+  const results = [];
   for (const ticker of tickers) {
     results.push(await analyzeDividend(ticker));
     await new Promise((r) => setTimeout(r, 200));
