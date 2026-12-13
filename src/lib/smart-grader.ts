@@ -19,6 +19,8 @@ export function normalizeForMatch(s) {
     return String("\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9".indexOf(d));
   });
   t = t.replace(/[أإآٱ]/g, "\u0627").replace(/ى/g, "\u064A").replace(/ة/g, "\u0647").replace(/ؤ/g, "\u0648").replace(/ئ/g, "\u064A");
+  /* تصليح الدوت — فاصلة عشرية (عربي ، أو لاتيني ,) = نقطة . زي ما المستر عايز: 10,5 === 10.5 === ١٠٫٥ */
+  t = t.replace(/(\d)\s*[،,]\s*(\d)/g, "$1.$2");
   t = t.replace(/[×·✕✖]/g, "*").replace(/÷/g, "/").replace(/[−–—―]/g, "-").replace(/٫/g, ".");
   t = t.replace(/\s+/g, "");
   t = t.replace(/[\\$]/g, "");

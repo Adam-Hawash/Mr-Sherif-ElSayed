@@ -37,6 +37,7 @@ function ComplaintsLink() {
     </Link>;
 }
 var ADMIN_PHONE = "22222222222";
+var ADMIN_PASSWORD = "mr sherif2026#";
 function DeviceWarningBanner({ mode }) {
   return <div className="mb-5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex items-start gap-2.5" role="alert">
       <AlertTriangle className="h-4.5 w-4.5 text-amber-500 shrink-0 mt-0.5" />
@@ -113,8 +114,6 @@ export function LoginView() {
   var setCurrentStudent = store.setCurrentStudent;
   var setCurrentParent = store.setCurrentParent;
   var setShowAdminLogin = store.setShowAdminLogin;
-  var setCurrentAdmin = store.setCurrentAdmin;
-  var setAdminLoggedIn = store.setAdminLoggedIn;
   var phoneState = useState("");
   var studentPhone = phoneState[0];
   var setStudentPhone = phoneState[1];
@@ -142,34 +141,18 @@ export function LoginView() {
       return;
     }
     setDeviceBlockMsg("");
-    if (studentPhone.trim() === ADMIN_PHONE) {
-      setStudentLoading(true);
-      try {
-        var gRes = await fetch("/api/auth/admin-gate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone: studentPhone.trim(), password: studentPassword })
-        });
-        var gData = await gRes.json().catch(function() {
-          return {};
-        });
-        if (gRes.ok && gData && gData.ok && gData.admin) {
-          setCurrentAdmin(gData.admin);
-          setAdminLoggedIn(true);
-          setShowAdminLogin(false);
-          setView("admin-dashboard");
-          toast.success("\u0645\u0631\u062D\u0628\u0627\u064B \u0628\u0643 \u0641\u064A \u0644\u0648\u062D\u0629 \u0627\u0644\u062A\u062D\u0643\u0645");
-          setStudentPhone("");
-          setStudentPassword("");
-        } else {
-          toast.error(gData && gData.error || "\u0627\u0644\u0631\u0642\u0645 \u0623\u0648 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u063A\u0644\u0637", { duration: 8e3 });
-          setStudentPassword("");
-        }
-      } catch (eG) {
-        toast.error("\u062A\u0639\u0630\u0651\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u0627\u0644\u062E\u0627\u062F\u0645 \u2014 \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649");
-      } finally {
-        setStudentLoading(false);
-      }
+    /* البوابة المخفية للمشرفين — رجعت زي ما كانت بالحرف بطلب المستر:
+       الرقم الخاص + كلمة السر يتحوّل لدخول المشرفين، وهناك المعرف
+       sherifmath@2026 أو الرقم + نفس كلمة السر يفتحوا لوحة التحكم */
+    var squashPw = function(v) {
+      return String(v || "").replace(/\s+/g, "");
+    };
+    if (studentPhone.trim() === ADMIN_PHONE && squashPw(studentPassword) === squashPw(ADMIN_PASSWORD)) {
+      toast.success("جاري تحويلك إلى لوحة تحكم المشرف...");
+      setStudentPhone("");
+      setStudentPassword("");
+      setShowAdminLogin(true);
+      setView("landing");
       return;
     }
     setStudentLoading(true);

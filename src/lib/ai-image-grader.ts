@@ -95,7 +95,7 @@ export function normalizeFinalAnswer(s) {
   });
   out = out.replace(/[أإآٱ]/g, "\u0627").replace(/ى/g, "\u064A").replace(/ة/g, "\u0647").replace(/ؤ/g, "\u0648").replace(/ئ/g, "\u064A");
   out = out.replace(/٫/g, ".");
-  out = out.replace(/(\d)\s*,\s*(\d)/g, "$1.$2");
+  out = out.replace(/(\d)\s*[،,]\s*(\d)/g, "$1.$2");
   var supMap = { "\u2070": "0", "\xB9": "1", "\xB2": "2", "\xB3": "3", "\u2074": "4", "\u2075": "5", "\u2076": "6", "\u2077": "7", "\u2078": "8", "\u2079": "9" };
   out = out.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, function(m) {
     var r = "^";

@@ -3,12 +3,43 @@ import { db } from "@/lib/db";
 export const runtime = "nodejs";
 var strikeLog = {};
 var auditTableChecked = false;
+var banTableChecked = false;
 async function ensureAuditLog() {
   if (auditTableChecked) return;
   auditTableChecked = true;
   try {
     await db.$executeRawUnsafe(
       "CREATE TABLE IF NOT EXISTS AuditLog (id TEXT PRIMARY KEY, actor TEXT DEFAULT '', actorId TEXT DEFAULT '', action TEXT DEFAULT '', target TEXT DEFAULT '', ip TEXT DEFAULT '', details TEXT DEFAULT '', createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+    );
+  } catch (e) {
+  }
+}
+async function ensureDeviceBanTable() {
+  if (banTableChecked) return;
+  banTableChecked = true;
+  try {
+    await db.$executeRawUnsafe(
+      "CREATE TABLE IF NOT EXISTS DeviceBan (id TEXT PRIMARY KEY, deviceId TEXT DEFAULT '', deviceFp TEXT DEFAULT '', reason TEXT DEFAULT '', createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+    );
+  } catch (e) {
+  }
+}
+async function insertDeviceBan(identity, reason) {
+  var idv = String(identity || "").slice(0, 160);
+  if (!idv) return;
+  try {
+    var exists = await db.$queryRawUnsafe(
+      "SELECT id FROM DeviceBan WHERE deviceId = ? OR deviceFp = ? LIMIT 1",
+      idv,
+      idv
+    );
+    if (exists && exists.length) return;
+    await db.$executeRawUnsafe(
+      "INSERT INTO DeviceBan (id, deviceId, deviceFp, reason, createdAt) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)",
+      require("node:crypto").randomBytes(16).toString("hex"),
+      idv,
+      idv,
+      String(reason || "devtools").slice(0, 60)
     );
   } catch (e) {
   }
@@ -49,6 +80,27 @@ export async function POST(request) {
     }
     var studentId = String(body.studentId || "");
     var offense = Number(body.offense || 0);
+    var sentPre = [];
+    try {
+      if (body.deviceId) sentPre.push(String(body.deviceId));
+      if (Array.isArray(body.candidates)) {
+        for (var i0 = 0; i0 < body.candidates.length; i0++) {
+          if (body.candidates[i0]) sentPre.push(String(body.candidates[i0]));
+        }
+      }
+    } catch (ePre) {
+    }
+    sentPre = sentPre.filter(function (x, idx) {
+      return x && sentPre.indexOf(x) === idx;
+    });
+    /* المخالفة التانية = حظر الجهاز على السيرفر في كل الأحوال — بالطالب
+       أو من غيره (الشاشة السودة الدائمة مش محتاجة حساب) */
+    if (offense === 2 && sentPre.length) {
+      await ensureDeviceBanTable();
+      for (var d0 = 0; d0 < sentPre.length; d0++) {
+        await insertDeviceBan(sentPre[d0], "devtools");
+      }
+    }
     if (!studentId || studentId.indexOf("temp-") === 0) {
       return NextResponse.json({ ok: true, deleted: false });
     }
@@ -59,16 +111,7 @@ export async function POST(request) {
       student = null;
     }
     if (!student) return NextResponse.json({ ok: true, deleted: false });
-    var sent = [];
-    try {
-      if (body.deviceId) sent.push(String(body.deviceId));
-      if (Array.isArray(body.candidates)) {
-        for (var i = 0; i < body.candidates.length; i++) {
-          if (body.candidates[i]) sent.push(String(body.candidates[i]));
-        }
-      }
-    } catch (e) {
-    }
+    var sent = sentPre;
     var owned = [student.deviceId, student.deviceFp, student.creationDeviceId, student.creationDeviceFp].filter(Boolean).map(function(x) {
       return String(x);
     });
@@ -110,13 +153,20 @@ export async function POST(request) {
       );
     } catch (e) {
     }
+    /* حظر الجهاز نفسه على السيرفر — الشاشة السودة الدائمة حتى لو مسح الطالب
+       بيانات المتصفح (طلب المستر الحرفي: «كل ما يفتح المنصة من على الجهاز
+       يجي له الشاشة السودة») */
+    await ensureDeviceBanTable();
+    for (var d = 0; d < sent.length; d++) {
+      await insertDeviceBan(sent[d], "devtools");
+    }
     try {
       await db.$executeRawUnsafe(
         "INSERT INTO AuditLog (id, actor, actorId, action, target, ip, details, createdAt) VALUES (?, 'guard', ?, 'devtools_device_banned', '', ?, ?, CURRENT_TIMESTAMP)",
         require("node:crypto").randomBytes(16).toString("hex"),
         String(studentId).slice(0, 64),
         ip.slice(0, 60),
-        "second devtools strike \u2014 account banned (reversible by admin), device black screen".slice(0, 500)
+        "second devtools strike — account banned (reversible by admin), device black screen".slice(0, 500)
       );
     } catch (eA2) {
     }
