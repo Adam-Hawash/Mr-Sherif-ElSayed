@@ -2,6 +2,7 @@
 // eslint-disable-next-line @next/next/no-img-element
 "use client";
 import { useAppStore } from "@/stores/app-store";
+import { getMyPhone } from "@/lib/my-identity";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -209,16 +210,16 @@ function StudentPortalInner() {
           fetch(`/api/homework?grade=${encodeURIComponent(grade)}&pageSize=50&studentId=${encodeURIComponent(studentId)}`).then((r) => r.json()),
           fetch(`/api/exams?grade=${encodeURIComponent(grade)}&pageSize=50&studentId=${encodeURIComponent(studentId)}`).then((r) => r.json()),
           fetch(`/api/announcements?grade=${encodeURIComponent(grade)}&pageSize=10`).then((r) => r.json()),
-          fetch(`/api/exam-results?studentId=${studentId}`).then(function(r) {
+          fetch(`/api/exam-results?studentId=${studentId}&phone=${encodeURIComponent(currentStudent?.phone || "")}`).then(function(r) {
             return r.ok ? r.json() : { results: [], _fetchFailed: true };
           }).catch(function() {
             return { results: [], _fetchFailed: true };
           }),
-          fetch(`/api/activities?studentId=${studentId}&action=watched_video&pageSize=200`).then((r) => r.json()),
-          fetch(`/api/payments?studentId=${studentId}&status=approved&pageSize=200`).then((r) => r.json()),
-          fetch(`/api/video-access?studentId=${studentId}`).then((r) => r.json()).catch(() => ({ accesses: [] })),
-          fetch(`/api/video-progress?studentId=${studentId}`).then((r) => r.json()).catch(() => ({ progress: [] })),
-          fetch(`/api/homework-results?studentId=${studentId}`).then((r) => r.json()).catch(() => ({ results: [] }))
+          fetch(`/api/activities?studentId=${studentId}&action=watched_video&pageSize=200&phone=${encodeURIComponent(currentStudent?.phone || "")}`).then((r) => r.json()),
+          fetch(`/api/payments?studentId=${studentId}&phone=${encodeURIComponent(currentStudent?.phone || "")}&status=approved&pageSize=200`).then((r) => r.json()),
+          fetch(`/api/video-access?studentId=${studentId}&phone=${encodeURIComponent(currentStudent?.phone || "")}`).then((r) => r.json()).catch(() => ({ accesses: [] })),
+          fetch(`/api/video-progress?studentId=${studentId}&phone=${encodeURIComponent(currentStudent?.phone || "")}`).then((r) => r.json()).catch(() => ({ progress: [] })),
+          fetch(`/api/homework-results?studentId=${studentId}&phone=${encodeURIComponent(currentStudent?.phone || "")}`).then((r) => r.json()).catch(() => ({ results: [] }))
         ]);
         if (cancelled) return;
         const videos = videosRes.videos || [];
@@ -668,7 +669,7 @@ function VideosTab({ videos, watchedIds, approvedVideoIds, studentId, grade, vid
         }).catch(function() {
           return null;
         }),
-        fetch("/api/video-access?studentId=" + studentId).then(function(r) {
+        fetch("/api/video-access?studentId=" + studentId + "&phone=" + encodeURIComponent(studentPhone || "")).then(function(r) {
           return r.ok ? r.json() : null;
         }).catch(function() {
           return null;
@@ -804,7 +805,7 @@ function VideosTab({ videos, watchedIds, approvedVideoIds, studentId, grade, vid
     return String(h) + ":" + text.length;
   };
   const requestTicket = (video) => {
-    fetch("/api/video-ticket?videoId=" + video.id + "&studentId=" + encodeURIComponent(studentId || "")).then(function(r) {
+    fetch("/api/video-ticket?videoId=" + video.id + "&studentId=" + encodeURIComponent(studentId || "") + "&phone=" + encodeURIComponent(getMyPhone())).then(function(r) {
       return r.json().then(function(d) {
         return { status: r.status, ok: r.ok, d };
       });
@@ -1150,7 +1151,7 @@ function VideosTab({ videos, watchedIds, approvedVideoIds, studentId, grade, vid
       var vid = activeLessonVideo.id;
       setActiveLessonVideo(null);
       if (!studentId) return;
-      fetch("/api/video-progress?studentId=" + studentId + "&videoId=" + vid).then(function(r) {
+      fetch("/api/video-progress?studentId=" + studentId + "&videoId=" + vid + "&phone=" + encodeURIComponent(getMyPhone())).then(function(r) {
         return r.json();
       }).then(function(d) {
         var row = (d.progress || [])[0];
@@ -1613,7 +1614,7 @@ function HomeworkTab({ homework, studentId, completedHwIds, onHwSubmitted }) {
         return;
       }
       try {
-        var r = await fetch("/api/homework/result/" + resultId);
+        var r = await fetch("/api/homework/result/" + resultId + "?phone=" + encodeURIComponent(getMyPhone()));
         var d = await r.json();
         if (d && d.ok && d.result && d.result.gradingDone) {
           clearInterval(hwPollTimers.current[hwId]);
@@ -1646,7 +1647,7 @@ function HomeworkTab({ homework, studentId, completedHwIds, onHwSubmitted }) {
     var retryTimer = null;
     setHwResultsLoaded(false);
     var loadOnce = function(isRetry) {
-      fetch("/api/homework-results?studentId=" + studentId).then(function(r) {
+      fetch("/api/homework-results?studentId=" + studentId + "&phone=" + encodeURIComponent(getMyPhone())).then(function(r) {
         return r.json();
       }).then(function(data) {
         if (cancelled) return;
@@ -1685,7 +1686,7 @@ function HomeworkTab({ homework, studentId, completedHwIds, onHwSubmitted }) {
     var resultId = res && res.resultId;
     if (!resultId) return true;
     try {
-      var r = await fetch("/api/homework/result/" + resultId);
+      var r = await fetch("/api/homework/result/" + resultId + "?phone=" + encodeURIComponent(getMyPhone()));
       var d = await r.json();
       if (d && d.ok && d.result) {
         if (d.result.writingAnswers && d.result.writingAnswers.length > 0) {
@@ -2512,7 +2513,7 @@ function HomeworkTab({ homework, studentId, completedHwIds, onHwSubmitted }) {
         var checkData = null;
         for (var hwAttempt = 0; hwAttempt < 2; hwAttempt++) {
           try {
-            var hwChkRes = await fetch("/api/homework-results?studentId=" + encodeURIComponent(studentId) + "&homeworkId=" + encodeURIComponent(hw.id));
+            var hwChkRes = await fetch("/api/homework-results?studentId=" + encodeURIComponent(studentId) + "&homeworkId=" + encodeURIComponent(hw.id) + "&phone=" + encodeURIComponent(getMyPhone()));
             var hwChkData = await hwChkRes.json();
             if (hwChkData && Array.isArray(hwChkData.results)) {
               checkData = hwChkData;
@@ -3447,7 +3448,7 @@ function ExamsTab({ exams, results, completedExamIds, onExamSubmitted, studentId
       }
     } catch (e) {
       try {
-        var verifyRes = await fetch("/api/exam-results?studentId=" + encodeURIComponent(studentId) + "&examId=" + encodeURIComponent(examIdLocal));
+        var verifyRes = await fetch("/api/exam-results?studentId=" + encodeURIComponent(studentId) + "&examId=" + encodeURIComponent(examIdLocal) + "&phone=" + encodeURIComponent(getMyPhone()));
         var verifyData = await verifyRes.json();
         var vResults = Array.isArray(verifyData) ? verifyData : verifyData.results || [];
         var landed = vResults.some(function(r) {
@@ -3479,7 +3480,7 @@ function ExamsTab({ exams, results, completedExamIds, onExamSubmitted, studentId
     var examCheckData = null;
     for (var exChkAttempt = 0; exChkAttempt < 2; exChkAttempt++) {
       try {
-        var checkRes = await fetch("/api/exam-results?studentId=" + studentId + "&examId=" + exam.id);
+        var checkRes = await fetch("/api/exam-results?studentId=" + studentId + "&examId=" + exam.id + "&phone=" + encodeURIComponent(getMyPhone()));
         var checkData = await checkRes.json();
         if (checkData && Array.isArray(checkData.results)) {
           examCheckData = checkData;
@@ -3611,7 +3612,7 @@ function ExamsTab({ exams, results, completedExamIds, onExamSubmitted, studentId
     examReviewBusyRef.current = true;
     setExamReviewRefreshing(true);
     try {
-      var r = await fetch("/api/exam-results?studentId=" + encodeURIComponent(studentId) + "&examId=" + encodeURIComponent(submittedExamId));
+      var r = await fetch("/api/exam-results?studentId=" + encodeURIComponent(studentId) + "&examId=" + encodeURIComponent(submittedExamId) + "&phone=" + encodeURIComponent(getMyPhone()));
       var d = await r.json();
       var raw = null;
       if (d && Array.isArray(d.results) && d.results.length > 0) raw = d.results[0];

@@ -1,4 +1,5 @@
 "use client";
+import { getMyPhone } from "@/lib/my-identity";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -44,7 +45,7 @@ export function ExamResultViewer({
   const refresh = useCallback(function() {
     if (!studentId || !examId) return;
     setRefreshing(true);
-    fetch("/api/exam-results?studentId=" + encodeURIComponent(studentId) + "&examId=" + encodeURIComponent(examId)).then(function(r) {
+    fetch("/api/exam-results?studentId=" + encodeURIComponent(studentId) + "&examId=" + encodeURIComponent(examId) + "&phone=" + encodeURIComponent(getMyPhone())).then(function(r) {
       return r.ok ? r.json() : { results: [] };
     }).then(function(d) {
       var rr = d && Array.isArray(d.results) && d.results.length > 0 ? d.results[0] : null;

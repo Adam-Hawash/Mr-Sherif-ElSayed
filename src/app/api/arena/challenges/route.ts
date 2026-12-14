@@ -8,17 +8,17 @@ function youTubeIdOf(url) {
   var m = String(url || "").match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/|live\/))([\w-]{11})/);
   return m ? m[1] : null;
 }
-function playableVideoUrl(rawUrl, videoType, requesterId) {
+async function playableVideoUrl(rawUrl, videoType, requesterId) {
   if (!rawUrl) return "";
   if (videoType === "file") {
     var mid = mediaIdFromPath(rawUrl);
     if (!mid) return "";
     var req = String(requesterId || "anon");
-    return "/api/files/" + mid + "?token=" + signVideoToken(mid, req) + "&req=" + encodeURIComponent(req);
+    return "/api/files/" + mid + "?token=" + (await signVideoToken(mid, req)) + "&req=" + encodeURIComponent(req);
   }
   return rawUrl;
 }
-function mapChallenge(c, includeAnswer, requesterId) {
+async function mapChallenge(c, includeAnswer, requesterId) {
   var options = [];
   try {
     options = JSON.parse(String(c.options || "[]"));
@@ -39,7 +39,7 @@ function mapChallenge(c, includeAnswer, requesterId) {
   };
   if (includeAnswer) out.correctIndex = Number(c.correctIndex || 0);
   var vType = String(c.videoType || "");
-  var vUrl = playableVideoUrl(String(c.videoUrl || ""), vType, requesterId || "anon");
+  var vUrl = await playableVideoUrl(String(c.videoUrl || ""), vType, requesterId || "anon");
   if (vUrl) {
     out.videoUrl = vUrl;
     out.videoType = vType;
@@ -55,7 +55,7 @@ export async function GET(request) {
     var active = null;
     var history = [];
     for (var i = 0; i < (rows || []).length; i++) {
-      var mapped = mapChallenge(rows[i], false, studentId);
+      var mapped = await mapChallenge(rows[i], false, studentId);
       if (!active && mapped.active) active = mapped;
       if (mapped.id !== (active && active.id)) history.push({
         id: mapped.id,

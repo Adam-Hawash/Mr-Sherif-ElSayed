@@ -1,5 +1,6 @@
 // eslint-disable-next-line @next/next/no-img-element
 "use client";
+import { getMyPhone } from "@/lib/my-identity";
 import { useEffect, useRef, useState } from "react";
 import { X, Loader2, ShieldCheck } from "lucide-react";
 import { notifyVideoOpened, notifyVideoClosed } from "@/lib/video-guard-events";
@@ -186,7 +187,7 @@ export function SecurePlayerModal({
         setResume(0);
       }
     }, 3500);
-    fetch("/api/video-progress?studentId=" + encodeURIComponent(studentId) + "&videoId=" + encodeURIComponent(videoId)).then(function(r) {
+    fetch("/api/video-progress?studentId=" + encodeURIComponent(studentId) + "&videoId=" + encodeURIComponent(videoId) + "&phone=" + encodeURIComponent(getMyPhone())).then(function(r) {
       return r.json();
     }).then(function(d) {
       if (!alive || settled) return;
@@ -217,7 +218,7 @@ export function SecurePlayerModal({
         fetch("/api/video-progress", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ studentId, videoId, watchedSeconds: 999999, totalSeconds: 1 })
+          body: JSON.stringify({ studentId, videoId, phone: getMyPhone(), watchedSeconds: 999999, totalSeconds: 1 })
         }).catch(function() {
         });
         if (onWatchRef.current) onWatchRef.current();
@@ -225,7 +226,7 @@ export function SecurePlayerModal({
         fetch("/api/video-progress", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ studentId, videoId, watchedSeconds: d.cur, totalSeconds: d.dur || 0 })
+          body: JSON.stringify({ studentId, videoId, phone: getMyPhone(), watchedSeconds: d.cur, totalSeconds: d.dur || 0 })
         }).catch(function() {
         });
       }

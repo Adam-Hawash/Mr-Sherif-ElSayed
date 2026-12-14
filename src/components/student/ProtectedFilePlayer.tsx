@@ -1,5 +1,6 @@
 // eslint-disable-next-line react-hooks/exhaustive-deps
 "use client";
+import { getMyPhone } from "@/lib/my-identity";
 import { useState, useEffect, useRef } from "react";
 import { Maximize, Minimize, Settings } from "lucide-react";
 import { VideoWatermark } from "@/components/student/VideoWatermark";
@@ -121,7 +122,7 @@ export function ProtectedFilePlayer({
     fetch("/api/video-progress", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ studentId, videoId, watchedSeconds: seconds, totalSeconds: total || 1 })
+      body: JSON.stringify({ studentId, videoId, phone: getMyPhone(), watchedSeconds: seconds, totalSeconds: total || 1 })
     }).catch(function() {
     });
   };

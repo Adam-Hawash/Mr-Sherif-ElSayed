@@ -36,8 +36,8 @@ function ComplaintsLink() {
       {T("\u0642\u0633\u0645 \u0627\u0644\u0634\u0643\u0627\u0648\u064A", "Complaints Section")}
     </Link>;
 }
-var ADMIN_PHONE = "22222222222";
-var ADMIN_PASSWORD = "mr sherif2026#";
+/* التحصين v3: بيانات بوابة المشرفين مش في المتصفح — الفحص على السيرفر
+   عبر /api/admin/gate (العميل بيبعت الرقم والكلمة وبياخد ok/401) */
 function DeviceWarningBanner({ mode }) {
   return <div className="mb-5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex items-start gap-2.5" role="alert">
       <AlertTriangle className="h-4.5 w-4.5 text-amber-500 shrink-0 mt-0.5" />
@@ -142,18 +142,29 @@ export function LoginView() {
     }
     setDeviceBlockMsg("");
     /* البوابة المخفية للمشرفين — رجعت زي ما كانت بالحرف بطلب المستر:
-       الرقم الخاص + كلمة السر يتحوّل لدخول المشرفين، وهناك المعرف
-       sherifmath@2026 أو الرقم + نفس كلمة السر يفتحوا لوحة التحكم */
-    var squashPw = function(v) {
+       الرقم الخاص + كلمة السر يفتحوا صفحة دخول المشرفين (بالإيميل/المعرّف)،
+       وهناك البيانات التانية يفتحوا لوحة التحكم — خطوتين زي ما كانت من الأول
+       الفحص بقى على السيرفر (كلمة السر مش في كود المتصفح) */
+    var squashPw = function (v) {
       return String(v || "").replace(/\s+/g, "");
     };
-    if (studentPhone.trim() === ADMIN_PHONE && squashPw(studentPassword) === squashPw(ADMIN_PASSWORD)) {
-      toast.success("جاري تحويلك إلى لوحة تحكم المشرف...");
-      setStudentPhone("");
-      setStudentPassword("");
-      setShowAdminLogin(true);
-      setView("landing");
-      return;
+    if (studentPhone.trim() && squashPw(studentPassword)) {
+      try {
+        var gateRes = await fetch("/api/admin/gate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: studentPhone.trim(), password: studentPassword })
+        });
+        if (gateRes.ok) {
+          toast.success("جاري تحويلك إلى لوحة تحكم المشرف...");
+          setStudentPhone("");
+          setStudentPassword("");
+          setShowAdminLogin(true);
+          setView("landing");
+          return;
+        }
+      } catch (gateErr) {
+      }
     }
     setStudentLoading(true);
     try {
@@ -161,7 +172,14 @@ export function LoginView() {
       var loginTimeout = setTimeout(function() {
         loginController.abort();
       }, 25e3);
-      var res = await fetch("/api/students?phone=" + encodeURIComponent(studentPhone.trim()) + "&password=" + encodeURIComponent(normPasswordInput(studentPassword)) + "&deviceId=" + encodeURIComponent(getDeviceId()) + "&deviceIds=" + encodeURIComponent(JSON.stringify(getDeviceCandidates())) + "&deviceTraits=" + encodeURIComponent(JSON.stringify(getDeviceTraits())) + "&deviceType=" + encodeURIComponent(getDeviceType()), { signal: loginController.signal, cache: "no-store" });
+      /* التحصين v3: الدخول بقى POST — كلمة السر في الـ body مش في الرابط */
+      var res = await fetch("/api/students/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: loginController.signal,
+        cache: "no-store",
+        body: JSON.stringify({ phone: studentPhone.trim(), password: normPasswordInput(studentPassword), deviceId: getDeviceId(), deviceIds: getDeviceCandidates(), deviceTraits: JSON.stringify(getDeviceTraits()), deviceType: getDeviceType() })
+      });
       clearTimeout(loginTimeout);
       var data = await res.json();
       if (res.status === 403 && data.deviceBlocked) {
@@ -381,7 +399,13 @@ export function RegisterView() {
         var newStu = data && data.student;
         if (newStu && (newStu.status === "approved" || newStu.status === "paid")) {
           try {
-            var autoRes = await fetch("/api/students?phone=" + encodeURIComponent(phone.trim()) + "&password=" + encodeURIComponent(normPasswordInput(password)) + "&deviceId=" + encodeURIComponent(getDeviceId()) + "&deviceIds=" + encodeURIComponent(JSON.stringify(getDeviceCandidates())) + "&deviceTraits=" + encodeURIComponent(JSON.stringify(getDeviceTraits())) + "&deviceType=" + encodeURIComponent(getDeviceType()), { cache: "no-store" });
+            /* التحصين v3: الدخول التلقائي بعد التسجيل بقى POST برضه */
+            var autoRes = await fetch("/api/students/login", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              cache: "no-store",
+              body: JSON.stringify({ phone: phone.trim(), password: normPasswordInput(password), deviceId: getDeviceId(), deviceIds: getDeviceCandidates(), deviceTraits: JSON.stringify(getDeviceTraits()), deviceType: getDeviceType() })
+            });
             var autoData = await autoRes.json();
             var autoList = autoData && autoData.students || [];
             var autoStudent = null;

@@ -52,10 +52,11 @@ export function middleware(req) {
   var admin = hasAdmin(req);
   if (!admin) {
     if (p === "/api/users" || p.indexOf("/api/users/") === 0) return forbidden();
-    if ((p === "/api/admin" || p.indexOf("/api/admin/") === 0) && p !== "/api/admin/login") return forbidden();
+    if ((p === "/api/admin" || p.indexOf("/api/admin/") === 0) && p !== "/api/admin/login" && p !== "/api/admin/gate") return forbidden();
     if (p === "/api/students" && (m === "GET" || m === "HEAD") && !req.nextUrl.searchParams.has("phone")) return forbidden();
+    if (p === "/api/students/login" && m !== "POST") return forbidden();
     if (p === "/api/students/analytics") return forbidden();
-    if (p.indexOf("/api/students/") === 0 && p !== "/api/students/track-login") return forbidden();
+    if (p.indexOf("/api/students/") === 0 && p !== "/api/students/track-login" && p !== "/api/students/login") return forbidden();
     if (p === "/api/video-progress/admin") return forbidden();
     if (p === "/api/video-access/grant") return forbidden();
     if (p === "/api/stats") return forbidden();

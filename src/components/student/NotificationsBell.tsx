@@ -1,4 +1,5 @@
 "use client";
+import { getMyPhone } from "@/lib/my-identity";
 import * as React from "react";
 import { Bell, CheckCheck, X } from "lucide-react";
 import { toast } from "sonner";
@@ -19,7 +20,7 @@ export function NotificationsBell({ studentId }) {
   var load = React.useCallback(async function() {
     if (!studentId) return;
     try {
-      var res = await fetch("/api/notifications?studentId=" + encodeURIComponent(studentId), { cache: "no-store" });
+      var res = await fetch("/api/notifications?studentId=" + encodeURIComponent(studentId) + "&phone=" + encodeURIComponent(getMyPhone()), { cache: "no-store" });
       var json = await res.json();
       if (res.ok) {
         setItems(json.notifications || []);
@@ -59,7 +60,7 @@ export function NotificationsBell({ studentId }) {
       await fetch("/api/notifications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId, action: "read-all" })
+        body: JSON.stringify({ studentId, phone: getMyPhone(), action: "read-all" })
       });
       setItems(function(prev) {
         return prev.map(function(n) {

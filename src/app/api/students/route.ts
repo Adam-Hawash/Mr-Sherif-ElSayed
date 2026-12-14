@@ -481,16 +481,17 @@ export async function POST(request) {
     var name = body.name || "";
     var phone = body.phone || "";
     var grade = body.grade || "";
-    var status = body.status || "";
+    /* التحصين v3 (mass-assignment): الحالة بتتقرر من إعدادات المنصة على
+       السيرفر بس — أي status مجايي من العميل بيتاهمل تمامًا، عشان
+       مفيش حد يقدر يعمل حساب معتمد من عنده */
+    var status = "";
     var autoApproved = false;
-    if (!status) {
-      try {
-        var autoRows = await db.$queryRawUnsafe("SELECT value FROM SiteConfig WHERE key = 'student_auto_approve' LIMIT 1");
-        var autoOn = !(autoRows && autoRows.length && String(autoRows[0] && autoRows[0].value) === "0");
-        status = autoOn ? "approved" : "pending";
-      } catch (eCfg) {
-        status = "approved";
-      }
+    try {
+      var autoRows = await db.$queryRawUnsafe("SELECT value FROM SiteConfig WHERE key = 'student_auto_approve' LIMIT 1");
+      var autoOn = !(autoRows && autoRows.length && String(autoRows[0] && autoRows[0].value) === "0");
+      status = autoOn ? "approved" : "pending";
+    } catch (eCfg) {
+      status = "approved";
     }
     autoApproved = status === "approved";
     var parentName = body.parentName || body.fatherName || "";
@@ -545,7 +546,9 @@ export async function POST(request) {
           status,
           parentName,
           parentPhone,
-          password,
+          /* التحصين v3: كلمة السر بتتخزن متشفرة (bcrypt) من أول تسجيل —
+             مش نص صريح مستنى أول دخول */
+          password: hashPassword(password),
           deviceId,
           deviceFp,
           deviceTraits,

@@ -1,10 +1,26 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { isOwnedStudent } from "@/lib/ownership";
 export async function GET(request) {
   try {
+    /* التحصين v3 (الملكية): تقدم المشاهدة بيانات خاصة — بيتفتح بملكية
+       مؤكدة (رقم مطابق لسجل الطالب) أو جلسة أدمن، مش بأي studentId يتيجي */
     const studentId = request.nextUrl.searchParams.get("studentId");
     if (!studentId) return NextResponse.json({ error: "studentId required" }, { status: 400 });
     const videoId = request.nextUrl.searchParams.get("videoId");
+    const phone = request.nextUrl.searchParams.get("phone") || "";
+    var owned = false;
+    try {
+      owned = await isOwnedStudent(studentId, phone);
+    } catch (eO) {
+      owned = false;
+    }
+    if (!owned) {
+      return NextResponse.json(
+        { error: "غير مصرح — تأكد إنك بتفتح بياناتك بنفسك" },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
     const progress = await db.videoProgress.findMany({
       where: videoId ? { studentId, videoId } : { studentId },
       orderBy: { lastWatchedAt: "desc" }
@@ -21,7 +37,7 @@ export async function GET(request) {
         });
       }
     }
-    return NextResponse.json({ progress });
+    return NextResponse.json({ progress }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Video progress fetch error:", error);
     return NextResponse.json({ error: "Failed to fetch progress" }, { status: 500 });
@@ -29,9 +45,25 @@ export async function GET(request) {
 }
 export async function POST(request) {
   try {
-    const { studentId, videoId, watchedSeconds, totalSeconds } = await request.json();
+    const body = await request.json();
+    const studentId = body.studentId;
+    const videoId = body.videoId;
+    const watchedSeconds = body.watchedSeconds;
+    const totalSeconds = body.totalSeconds;
     if (!studentId || !videoId) {
       return NextResponse.json({ error: "studentId and videoId required" }, { status: 400 });
+    }
+    var ownedPost = false;
+    try {
+      ownedPost = await isOwnedStudent(studentId, body.phone || "");
+    } catch (eO) {
+      ownedPost = false;
+    }
+    if (!ownedPost) {
+      return NextResponse.json(
+        { error: "غير مصرح — تأكد إنك بتفتح بياناتك بنفسك" },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
     }
     var safeTotal = Math.max(Number(totalSeconds) || 0, 0);
     var safeWatched = Math.max(Number(watchedSeconds) || 0, 0);
@@ -74,7 +106,7 @@ export async function POST(request) {
         completed
       }
     });
-    return NextResponse.json({ progress, completed });
+    return NextResponse.json({ progress, completed }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Video progress save error:", error);
     return NextResponse.json({ error: "Failed to save progress" }, { status: 500 });

@@ -17,7 +17,10 @@ var DEFAULT_EMAIL_ALIASES = [
   "شريف2026",
 ];
 var ADMIN_NAME = "Mr Sherif Elsayed";
-var ADMIN_PHONE_ALIAS = "22222222222";
+/* التحصين v3: رقم تليفون الأدمن بقى قابل للتغيير من الاستضافة —
+   ADMIN_PHONE في فيرقل بيقبله كمعرّف دخول إضافي (بالخطوة الأولى
+   والثانية) — ومن غيره الرقم الأصلي شغال زي ما هو */
+var ADMIN_PHONE_ALIAS = String(process.env.ADMIN_PHONE || "").trim() || "22222222222";
 var failLog = {};
 var FAIL_WINDOW = 10 * 60 * 1e3;
 var FAIL_MAX = 6;
@@ -91,7 +94,7 @@ export async function POST(request) {
       loggedIn = true;
     } else {
       if (!admin) {
-        var emailOkEmpty = cleanEmail === squash(DEFAULT_EMAIL) || cleanEmail === ADMIN_PHONE_ALIAS;
+        var emailOkEmpty = cleanEmail === squash(DEFAULT_EMAIL) || cleanEmail === squash(ADMIN_PHONE_ALIAS);
         if (!emailOkEmpty || cleanPassword !== squash(DEFAULT_PASSWORD)) {
           return deny();
         }
@@ -111,7 +114,7 @@ export async function POST(request) {
         }
         if (!pwOk && !looksHashed(storedPw)) pwOk = cleanPassword === squash(storedPw);
         var matchesStored = cleanEmail === squash(admin.email) && pwOk;
-        var matchesPhone = cleanEmail === ADMIN_PHONE_ALIAS && (pwOk || cleanPassword === squash(DEFAULT_PASSWORD));
+        var matchesPhone = cleanEmail === squash(ADMIN_PHONE_ALIAS) && (pwOk || cleanPassword === squash(DEFAULT_PASSWORD));
         /* البيانات الأصلية بتفضل مقبولة دايمًا زي ما كانت في الأول —
            الإيميل sherifmath@2026 أو «شريف@2026» وكلمة السر الأصلية —
            حتى لو صف الأدمن في القاعدة قديم بايظ (ده اللي كان ممنع

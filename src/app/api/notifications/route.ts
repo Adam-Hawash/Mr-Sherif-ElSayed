@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { after } from "next/server";
 import { sweepAssignmentNotifications } from "@/lib/assignment-notify";
 import { resolveParentPushIcon } from "@/lib/parent-notify";
+import { isOwnedStudent } from "@/lib/ownership";
 async function ensureTable() {
   try {
     await db.$executeRawUnsafe("CREATE TABLE IF NOT EXISTS Notification (id TEXT PRIMARY KEY, studentId TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'general', title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', read INTEGER NOT NULL DEFAULT 0, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)");
@@ -18,6 +19,19 @@ export async function GET(request) {
   try {
     var studentId = new URL(request.url).searchParams.get("studentId") || "";
     if (!studentId) return NextResponse.json({ notifications: [], unreadCount: 0 });
+    /* التحصين v3 (الملكية): إشعارات الطالب بيانات خاصة — بيلكى لازم هوية مؤكدة */
+    var ownedNotif = false;
+    try {
+      ownedNotif = await isOwnedStudent(studentId, new URL(request.url).searchParams.get("phone") || "");
+    } catch (eO) {
+      ownedNotif = false;
+    }
+    if (!ownedNotif) {
+      return NextResponse.json(
+        { error: "غير مصرح", notifications: [], unreadCount: 0 },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
     await ensureTable();
     try {
       after(async function() {
@@ -68,6 +82,16 @@ export async function POST(request) {
     var studentId = String(body.studentId || "");
     var action = String(body.action || "");
     if (!studentId) return NextResponse.json({ ok: false });
+    /* التحصين v3 (الملكية): تعليم الإشعارات مقروء — بنفس قاعدة الملكية */
+    var ownedNotifPost = false;
+    try {
+      ownedNotifPost = await isOwnedStudent(studentId, body.phone || "");
+    } catch (eO) {
+      ownedNotifPost = false;
+    }
+    if (!ownedNotifPost) {
+      return NextResponse.json({ ok: false, error: "غير مصرح" }, { status: 403 });
+    }
     await ensureTable();
     if (action === "read-all") {
       await db.$executeRawUnsafe("UPDATE Notification SET read = 1, updatedAt = CURRENT_TIMESTAMP WHERE studentId = ?", studentId);

@@ -1,6 +1,7 @@
 // eslint-disable-next-line react-hooks/exhaustive-deps
 // eslint-disable-next-line @next/next/no-img-element
 "use client";
+import { getMyPhone } from "@/lib/my-identity";
 import { useState, useEffect, useRef } from "react";
 import { Maximize, Minimize, X, Settings, Check } from "lucide-react";
 import { VideoWatermark } from "@/components/student/VideoWatermark";
@@ -517,7 +518,7 @@ export function ProtectedYouTubePlayer({
             }
             applyQuality(selectedQualityRef.current);
             if (studentId && videoId) {
-              fetch("/api/video-progress?studentId=" + encodeURIComponent(studentId) + "&videoId=" + encodeURIComponent(videoId)).then(function(r) {
+              fetch("/api/video-progress?studentId=" + encodeURIComponent(studentId) + "&videoId=" + encodeURIComponent(videoId) + "&phone=" + encodeURIComponent(getMyPhone())).then(function(r) {
                 return r.ok ? r.json() : null;
               }).then(function(data) {
                 if (cancelled) return;
@@ -733,7 +734,7 @@ export function ProtectedYouTubePlayer({
     fetch("/api/video-progress", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ studentId, videoId, watchedSeconds: seconds, totalSeconds: total || duration || 1 })
+      body: JSON.stringify({ studentId, videoId, phone: getMyPhone(), watchedSeconds: seconds, totalSeconds: total || duration || 1 })
     }).catch(function() {
     });
   }

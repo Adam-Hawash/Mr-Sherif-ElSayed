@@ -127,7 +127,7 @@ export async function GET(request, { params }) {
       const token = searchParams.get("token");
       const reqId = searchParams.get("req") || "";
       const adminId = searchParams.get("adminId") || "";
-      const tokenOk = token ? verifyVideoToken(token, id, reqId) : false;
+      const tokenOk = token ? await verifyVideoToken(token, id, reqId) : false;
       const adminOk = adminId ? await isAdmin(adminId) : false;
       var isPublicConfigVideo = false;
       try {

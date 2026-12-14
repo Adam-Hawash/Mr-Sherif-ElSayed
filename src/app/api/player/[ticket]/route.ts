@@ -257,7 +257,7 @@ export async function GET(request, { params }) {
       cfg.blob = ob.b;
       cfg.key = ob.k;
     } else if (mediaId) {
-      cfg.fileUrl = "/api/files/" + mediaId + "?token=" + signVideoToken(mediaId, row.studentId || "anon") + "&req=" + encodeURIComponent(row.studentId || "anon");
+      cfg.fileUrl = "/api/files/" + mediaId + "?token=" + (await signVideoToken(mediaId, row.studentId || "anon")) + "&req=" + encodeURIComponent(row.studentId || "anon");
     } else if (directUrl) {
       cfg.fileUrl = directUrl;
       if (isCloudinaryVideoUrl(directUrl)) cfg.cloudinary = true;

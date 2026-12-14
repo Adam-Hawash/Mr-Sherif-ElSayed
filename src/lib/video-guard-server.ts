@@ -1,19 +1,73 @@
 import crypto from "crypto";
 import { db } from "@/lib/db";
 import { verifyAdminRequest } from "@/lib/admin-session";
-const TOKEN_SECRET = process.env.VIDEO_TOKEN_SECRET || "vguard-9f2k-stable-2026";
-export function signVideoToken(mediaId, requesterId, ttlSeconds = 60 * 60 * 2) {
+
+/* سر توقيع توكنات الفيديو — بقى من متغير البيئة VIDEO_TOKEN_SECRET لو
+   متضبط، وإلا بيتولّد عشوائي قوي (32 bytes) ويتخزن في قاعدة البيانات
+   (siteConfig) — مفيش أي سر مكتوب في الكود (الكود عمومي على GitHub).
+   أول مرة بعد النشر بيتم دوران السر: التوكنات القديمة (عمرها ساعتين
+   كحد أقصى) بتقع والمستخدم يظبط نفسه بتحديث الصفحة — تأثير لحظي فقط. */
+
+var _videoSecretCache = "";
+var _videoSecretChecked = false;
+
+export async function getVideoTokenSecret() {
+  if (_videoSecretChecked && _videoSecretCache) return _videoSecretCache;
+  var envSecret = String(process.env.VIDEO_TOKEN_SECRET || "");
+  if (envSecret.length >= 32) {
+    _videoSecretCache = envSecret;
+    _videoSecretChecked = true;
+    return envSecret;
+  }
+  try {
+    var row = null;
+    try {
+      row = await db.siteConfig.findUnique({ where: { key: "video_token_secret" } });
+    } catch (e0) {}
+    if (row && row.value && String(row.value).length >= 32) {
+      _videoSecretCache = String(row.value);
+      _videoSecretChecked = true;
+      return _videoSecretCache;
+    }
+    var rnd = crypto.randomBytes(32).toString("hex");
+    try {
+      await db.siteConfig.upsert({
+        where: { key: "video_token_secret" },
+        update: { value: rnd },
+        create: { key: "video_token_secret", value: rnd },
+      });
+      _videoSecretCache = rnd;
+    } catch (e1) {
+      try {
+        var row2 = await db.siteConfig.findUnique({ where: { key: "video_token_secret" } });
+        if (row2 && row2.value) _videoSecretCache = String(row2.value);
+        else _videoSecretCache = rnd;
+      } catch (e2) {
+        _videoSecretCache = rnd;
+      }
+    }
+  } catch (e) {
+    _videoSecretCache = crypto.randomBytes(32).toString("hex");
+  }
+  _videoSecretChecked = true;
+  return _videoSecretCache;
+}
+
+export async function signVideoToken(mediaId, requesterId, ttlSeconds = 60 * 60 * 2) {
+  const secret = await getVideoTokenSecret();
   const payload = { f: mediaId, s: requesterId, exp: Date.now() + ttlSeconds * 1e3 };
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const sig = crypto.createHmac("sha256", TOKEN_SECRET).update(body).digest("base64url");
+  const sig = crypto.createHmac("sha256", secret).update(body).digest("base64url");
   return body + "." + sig;
 }
-export function verifyVideoToken(token, mediaId, requesterId) {
+
+export async function verifyVideoToken(token, mediaId, requesterId) {
   if (!token) return false;
   const parts = String(token).split(".");
   if (parts.length !== 2) return false;
   const [body, sig] = parts;
-  const expected = crypto.createHmac("sha256", TOKEN_SECRET).update(body).digest("base64url");
+  const secret = await getVideoTokenSecret();
+  const expected = crypto.createHmac("sha256", secret).update(body).digest("base64url");
   if (sig.length !== expected.length) return false;
   try {
     if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return false;

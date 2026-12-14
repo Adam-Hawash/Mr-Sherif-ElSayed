@@ -2,6 +2,13 @@
 import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
 import { verifyAdminRequest } from "@/lib/admin-session";
+import bcrypt from "bcryptjs";
+function looksHashed(s) {
+  return /^\$2[aby]\$/.test(String(s || "")) || /^\$argon2/.test(String(s || ""));
+}
+function squash(v) {
+  return String(v || "").replace(/\s+/g, "").toLowerCase();
+}
 export async function GET() {
   try {
     var adminGet = await verifyAdminRequest();

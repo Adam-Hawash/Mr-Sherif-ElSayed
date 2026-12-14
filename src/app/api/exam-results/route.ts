@@ -6,10 +6,28 @@ import { regradeExamResult, gradesLookPending, questionsHaveWriting } from "@/li
 import { resolveQuestionsForStudent, splitForDisplay } from "@/lib/exam-models";
 import { gradeFallbackDecisive, quickSmartMatch } from "@/lib/smart-grader";
 import { normalizeCorrectKey } from "@/lib/correct-key";
+import { verifyAdminRequest } from "@/lib/admin-session";
+import { isOwnedStudent } from "@/lib/ownership";
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const examId = searchParams.get("examId");
   const studentId = searchParams.get("studentId");
+  /* التحصين v3 (الملكية): نتايج الطالب بيانات خاصة — مفيش قراءة بأي
+     studentId من غير هوية مؤكدة (رقم مطابق أو جلسة أدمن) */
+  if (studentId) {
+    var ownedExamRes = false;
+    try {
+      ownedExamRes = await isOwnedStudent(studentId, searchParams.get("phone") || "");
+    } catch (eOwn) {
+      ownedExamRes = false;
+    }
+    if (!ownedExamRes) {
+      return NextResponse.json(
+        { error: "غير مصرح — تأكد إنك بتفتح بياناتك بنفسك" },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+  }
   if (studentId && !examId) {
     try {
       try {
@@ -165,6 +183,10 @@ export async function GET(request) {
   }
   if (!examId) {
     return NextResponse.json({ error: "examId required" }, { status: 400 });
+  }
+  var admGate = await verifyAdminRequest();
+  if (!admGate) {
+    return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
   }
   try {
     let lookupAnswer = function(studentAns2, origIdx) {

@@ -1,4 +1,5 @@
 "use client";
+import { getMyPhone } from "@/lib/my-identity";
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +14,7 @@ export function StudentComplaints({ studentId, studentName, studentPhone, grade 
   const loadMine = useCallback(async function() {
     if (!studentId) return;
     try {
-      const res = await fetch("/api/complaints?studentId=" + encodeURIComponent(studentId));
+      const res = await fetch("/api/complaints?studentId=" + encodeURIComponent(studentId) + "&phone=" + encodeURIComponent(getMyPhone()));
       const data = await res.json();
       setMine(Array.isArray(data.complaints) ? data.complaints : []);
     } catch (e) {
