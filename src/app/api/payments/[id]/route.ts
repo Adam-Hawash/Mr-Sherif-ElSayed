@@ -2,9 +2,19 @@ import { NextResponse } from "next/server";
 import { notifyStudent } from "@/lib/notify";
 import { notifyParentsOfPayment } from "@/lib/parent-notify";
 import { db } from "@/lib/db";
+import { verifyAdminRequest } from "@/lib/admin-session";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 export async function PUT(request, { params }) {
   var id = (await params).id;
   try {
+    /* التحصين v2: اعتماد/رفض الدفع = أقوى عملية في المنصة — للأدمن بس.
+       من غير الكده أي طالب يقدر يعتمد دفعه بنفسه ويفتح الفيديو ببلاش */
+    var payAdmin = await verifyAdminRequest();
+    if (!payAdmin) {
+      return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+    }
+    var paywBlocked = rateLimitRequest(request, { key: "payments-review:ip:" + clientIp(request), limit: 10, message: "طلبات كتابة كتيرة أوي — استنى دقيقة" });
+    if (paywBlocked) return paywBlocked;
     var body = await request.json();
     var status = body.status || "";
     var adminNotes = body.adminNotes || "";
@@ -96,6 +106,11 @@ export async function PUT(request, { params }) {
 export async function DELETE(request, { params }) {
   var id = (await params).id;
   try {
+    /* التحصين v2: حذف الدفع للأدمن بس */
+    var payAdminD = await verifyAdminRequest();
+    if (!payAdminD) {
+      return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+    }
     await db.payment.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {

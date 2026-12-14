@@ -14,7 +14,7 @@ export function StudentPaymentPendingView() {
     if (!currentStudent?.id) return;
     const load = async () => {
       try {
-        const res = await fetch(`/api/video-access/my-payments?studentId=${currentStudent.id}`);
+        const res = await fetch(`/api/video-access/my-payments?studentId=${currentStudent.id}&phone=${encodeURIComponent(currentStudent.phone || "")}`);
         const data = await res.json();
         setPayments(data.payments || []);
       } catch {

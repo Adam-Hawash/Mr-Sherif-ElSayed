@@ -124,6 +124,10 @@ var DEFAULTS = {
   // '0' = الوضع القديم: الطالب بيتسجل pending وبيستنى موافقة الأدمن
   student_auto_approve: "1"
 };
+var SECRET_KEY_PATTERN = /apikey|secret|token|password|webhook|private|bearer|credential|vapidprivate/i;
+function isSecretKey(key) {
+  return SECRET_KEY_PATTERN.test(String(key || ""));
+}
 export async function GET(request) {
   try {
     var configs = await db.siteConfig.findMany();
@@ -131,6 +135,9 @@ export async function GET(request) {
     for (var i = 0; i < configs.length; i++) {
       var c = configs[i];
       if (c.key === "favicon_reset_v1") continue;
+      /* التحصين v2: مفاتيح الأسرار (سر جلسة الأدمن، مفاتيح API...) عمرها ما تخرج
+         في response عام — كان ممكن يفتح باب تزوير جلسة الأدمن */
+      if (isSecretKey(c.key)) continue;
       map[c.key] = c.value;
     }
     var res = NextResponse.json(map);
