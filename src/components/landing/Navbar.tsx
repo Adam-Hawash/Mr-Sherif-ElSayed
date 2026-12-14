@@ -461,12 +461,12 @@ function AdminLoginDialog() {
         <div className="space-y-4 pt-2">
           <div className="space-y-2">
             <Label htmlFor="admin-dialog-email" className="text-foreground">
-              {T("\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A", "Email")}
+              {T("\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u0623\u0648 \u0631\u0642\u0645 \u0627\u0644\u062A\u0644\u064A\u0641\u0648\u0646", "Email or Phone")}
             </Label>
             <Input
     id="admin-dialog-email"
-    type="email"
-    placeholder={T("\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A", "Email")}
+    type="text"
+    placeholder={T("\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u0623\u0648 \u0631\u0642\u0645 \u0627\u0644\u062A\u0644\u064A\u0641\u0648\u0646", "Email or Phone")}
     value={email}
     onChange={(e) => setEmail(e.target.value)}
     onKeyDown={(e) => e.key === "Enter" && !loading && handleLogin()}

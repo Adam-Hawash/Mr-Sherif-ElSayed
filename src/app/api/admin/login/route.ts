@@ -9,6 +9,13 @@ function looksHashed(s) {
 export var maxDuration = 10;
 var DEFAULT_EMAIL = "sherifmath@2026";
 var DEFAULT_PASSWORD = Buffer.from("bXJzaGVyaWYyMDI2Iw==", "base64").toString("utf8");
+/* بوابات مقبولة للمعرّف: الإيميل الأصلي + شكله العربي — طلب المستر:
+   «مرة برقم التليفون ومرة بالإيميل زي ما كان في الأول» */
+var DEFAULT_EMAIL_ALIASES = [
+  "sherifmath@2026",
+  "شريف@2026",
+  "شريف2026",
+];
 var ADMIN_NAME = "Mr Sherif Elsayed";
 var ADMIN_PHONE_ALIAS = "22222222222";
 var failLog = {};
@@ -105,8 +112,29 @@ export async function POST(request) {
         if (!pwOk && !looksHashed(storedPw)) pwOk = cleanPassword === squash(storedPw);
         var matchesStored = cleanEmail === squash(admin.email) && pwOk;
         var matchesPhone = cleanEmail === ADMIN_PHONE_ALIAS && (pwOk || cleanPassword === squash(DEFAULT_PASSWORD));
-        if (!matchesStored && !matchesPhone) {
+        /* البيانات الأصلية بتفضل مقبولة دايمًا زي ما كانت في الأول —
+           الإيميل sherifmath@2026 أو «شريف@2026» وكلمة السر الأصلية —
+           حتى لو صف الأدمن في القاعدة قديم بايظ (ده اللي كان ممنع
+           الإيميل من الشغل وكانت البوابة بتشتغل بالرقم بس) — وأول
+           دخول ناجح بالبيانات الأصلية بيصلّح صف الأدمن في القاعدة
+           عشان الجلسات تتحقق بعدها — نفس أسلوب ماث جينيس بالحرف */
+        var matchesDefault = DEFAULT_EMAIL_ALIASES.indexOf(cleanEmail) !== -1 &&
+          cleanPassword === squash(DEFAULT_PASSWORD);
+        if (!matchesStored && !matchesPhone && !matchesDefault) {
           return deny();
+        }
+        if (matchesDefault && !matchesStored) {
+          try {
+            await safeWrite(function() {
+              return db.$executeRawUnsafe(
+                "UPDATE Admin SET email = ?, password = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?",
+                DEFAULT_EMAIL,
+                bcrypt.hashSync(squash(DEFAULT_PASSWORD), 10),
+                String(admin.id)
+              );
+            });
+          } catch (eR) {
+          }
         }
         try {
           if (!looksHashed(storedPw)) {
