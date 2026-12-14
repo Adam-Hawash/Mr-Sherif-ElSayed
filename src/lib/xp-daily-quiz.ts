@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { awardXp, cairoDateKey, cairoYesterday, getOrCreateProfile } from "@/lib/gamify";
+import { awardXp, cairoDateKey, countGraceDaysBetween, getOrCreateProfile, streakContinuesFrom } from "@/lib/gamify";
 import { notifyStudent } from "@/lib/notify";
 import { notifyParentsOfGamify } from "@/lib/parent-notify";
 export var XP_STREAK_DAYS = 10;
@@ -199,6 +199,10 @@ async function loadState(studentId) {
   var resetToday = false;
   if (row.lastAnsweredDate) {
     var gap = gapDays(row.lastAnsweredDate, today);
+    /* (2026-و130) أيام العطل الفني مش بتتحسب — اللي ما دخلتش يوم العطل يكمل لحد ما وقف،
+       وأول فوت يوم حقيقي بعد العطل بيرجّع من الأول زي القاعدة بالحرف */
+    var graceCovered = countGraceDaysBetween(row.lastAnsweredDate, today);
+    if (graceCovered > 0) gap = Math.max(1, gap - graceCovered);
     if (gap >= 2) {
       var cycleWas = row.currentDay > 1 || row.cyclePoints > 0;
       await db.$executeRawUnsafe(
@@ -452,7 +456,7 @@ export async function answerXpStreak(opts) {
   try {
     var profile = await getOrCreateProfile(opts.studentId);
     if (profile.lastActiveDate !== today) {
-      if (profile.lastActiveDate === cairoYesterday()) {
+      if (streakContinuesFrom(profile.lastActiveDate, today)) { /* (2026-و130) الستريك بيكمّل مع مسامحة أيام العطل */
         var ns = Number(profile.streak) + 1;
         await db.$executeRawUnsafe(
           "UPDATE GamifyProfile SET streak = ?, bestStreak = MAX(bestStreak, ?), lastActiveDate = ?, updatedAt = CURRENT_TIMESTAMP WHERE studentId = ?",

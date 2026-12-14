@@ -60,6 +60,74 @@ export function cairoYesterday() {
   d.setDate(d.getDate() - 1);
   return cairoDateKey(d);
 }
+
+/* ============================================================
+   (2026-و130) أيام العطل الفني — مسامحة تحدي الـ XP بالحرف بطلب المستر:
+   «النهارده كأنه مش موجود — الطلاب اللي ما دخلتش تكمل لحد ما هي وقفت،
+    وغدًا القاعدة الصارمة: أي طالب ما دخلش وما حلّش يوم يرجع من الأول».
+   - الأيام المكتوبة هنا بتتحسب صفر في أي حساب فجوة أيام (الستريك/الدورات)
+   - الطلاب اللي حلّوا فيها عادي: عدّهم زي ما هو وما فيش تأثير
+   - أول يوم صارم بعد العطل: أي فوت يوم حقيقي = إعادة من الأول زي القاعدة
+   - بتشتغل تلقائي من غير أي إعداد — ولو احتاج المستر يمدها تضع التواريخ
+     مفصولة بفواصل في متغير البيئة GAMIFY_GRACE_DATES (مثال: 2026-12-14,2026-12-15)
+   ============================================================ */
+var XP_GRACE_DATES_DEFAULT = ["2026-12-14", "2026-12-15"];
+var _graceSet = null;
+function graceSet() {
+  if (_graceSet) return _graceSet;
+  var list = XP_GRACE_DATES_DEFAULT;
+  try {
+    var envList = String(process.env.GAMIFY_GRACE_DATES || "").trim();
+    if (envList) {
+      var parts = envList.split(",");
+      var clean = [];
+      for (var i = 0; i < parts.length; i++) {
+        var p = String(parts[i] || "").trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(p)) clean.push(p);
+      }
+      if (clean.length) list = clean;
+    }
+  } catch (e) {
+  }
+  _graceSet = {};
+  for (var j = 0; j < list.length; j++) _graceSet[list[j]] = true;
+  return _graceSet;
+}
+export function isGraceDate(key) {
+  return !!graceSet()[String(key || "")];
+}
+/* عدد أيام العطل المحصورة حصريًا بين تاريخين (من غير أول يوم ولا آخر يوم) */
+export function countGraceDaysBetween(fromKey, toKey) {
+  try {
+    if (!fromKey || !toKey) return 0;
+    var start = new Date(String(fromKey) + "T00:00:00Z");
+    var end = new Date(String(toKey) + "T00:00:00Z");
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) return 0;
+    var n = 0;
+    var cur = new Date(start.getTime());
+    cur.setDate(cur.getDate() + 1);
+    var guard = 0;
+    while (cur.getTime() < end.getTime() && guard < 400) {
+      if (isGraceDate(cur.toISOString().slice(0, 10))) n++;
+      cur.setDate(cur.getDate() + 1);
+      guard++;
+    }
+    return n;
+  } catch (e) {
+    return 0;
+  }
+}
+/* هل الطالب شايل ستريك شغال؟ = كل الأيام بين آخر دخول والنهارده (من غيرهم) أيام عطل أو مفيش حاجة */
+export function streakContinuesFrom(lastActiveDate, todayKey) {
+  try {
+    var gap = daysBetween(String(lastActiveDate || ""), String(todayKey || ""));
+    if (gap <= 1) return true;
+    var graceCovered = countGraceDaysBetween(lastActiveDate, todayKey);
+    return gap - 1 <= graceCovered;
+  } catch (e) {
+    return false;
+  }
+}
 function tsToMs(v) {
   if (!v) return NaN;
   if (v instanceof Date) return v.getTime();
@@ -493,12 +561,16 @@ export async function computeStudentState(studentId, grade) {
   };
   if (profile.lastActiveDate && profile.lastActiveDate !== today) {
     var gap = daysBetween(profile.lastActiveDate, today);
+    /* (2026-و130) أيام العطل الفني مش بتتحسب ضد الطالب — الستريك بيكمّل زي ما هو */
+    var graceCovered = countGraceDaysBetween(profile.lastActiveDate, today);
+    if (graceCovered > 0) gap = Math.max(1, gap - graceCovered);
     var missedScheduled = false;
     if (gap >= 2 && scheduledMode) {
       for (var md in byDay) {
         var mdn = Number(md);
         var med = effDayDate(mdn);
         if (!med || med <= profile.lastActiveDate || med >= today) continue;
+        if (isGraceDate(med)) continue; /* (2026-و130) يوم العطل مش بيحتسب */
         var solvedThatDay = (byDay[mdn] || []).some(function(qq) {
           return completedQids.has(String(qq.id));
         });
@@ -900,7 +972,7 @@ export async function answerQuestion(opts) {
   var streakMsg = "";
   if (completed) {
     if (profile.lastActiveDate === today) {
-    } else if (profile.lastActiveDate === cairoYesterday()) {
+    } else if (streakContinuesFrom(profile.lastActiveDate, today)) { /* (2026-و130) الستريك بيكمّل مع مسامحة أيام العطل */
       var ns = Number(profile.streak) + 1;
       await db.$executeRawUnsafe(
         "UPDATE GamifyProfile SET streak = ?, bestStreak = MAX(bestStreak, ?), lastActiveDate = ?, updatedAt = CURRENT_TIMESTAMP WHERE studentId = ?",
