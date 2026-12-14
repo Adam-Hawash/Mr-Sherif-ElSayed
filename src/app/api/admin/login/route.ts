@@ -7,20 +7,24 @@ function looksHashed(s) {
   return /^\$2[aby]\$/.test(String(s || "")) || /^\$argon2/.test(String(s || ""));
 }
 export var maxDuration = 10;
-var DEFAULT_EMAIL = "sherifmath@2026";
-var DEFAULT_PASSWORD = Buffer.from("bXJzaGVyaWYyMDI2Iw==", "base64").toString("utf8");
-/* بوابات مقبولة للمعرّف: الإيميل الأصلي + شكله العربي — طلب المستر:
-   «مرة برقم التليفون ومرة بالإيميل زي ما كان في الأول» */
-var DEFAULT_EMAIL_ALIASES = [
-  "sherifmath@2026",
-  "شريف@2026",
-  "شريف2026",
-];
+/* (و131) بيانات الأدمن من البيئة بس بالحرف بطلب المستر:
+   مفيش أي كلمة سر أو base64 في الكود العام — كل الأسرار في متغيرات البيئة.
+   - ADMIN_EMAIL + ADMIN_PASSWORD: لإنشاء الحساب أول مرة ولتدوير كلمة السر فورًا
+   - ADMIN_PHONE: معرّف دخول إضافي للبوابة وخانة الدخول
+   - حساب موجود في القاعدة؟ بيدخل بكلمة سره المتشفرة bcrypt زي ما هو
+   - الأسماء القديمة (sherifmath@2026 وأشكاله) بتفضل مقبولة كأسماء دخول بس —
+     الكلمة هي اللي بتحدد ومقارنتها bcrypt ضد الحساب المحفوظ */
 var ADMIN_NAME = "Mr Sherif Elsayed";
-/* التحصين v3: رقم تليفون الأدمن بقى قابل للتغيير من الاستضافة —
-   ADMIN_PHONE في فيرقل بيقبله كمعرّف دخول إضافي (بالخطوة الأولى
-   والثانية) — ومن غيره الرقم الأصلي شغال زي ما هو */
-var ADMIN_PHONE_ALIAS = String(process.env.ADMIN_PHONE || "").trim() || "22222222222";
+var LEGACY_IDS = ["sherifmath@2026", "شريف@2026", "شريف2026"];
+function envAdminEmail() {
+  return String(process.env.ADMIN_EMAIL || "").trim();
+}
+function envAdminPassword() {
+  return String(process.env.ADMIN_PASSWORD || "");
+}
+function envAdminPhone() {
+  return String(process.env.ADMIN_PHONE || "").trim();
+}
 var failLog = {};
 var FAIL_WINDOW = 10 * 60 * 1e3;
 var FAIL_MAX = 6;
@@ -73,9 +77,9 @@ export async function POST(request) {
     }
     return NextResponse.json({ error: msg || "\u0627\u0644\u0628\u0631\u064A\u062F \u0623\u0648 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u063A\u0644\u0637" }, { status: 401 });
   };
-  var envEmail = String(process.env.ADMIN_EMAIL || "");
-  var envPass = String(process.env.ADMIN_PASSWORD || "");
-  var useEnv = !!(envEmail && envPass && envEmail.length >= 3 && envPass.length >= 3);
+  var envEmail = envAdminEmail();
+  var envPass = envAdminPassword();
+  var useEnv = !!(envEmail && envPass && envEmail.length >= 3 && envPass.length >= 4);
   try {
     var admin = await db.admin.findFirst();
     var loggedIn = false;
@@ -87,72 +91,50 @@ export async function POST(request) {
       if (!admin) {
         admin = await safeWrite(function() {
           return db.admin.create({
-            data: { email: envEmail, password: envPass, name: ADMIN_NAME }
+            data: { email: envEmail, password: bcrypt.hashSync(squash(envPass), 10), name: ADMIN_NAME }
           });
         });
       }
       loggedIn = true;
     } else {
       if (!admin) {
-        var emailOkEmpty = cleanEmail === squash(DEFAULT_EMAIL) || cleanEmail === squash(ADMIN_PHONE_ALIAS);
-        if (!emailOkEmpty || cleanPassword !== squash(DEFAULT_PASSWORD)) {
-          return deny();
-        }
-        admin = await safeWrite(function() {
-          return db.admin.create({
-            data: { email: DEFAULT_EMAIL, password: bcrypt.hashSync(squash(DEFAULT_PASSWORD), 10), name: ADMIN_NAME }
-          });
-        });
-        loggedIn = true;
-      } else {
-        var storedPw = String(admin.password || "");
-        var pwOk = false;
-        try {
-          if (looksHashed(storedPw)) pwOk = bcrypt.compareSync(cleanPassword, storedPw);
-        } catch (eB) {
-          pwOk = false;
-        }
-        if (!pwOk && !looksHashed(storedPw)) pwOk = cleanPassword === squash(storedPw);
-        var matchesStored = cleanEmail === squash(admin.email) && pwOk;
-        var matchesPhone = cleanEmail === squash(ADMIN_PHONE_ALIAS) && (pwOk || cleanPassword === squash(DEFAULT_PASSWORD));
-        /* البيانات الأصلية بتفضل مقبولة دايمًا زي ما كانت في الأول —
-           الإيميل sherifmath@2026 أو «شريف@2026» وكلمة السر الأصلية —
-           حتى لو صف الأدمن في القاعدة قديم بايظ (ده اللي كان ممنع
-           الإيميل من الشغل وكانت البوابة بتشتغل بالرقم بس) — وأول
-           دخول ناجح بالبيانات الأصلية بيصلّح صف الأدمن في القاعدة
-           عشان الجلسات تتحقق بعدها — نفس أسلوب ماث جينيس بالحرف */
-        var matchesDefault = DEFAULT_EMAIL_ALIASES.indexOf(cleanEmail) !== -1 &&
-          cleanPassword === squash(DEFAULT_PASSWORD);
-        if (!matchesStored && !matchesPhone && !matchesDefault) {
-          return deny();
-        }
-        if (matchesDefault && !matchesStored) {
-          try {
-            await safeWrite(function() {
-              return db.$executeRawUnsafe(
-                "UPDATE Admin SET email = ?, password = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?",
-                DEFAULT_EMAIL,
-                bcrypt.hashSync(squash(DEFAULT_PASSWORD), 10),
-                String(admin.id)
-              );
-            });
-          } catch (eR) {
-          }
-        }
-        try {
-          if (!looksHashed(storedPw)) {
-            await safeWrite(function() {
-              return db.$executeRawUnsafe(
-                "UPDATE Admin SET password = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?",
-                bcrypt.hashSync(cleanPassword, 10),
-                String(admin.id)
-              );
-            });
-          }
-        } catch (eH) {
-        }
-        loggedIn = true;
+        /* (و131) أول تشغيل: الحساب بيتعمل من البيئة بس — من غير ADMIN_EMAIL/ADMIN_PASSWORD مفيش دخول (fail-closed) */
+        return NextResponse.json(
+          { error: "إعداد الأدمن ناقص — ضيف ADMIN_EMAIL و ADMIN_PASSWORD في متغيرات البيئة للمنصة ثم انشر من جديد" },
+          { status: 503 }
+        );
       }
+      var storedPw = String(admin.password || "");
+      var pwOk = false;
+      try {
+        if (looksHashed(storedPw)) pwOk = bcrypt.compareSync(cleanPassword, storedPw);
+      } catch (eB) {
+        pwOk = false;
+      }
+      if (!pwOk && !looksHashed(storedPw)) pwOk = cleanPassword === squash(storedPw);
+      /* (و131) الهويات المقبولة: إيميل الحساب المحفوظ + الأسماء القديمة + رقم البيئة —
+         الكلمة بتتقارن bcrypt ضد الحساب المحفوظ، أو كلمة البيئة الجديدة (تدوير فوري) */
+      var envPhone = envAdminPhone();
+      var idOk = cleanEmail === squash(String(admin.email || "")) ||
+        LEGACY_IDS.indexOf(cleanEmail) !== -1 ||
+        (!!envPhone && cleanEmail === squash(envPhone));
+      var envPwOk = envPass.length >= 4 && cleanPassword === squash(envPass);
+      if (!idOk || (!pwOk && !envPwOk)) {
+        return deny();
+      }
+      try {
+        if (!looksHashed(storedPw) || (!pwOk && envPwOk)) {
+          await safeWrite(function() {
+            return db.$executeRawUnsafe(
+              "UPDATE Admin SET password = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?",
+              bcrypt.hashSync(cleanPassword, 10),
+              String(admin.id)
+            );
+          });
+        }
+      } catch (eH) {
+      }
+      loggedIn = true;
     }
     if (!loggedIn || !admin || !admin.id) {
       return deny();
