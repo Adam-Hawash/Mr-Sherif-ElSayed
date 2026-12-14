@@ -8,8 +8,20 @@ function hasAdmin(req) {
     return false;
   }
 }
+/* التحصين v2: نفس هيدرات الأمان على أي رد من الـ middleware
+   — من غير استثناء، حتى الردود 403 نفسها */
+function secure(res) {
+  res.headers.set("Cache-Control", "no-store");
+  /* HSTS — المتصفح بعد أول زيارة بيفضل HTTPS إجباري سنتين */
+  res.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
+  res.headers.set("X-Content-Type-Options", "nosniff");
+  res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.headers.set("X-Frame-Options", "SAMEORIGIN");
+  res.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  return res;
+}
 function forbidden() {
-  return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  return secure(NextResponse.json({ error: "forbidden" }, { status: 403 }));
 }
 /* بوابة العملاء: أي نداء API من الكونسول (fetch/XHR يدوي من غير هيدر
    X-App-Gate) بيرجّع forbidden فورًا — طلب المستر الحرفي: كل حاجة
@@ -35,9 +47,7 @@ export function middleware(req) {
   var m = req.method;
   var gateFree = p.indexOf("/api/security/") === 0 || p.indexOf("/api/push/") === 0;
   if (!gateFree && p.indexOf("/api/") === 0 && !gateOk(req)) {
-    var fb = forbidden();
-    fb.headers.set("Cache-Control", "no-store");
-    return fb;
+    return forbidden();
   }
   var admin = hasAdmin(req);
   if (!admin) {
@@ -51,12 +61,7 @@ export function middleware(req) {
     if (p === "/api/stats") return forbidden();
     if ((p === "/api/config" || p.indexOf("/api/site-config") === 0) && m !== "GET" && m !== "HEAD") return forbidden();
   }
-  var res = NextResponse.next();
-  res.headers.set("Cache-Control", "no-store");
-  res.headers.set("X-Content-Type-Options", "nosniff");
-  res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.headers.set("X-Frame-Options", "SAMEORIGIN");
-  return res;
+  return secure(NextResponse.next());
 }
 export const config = {
   matcher: ["/api/:path*"]

@@ -2,6 +2,8 @@
 import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
 import { linkParentStudent, listParentStudents, normPhone, normName, normPwd } from "@/lib/parent-students";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
+import { passwordMatches, hashPassword } from "@/lib/student-auth";
 var parentDdlDone = null;
 function ensureParentTable() {
   if (!parentDdlDone) {
@@ -26,6 +28,13 @@ function studentsOut(students) {
 }
 export async function POST(request) {
   try {
+    /* التحصين v2: ربط/إنشاء حساب ابن — 10 طلبات/دقيقة لكل IP */
+    var addBlocked = rateLimitRequest(request, {
+      key: "parent-add:ip:" + clientIp(request),
+      limit: 10,
+      message: "طلبات كتيرة أوي — استنى دقيقة وجرّب تاني"
+    });
+    if (addBlocked) return addBlocked;
     var body = await request.json().catch(function() {
       return {};
     });
@@ -73,7 +82,7 @@ export async function POST(request) {
       if (!nameOk) {
         return NextResponse.json({ error: "\u0627\u0644\u0627\u0633\u0645 \u0645\u0634 \u0645\u0637\u0627\u0628\u0642 \u0644\u062D\u0633\u0627\u0628 \u0627\u0644\u0637\u0627\u0644\u0628 \u0627\u0644\u0645\u0633\u062C\u0644 \u0628\u0627\u0644\u0631\u0642\u0645 \u062F\u0647" }, { status: 400 });
       }
-      if (normPwd(student.password) !== normPwd(studentPassword)) {
+      if (!passwordMatches(student.password, studentPassword)) {
         return NextResponse.json({ error: "\u0628\u0627\u0633\u0648\u0631\u062F \u0627\u0644\u0637\u0627\u0644\u0628 \u063A\u0644\u0637 \u2014 \u0627\u0643\u062A\u0628 \u0646\u0641\u0633 \u0627\u0644\u0628\u0627\u0633\u0648\u0631\u062F \u0627\u0644\u0644\u064A \u0627\u0628\u0646\u0643 \u0628\u064A\u062F\u062E\u0644 \u0628\u064A\u0647 \u0641\u064A \u0627\u0644\u0645\u0646\u0635\u0629" }, { status: 400 });
       }
       var storedParentPhone = normPhone(String(student.parentPhone || ""));
@@ -110,7 +119,7 @@ export async function POST(request) {
           pid,
           newName,
           newPhone,
-          newPwd,
+          hashPassword(newPwd),
           newGrade || "",
           String(parent.name || ""),
           parentPhoneNorm

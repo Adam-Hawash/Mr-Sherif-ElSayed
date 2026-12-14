@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { isAdmin } from "@/lib/video-guard-server";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 const PUBLIC_KEYS = ["grades_data", "schedule_data", "video_sequence_lock", "wm_enabled", "wm_opacity", "wm_interval"];
 export async function GET(request) {
   try {
@@ -23,6 +24,9 @@ export async function GET(request) {
 }
 export async function PUT(request) {
   try {
+    /* التحصين v2: كتابة إعدادات الحماية — 10/دقيقة (الصلاحية موجودة قبل كده) */
+    var scBlocked = rateLimitRequest(request, { key: "site-config-w:ip:" + clientIp(request), limit: 10, message: "طلبات كتابة كتيرة أوي — استنى دقيقة" });
+    if (scBlocked) return scBlocked;
     const { key, value } = await request.json();
     if (typeof key !== "string" || key.length === 0 || key.length > 120) {
       return NextResponse.json({ error: "\u0645\u0641\u062A\u0627\u062D \u063A\u064A\u0631 \u0635\u0627\u0644\u062D" }, { status: 400 });

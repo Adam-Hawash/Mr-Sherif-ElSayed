@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { isAdmin } from "@/lib/video-guard-server";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 var _tablesReady = false;
 async function ensureDailyInfoTables() {
   if (_tablesReady) return;
@@ -94,6 +95,9 @@ export async function GET(req) {
 }
 export async function POST(req) {
   try {
+    /* التحصين v2: كتابة المعلومات اليومية للأدمن بس + 10/دقيقة */
+    var diBlocked = rateLimitRequest(req, { key: "daily-info-w:ip:" + clientIp(req), limit: 10, message: "طلبات كتابة كتيرة أوي — استنى دقيقة" });
+    if (diBlocked) return diBlocked;
     var body = await req.json();
     if (!await isAdmin(String(body.adminId || ""))) return NextResponse.json({ error: "\u063A\u064A\u0631 \u0645\u0635\u0631\u062D" }, { status: 401 });
     await ensureDailyInfoTables();
@@ -117,6 +121,8 @@ export async function POST(req) {
 }
 export async function PUT(req) {
   try {
+    var diBlocked2 = rateLimitRequest(req, { key: "daily-info-w:ip:" + clientIp(req), limit: 10, message: "طلبات كتابة كتيرة أوي — استنى دقيقة" });
+    if (diBlocked2) return diBlocked2;
     var body = await req.json();
     if (!await isAdmin(String(body.adminId || ""))) return NextResponse.json({ error: "\u063A\u064A\u0631 \u0645\u0635\u0631\u062D" }, { status: 401 });
     await ensureDailyInfoTables();
@@ -141,6 +147,8 @@ export async function PUT(req) {
 }
 export async function DELETE(req) {
   try {
+    var diBlocked3 = rateLimitRequest(req, { key: "daily-info-w:ip:" + clientIp(req), limit: 10, message: "طلبات كتابة كتيرة أوي — استنى دقيقة" });
+    if (diBlocked3) return diBlocked3;
     var sp = new URL(req.url).searchParams;
     if (!await isAdmin(sp.get("adminId") || "")) return NextResponse.json({ error: "\u063A\u064A\u0631 \u0645\u0635\u0631\u062D" }, { status: 401 });
     await ensureDailyInfoTables();

@@ -1,17 +1,32 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
+import { cleanStr, normPhone, cleanPassword } from "@/lib/validate";
+import { hashPassword } from "@/lib/student-auth";
 export const dynamic = "force-dynamic";
 export async function POST(req) {
   try {
+    /* التحصين v2: إنشاء حساب طالب — 10 طلبات/دقيقة لكل IP + حقول مقيدة */
+    var regBlocked = rateLimitRequest(req, {
+      key: "stu-reg:ip:" + clientIp(req),
+      limit: 10,
+      message: "طلبات تسجيل كتيرة أوي — استنى دقيقة وجرّب تاني"
+    });
+    if (regBlocked) return regBlocked;
     const body = await req.json().catch(() => ({}));
-    const { name, phone, password, grade, parentName, parentPhone } = body;
+    const name = cleanStr(body.name, { max: 80, min: 2 });
+    const phone = normPhone(body.phone);
+    const password = cleanPassword(body.password);
+    const grade = cleanStr(body.grade, { max: 60 });
+    const parentName = cleanStr(body.parentName, { max: 80 });
+    const parentPhone = cleanStr(body.parentPhone, { max: 20 });
     if (!name || !phone || !password) {
       return NextResponse.json(
         { error: "\u0627\u0644\u0631\u062C\u0627\u0621 \u0625\u062F\u062E\u0627\u0644 \u0627\u0644\u0627\u0633\u0645\u060C \u0631\u0642\u0645 \u0627\u0644\u0647\u0627\u062A\u0641\u060C \u0648\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631" },
         { status: 400 }
       );
     }
-    const cleanPhone = String(phone).trim();
+    const cleanPhone = phone;
     const existing = await db.student.findUnique({
       where: { phone: cleanPhone }
     });
@@ -25,7 +40,7 @@ export async function POST(req) {
       data: {
         name: String(name).trim(),
         phone: cleanPhone,
-        password: String(password),
+        password: hashPassword(password),
         grade: grade || "\u062A\u0627\u0644\u062A\u0629 \u0625\u0639\u062F\u0627\u062F\u064A",
         parentName: parentName ? String(parentName).trim() : "",
         parentPhone: parentPhone ? String(parentPhone).trim() : "",

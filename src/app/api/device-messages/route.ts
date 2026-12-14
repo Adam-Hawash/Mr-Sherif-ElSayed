@@ -2,12 +2,17 @@
 import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
 import { ensureDeviceMessageTables } from "@/lib/device-messages";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 export var maxDuration = 10;
 function cleanText(v, max) {
   return String(v == null ? "" : v).trim().slice(0, max);
 }
 export async function GET(request) {
   try {
+    /* التحصين v2: رسايل الجهاز (قفل التليفون) — سماح عالي للجهاز الشاطر
+       بس مع حد أعلى يمنع السحب الجماعي */
+    var dmBlocked = rateLimitRequest(request, { key: "dev-msg-g:ip:" + clientIp(request), limit: 60, message: "طلبات كتيرة أوي" });
+    if (dmBlocked) return dmBlocked;
     await ensureDeviceMessageTables();
     var url = new URL(request.url);
     var deviceId = cleanText(url.searchParams.get("deviceId"), 80);
@@ -24,6 +29,8 @@ export async function GET(request) {
 }
 export async function POST(request) {
   try {
+    var dmBlocked2 = rateLimitRequest(request, { key: "dev-msg-p:ip:" + clientIp(request), limit: 30, message: "طلبات كتيرة أوي" });
+    if (dmBlocked2) return dmBlocked2;
     await ensureDeviceMessageTables();
     var body = {};
     try {

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
 import { ensureParentStudentTable, linkParentStudent } from "@/lib/parent-students";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
+import { passwordMatches, hashPassword } from "@/lib/student-auth";
 var parentDdlDone = null;
 function ensureParentTable() {
   if (!parentDdlDone) {
@@ -20,6 +22,13 @@ function ensureParentTable() {
 }
 export async function POST(request) {
   try {
+    /* التحصين v2: إنشاء حساب ولي أمر — 10 طلبات/دقيقة لكل IP */
+    var regBlocked = rateLimitRequest(request, {
+      key: "parent-reg:ip:" + clientIp(request),
+      limit: 10,
+      message: "طلبات كتيرة أوي — استنى دقيقة وجرّب تاني"
+    });
+    if (regBlocked) return regBlocked;
     var body = null;
     try {
       body = await request.json();
@@ -122,7 +131,7 @@ export async function POST(request) {
       for (var i = 0; i < cands.length; i++) {
         var c = cands[i];
         if (!nameHit(c)) continue;
-        if (!password || normPwd(c.password) !== normPwd(password)) {
+        if (!password || !passwordMatches(c.password, password)) {
           nameHitButWrongPwd2 = true;
           continue;
         }
@@ -205,7 +214,7 @@ export async function POST(request) {
       return storedName === typedName || typedName.length >= 4 && storedName.indexOf(typedName) !== -1;
     };
     var pwdMatch = function(s) {
-      return !!studentPassword && normPwd(s.password) === normPwd(studentPassword);
+      return !!studentPassword && passwordMatches(s.password, studentPassword);
     };
     var student = null;
     var nameHitButWrongPwd = false;
@@ -298,7 +307,7 @@ export async function POST(request) {
           data: {
             name: parentNameDefault,
             phone: parentPhoneNorm,
-            password: parentPassword,
+            password: hashPassword(parentPassword),
             studentId: student.id
           }
         });

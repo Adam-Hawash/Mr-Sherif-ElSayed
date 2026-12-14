@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
+import { passwordMatches, hashPassword, looksHashed } from "@/lib/student-auth";
 var parentDdlDone = null;
 function ensureParentTable() {
   if (!parentDdlDone) {
@@ -19,6 +21,13 @@ function ensureParentTable() {
 }
 export async function POST(request) {
   try {
+    /* التحصين v2: دخول ولي الأمر — 10 محاولات/دقيقة لكل IP ولكل رقم */
+    var parBlocked = rateLimitRequest(request, {
+      key: "parent-login:ip:" + clientIp(request),
+      limit: 10,
+      message: "محاولات دخول كتير أوي — استنى دقيقة وجرّب تاني"
+    });
+    if (parBlocked) return parBlocked;
     var body = null;
     try {
       body = await request.json();
@@ -70,8 +79,17 @@ export async function POST(request) {
       } catch (e2) {
       }
     }
-    if (!parent || normPwd(parent.password) !== normPwd(password)) {
+    /* التحصين v2: مقارنة bcrypt-aware + ترقية فورية بعد أول نجاح */
+    if (!parent || !passwordMatches(parent.password, password)) {
       return NextResponse.json({ error: "\u0627\u0644\u0628\u0627\u0633\u0648\u0631\u062F \u0623\u0648 \u0627\u0644\u0631\u0642\u0645 \u0628\u062A\u0627\u0639\u0643 \u063A\u0644\u0637" }, { status: 401 });
+    }
+    try {
+      if (!looksHashed(String(parent.password || ""))) {
+        await safeWrite(function() {
+          return db.$executeRawUnsafe("UPDATE Parent SET password = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?", hashPassword(password), String(parent.id));
+        });
+      }
+    } catch (ePwUp) {
     }
     var student = null;
     try {

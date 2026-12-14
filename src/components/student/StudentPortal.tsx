@@ -663,7 +663,7 @@ function VideosTab({ videos, watchedIds, approvedVideoIds, studentId, grade, vid
     var alive = true;
     var load = function() {
       Promise.all([
-        fetch("/api/payments?studentId=" + studentId + "&status=approved&pageSize=200").then(function(r) {
+        fetch("/api/payments?studentId=" + studentId + "&phone=" + encodeURIComponent(currentStudent?.phone || "") + "&status=approved&pageSize=200").then(function(r) {
           return r.ok ? r.json() : null;
         }).catch(function() {
           return null;
