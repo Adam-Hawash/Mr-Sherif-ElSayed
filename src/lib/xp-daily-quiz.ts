@@ -180,7 +180,7 @@ export async function ensureXpDailyQuizTables() {
    (و134) شفاء عطل امبارح — بطلب المستر الحرفي: «امبارح يوم مش
    موجود للي فتح الاكس بي... الطلاب يكملوا من حيث ما وقفوا اول
    امبارح». أي ستريك اترجّع من الأول بسبب فجوة كل أيامها أيام
-   العطل الفني (12-14/12-15) بيتصلّح تلقائيًا مرة واحدة بعد
+   العطل الفني (12-13/12-14) بيتصلّح تلقائيًا مرة واحدة بعد
    النشر: بنرجّع «اليوم اللي واقف عنده» ونقاط دورته من سجل
    محاولاته الحقيقي XpStreakAttempt — من غير لمس النقاط الكلية
    ولا أفضل يوم. الريسيت المشروع (فات يوم حقيقي فعلاً) زي ما
@@ -220,7 +220,7 @@ function replayXpAttemptHistory(pre) {
 export async function repairOutageResets() {
   if (_outageRepairDone) return;
   try {
-    var mk = await db.$queryRawUnsafe("SELECT value FROM SiteConfig WHERE key = 'xp_streak_outage_repair_v1' LIMIT 1") || [];
+    var mk = await db.$queryRawUnsafe("SELECT value FROM SiteConfig WHERE key = 'xp_streak_outage_repair_v2' LIMIT 1") || [];
     if (mk && mk.length) {
       _outageRepairDone = true;
       return;
@@ -259,6 +259,28 @@ export async function repairOutageResets() {
       if (!(gap >= 2 && gap - 1 <= grace)) continue; /* الريسيت ده مشروع (فات يوم حقيقي) — بالحرف زي ما المستر طلّب */
       /* 1) رجّع تقدم سؤال التحدي (اليوم اللي واقف عنده + نقاط الدورة) */
       var back = replayXpAttemptHistory(pre);
+      /* (و135) أيام العطل بقت 12-13 و12-14 — الإصلاح بيتعاد (v2) وبيحسب كمان اللي اتحل بعد الريسيت:
+         كل يوم اتحل بعد الريسيت بيزوّد يوم واحد على المكان اللي اتصلّح، فالنداء التاني مش بيمسح تقدم النهارده */
+      var post = await db.$queryRawUnsafe(
+        "SELECT dateKey, points FROM XpStreakAttempt WHERE studentId = ? AND dateKey >= ? ORDER BY dateKey ASC, attemptNo ASC",
+        sid,
+        reset
+      ) || [];
+      var postDates = {};
+      for (var pa = 0; pa < post.length; pa++) {
+        var pdk = String(post[pa].dateKey || "");
+        if (/^\d{4}-\d{2}-\d{2}$/.test(pdk)) postDates[pdk] = Number(post[pa].points) || 0;
+      }
+      var postKeys = Object.keys(postDates).sort();
+      for (var pk = 0; pk < postKeys.length; pk++) {
+        if (back.cur >= 10) {
+          back.cur = 1;
+          back.cyclePts = 0;
+        } else {
+          back.cyclePts += postDates[postKeys[pk]];
+          back.cur = back.cur + 1;
+        }
+      }
       if (back.cur > 1 || back.cyclePts > 0) {
         await db.$executeRawUnsafe(
           "UPDATE XpStreakState SET currentDay = ?, cyclePoints = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?",
@@ -297,10 +319,10 @@ export async function repairOutageResets() {
       }
     }
     try {
-      await db.$executeRawUnsafe("INSERT INTO SiteConfig (id, key, value) VALUES ('scr_outage_repair_v1', 'xp_streak_outage_repair_v1', ?)", String(repairedState) + "/" + String(repairedProfile));
+      await db.$executeRawUnsafe("INSERT INTO SiteConfig (id, key, value) VALUES ('scr_outage_repair_v2', 'xp_streak_outage_repair_v2', ?)", String(repairedState) + "/" + String(repairedProfile));
     } catch (eM1) {
       try {
-        await db.$executeRawUnsafe("UPDATE SiteConfig SET value = ? WHERE key = 'xp_streak_outage_repair_v1'", String(repairedState) + "/" + String(repairedProfile));
+        await db.$executeRawUnsafe("UPDATE SiteConfig SET value = ? WHERE key = 'xp_streak_outage_repair_v2'", String(repairedState) + "/" + String(repairedProfile));
       } catch (eM2) {
       }
     }
