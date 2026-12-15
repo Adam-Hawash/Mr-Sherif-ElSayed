@@ -731,6 +731,13 @@ export async function POST(request) {
       } catch (pnErr) {
         console.error("w-submit] parent notify bg error (ignored):", pnErr);
       }
+      /* (و137) تسوية توقعات الواجب بعد اكتمال الدرجة النهائية للمقالات */
+      try {
+        var gfyBg = await import("@/lib/gamify");
+        await gfyBg.settleBets(studentId);
+      } catch (eSettleBg) {
+        console.error("[hw-submit] bet settle bg error (ignored):", eSettleBg);
+      }
       console.log("[HW BG] Grading done for", resultId, "\u2014 final score", mcqScore + writingScore + "/" + maxScore);
     };
     if (hasWriting && inserted) {
@@ -746,6 +753,15 @@ export async function POST(request) {
         var mXp = await import("@/lib/xp-streak");
         await mXp.bumpXpStreak(studentId);
       } catch (eXp) {
+      }
+      /* (و137) تسوية التوقعات فورًا للواجب اللي من غير مقالي — الدرجة نهائية هنا */
+      if (!hasWriting) {
+        try {
+          var gfy = await import("@/lib/gamify");
+          await gfy.settleBets(studentId);
+        } catch (eSettle) {
+          console.error("[hw-submit] bet settle error (ignored):", eSettle);
+        }
       }
     });
     return NextResponse.json(responsePayload);

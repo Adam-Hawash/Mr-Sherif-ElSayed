@@ -118,6 +118,20 @@ function StudentPortalInner() {
   const [showFullPortal, setShowFullPortal] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [activeTab, setActiveTab] = useState("videos");
+  /* (و137) بطلب المستر الحرفي: التوقع على واجب بيدخل الطالب على الواجب فورًا — نبدّل التاب هنا */
+  useEffect(function() {
+    var onOpenHw = function(ev) {
+      try {
+        var det = ev && ev.detail || {};
+        if (det && det.homeworkId) setActiveTab("homework");
+      } catch (eEv) {
+      }
+    };
+    window.addEventListener("mg:open-homework", onOpenHw);
+    return function() {
+      window.removeEventListener("mg:open-homework", onOpenHw);
+    };
+  }, []);
   useEffect(function() {
     try {
       var rawM = sessionStorage.getItem("mg_active_solve");
@@ -1336,6 +1350,28 @@ function groupHwWritingByPage(items) {
 }
 function HomeworkTab({ homework, studentId, completedHwIds, onHwSubmitted }) {
   const [expandedHw, setExpandedHw] = useState(null);
+  /* (و137) بطلب المستر: التوقع على واجب بيسجّل ويفتح الواجب في نفس اللحظة */
+  useEffect(function() {
+    var onOpenHw = function(ev) {
+      try {
+        var hwId = String((ev && ev.detail || {}).homeworkId || "");
+        if (!hwId) return;
+        setExpandedHw(hwId);
+        setTimeout(function() {
+          try {
+            var el = document.getElementById("hw-card-" + hwId);
+            if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
+          } catch (eScr) {
+          }
+        }, 350);
+      } catch (eEv) {
+      }
+    };
+    window.addEventListener("mg:open-homework", onOpenHw);
+    return function() {
+      window.removeEventListener("mg:open-homework", onOpenHw);
+    };
+  }, []);
   const hwCheatStrikesRef = useRef(0);
   const hwActiveRef = useRef(null);
   const hwAntiCheat = useAntiCheat({
@@ -2505,7 +2541,7 @@ function HomeworkTab({ homework, studentId, completedHwIds, onHwSubmitted }) {
         if (q && q.table && hwTableMap[i] && !tableValuesAreEmpty(hwTableMap[i])) hwAnsweredSet.add(String(i));
       });
     }
-    return <Card key={hw.id} className={isHwSeqLocked ? "border-red-500/30 opacity-90" : isSubmitted ? "border-emerald-500/30" : hasQuestions ? "cursor-pointer" : ""}>
+    return <Card key={hw.id} id={"hw-card-" + hw.id} className={isHwSeqLocked ? "border-red-500/30 opacity-90" : isSubmitted ? "border-emerald-500/30" : hasQuestions ? "cursor-pointer" : ""}>
             <CardContent className="p-4">
               <div className="flex items-start justify-between gap-3" onClick={hasQuestions ? function() {
       if (isHwSeqLocked) {

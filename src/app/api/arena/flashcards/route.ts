@@ -19,7 +19,12 @@ export async function GET(request) {
     var url = new URL(request.url);
     var mode = String(url.searchParams.get("mode") || "round");
     if (mode === "board") {
-      var rows = await db.$queryRawUnsafe("SELECT * FROM FlashcardScore ORDER BY score DESC, createdAt ASC LIMIT 30");
+      /* (و137) الاسم مرة واحدة في الترتيب بطلب المستر — أفضل جولة لكل طالب */
+      var rows = await db.$queryRawUnsafe(
+        "SELECT name, score, correctCount, totalCards, createdAt FROM (" +
+        "SELECT *, ROW_NUMBER() OVER (PARTITION BY COALESCE(NULLIF(studentId,''), 'n:'||name) ORDER BY score DESC, createdAt ASC) AS rn FROM FlashcardScore" +
+        ") WHERE rn = 1 ORDER BY score DESC, createdAt ASC LIMIT 30"
+      );
       var board = (rows || []).map(function(r, i2) {
         return {
           rank: i2 + 1,

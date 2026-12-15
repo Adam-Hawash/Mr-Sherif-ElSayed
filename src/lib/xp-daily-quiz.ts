@@ -228,20 +228,28 @@ function replayXpAttemptHistory(pre) {
   }
   return { cur: Math.min(Math.max(cur, 1), 10), cyclePts: Math.max(0, cyclePts) };
 }
-export async function repairOutageResets() {
-  if (_outageRepairDone || _repairRunning) return;
+export async function repairOutageResets(force) {
+  if (!force && (_outageRepairDone || _repairRunning)) return;
+  if (force) _outageRepairDone = false;
   _repairRunning = true;
   _repairTriedAt = Date.now();
   try {
-    await repairOutageResetsOnce();
+    await repairOutageResetsOnce(!!force);
   } finally {
     _repairRunning = false;
   }
 }
-async function repairOutageResetsOnce() {
+/* (و137) زرار الأدمن «الترميم الآن» — بيشغّل نفس الإصلاح في أي وقت حتى لو
+   اتعمل قبل كده، بالحرف بطلب المستر «أعرف أرجّعها وأظبطها من غير ما أقول لك».
+   آمن 100%: الحساب بيتعمل من سجل المحاولات نفسه من الصفر (idempotent) —
+   التكرار بيرجع نفس النتيجة بالظبط من غير ما يزوّد حاجة. */
+export async function repairOutageResetsForce() {
+  await repairOutageResets(true);
+}
+async function repairOutageResetsOnce(ignoreFlag) {
   try {
     var mk = await db.$queryRawUnsafe("SELECT value FROM SiteConfig WHERE key = 'xp_streak_outage_repair_v3' LIMIT 1") || [];
-    if (mk && mk.length) {
+    if (mk && mk.length && !ignoreFlag) {
       _outageRepairDone = true;
       return;
     }

@@ -7,7 +7,12 @@ export const runtime = "nodejs";
 export async function GET(request) {
   try {
     await ensureArenaTables();
-    var rows = await db.$queryRawUnsafe("SELECT * FROM ChallengeAttempt ORDER BY score DESC, timeMs ASC, createdAt ASC LIMIT 30");
+    /* (و137) الاسم مرة واحدة في الترتيب بطلب المستر — أفضل محاولة لكل طالب */
+    var rows = await db.$queryRawUnsafe(
+      "SELECT name, score, correctCount, totalQuestions, timeMs, createdAt FROM (" +
+      "SELECT *, ROW_NUMBER() OVER (PARTITION BY COALESCE(NULLIF(studentId,''), 'n:'||name) ORDER BY score DESC, timeMs ASC, createdAt ASC) AS rn FROM ChallengeAttempt" +
+      ") WHERE rn = 1 ORDER BY score DESC, timeMs ASC, createdAt ASC LIMIT 30"
+    );
     var board = (rows || []).map(function(r, i) {
       return {
         rank: i + 1,

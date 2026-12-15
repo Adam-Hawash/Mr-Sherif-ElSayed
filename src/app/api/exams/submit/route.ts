@@ -355,6 +355,13 @@ export async function POST(request) {
         } catch (e96) {
           console.error("[exam-submit] instant parent score notify error (ignored):", e96);
         }
+        /* (و137) تسوية التوقعات فورًا للامتحان اللي من غير مقالي — الدرجة نهائية هنا */
+        try {
+          var gfy = await import("@/lib/gamify");
+          await gfy.settleBets(studentId);
+        } catch (eSettle) {
+          console.error("[exam-submit] bet settle error (ignored):", eSettle);
+        }
       });
     } else {
       after(async function() {
@@ -643,6 +650,13 @@ export async function POST(request) {
         }
       } catch (pnErr) {
         console.error("[exam-submit] parent notify error (ignored):", pnErr);
+      }
+      /* (و137) تسوية توقعات الامتحان بعد اكتمال الدرجة النهائية للمقالات */
+      try {
+        var gfyFin = await import("@/lib/gamify");
+        await gfyFin.settleBets(studentId);
+      } catch (eSettleFin) {
+        console.error("[exam-submit] bet settle final error (ignored):", eSettleFin);
       }
       console.log("[exam-submit] background AI grading done:", resultId);
     });

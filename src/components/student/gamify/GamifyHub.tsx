@@ -445,7 +445,16 @@ function BetSection({ studentId, grade, onChanged }) {
         return null;
       });
       if (!res.ok || !(data && data.ok)) throw new Error(String((data && data.error) || ("\u062A\u0639\u0630\u0651\u0631 \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062A\u0648\u0642\u0639 \u2014 HTTP " + res.status)));
-      toast.success("\u062B\u0628\u0651\u062A \u062A\u0648\u0642\u0639\u0643 " + stake + " XP \u0639\u0644\u0649 \xAB" + exam.title + "\xBB \u2014 \u0628\u0627\u0644\u062A\u0648\u0641\u064A\u0642! \u{1F340}");
+      /* (و137) بطلب المستر الحرفي: «أول ما أدوس رهان وتوقع يدخلني على الواجب ده» */
+      if (String(exam.type || "") === "homework") {
+        try {
+          window.dispatchEvent(new CustomEvent("mg:open-homework", { detail: { homeworkId: String(exam.id) } }));
+        } catch (eOpen) {
+        }
+        toast.success("\u062B\u0628\u0651\u062A \u062A\u0648\u0642\u0639\u0643 " + stake + " XP \u2014 \u0648\u0641\u062A\u062D\u0646\u0627\u0644\u0643 \u0627\u0644\u0648\u0627\u062C\u0628 \u0623\u0645\u0627\u0645\u0643 \u062D\u0627\u0644\u064B\u0627\u060C \u062D\u0644\u0647 \u0648\u062A\u0643\u0633\u0628 \u0636\u0627\u0639\u0641 \u0646\u0642\u0627\u0637\u0643! \u{1F340}");
+      } else {
+        toast.success("\u062B\u0628\u0651\u062A \u062A\u0648\u0642\u0639\u0643 " + stake + " XP \u0639\u0644\u0649 \xAB" + exam.title + "\xBB \u2014 \u0628\u0627\u0644\u062A\u0648\u0641\u064A\u0642! \u{1F340}");
+      }
       load();
       onChanged();
     } catch (e) {
