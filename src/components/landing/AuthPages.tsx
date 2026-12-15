@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useAppStore, gradesFromConfig } from "@/stores/app-store";
 import { getDeviceId, getDeviceCandidates, getDeviceType, getDeviceTraits } from "@/lib/device";
-import { ArrowRight, Phone, Lock, GraduationCap, Users, Loader2, AlertCircle, AlertTriangle, Eye, EyeOff } from "lucide-react";
+import { ArrowRight, Phone, Lock, GraduationCap, Users, Loader2, AlertCircle, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n";
 var fadeInUp = {
@@ -36,17 +36,13 @@ function ComplaintsLink() {
       {T("\u0642\u0633\u0645 \u0627\u0644\u0634\u0643\u0627\u0648\u064A", "Complaints Section")}
     </Link>;
 }
-/* التحصين v3: بيانات بوابة المشرفين مش في المتصفح — الفحص على السيرفر
-   عبر /api/admin/gate (العميل بيبعت الرقم والكلمة وبياخد ok/401) */
+/* (وN17) فك قفل الجهاز نهائيًا — الرسالة بقت مبتوعّدش بالقفل:
+   الدخول بيشغل من أي جهاز والحساب بيتتبع تلقائيًا للمراجعة فقط */
 function DeviceWarningBanner({ mode }) {
-  return <div className="mb-5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex items-start gap-2.5" role="alert">
-      <AlertTriangle className="h-4.5 w-4.5 text-amber-500 shrink-0 mt-0.5" />
+  return <div className="mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex items-start gap-2.5" role="note">
+      <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
       <p className="text-[13px] leading-relaxed text-foreground">
-        {mode === "register" ? <>
-            <span className="font-bold">مهم جدًا:</span> الحساب بيتقفل على <span className="font-bold">جهاز واحد بس</span> — الجهاز اللي هتعمل بيه الحساب دلوقتي. اعمل الحساب من الجهاز اللي هتفتح بيه المنصة دايمًا، ولو حصلت أي مشكلة اكتبها في <ComplaintsLink />.
-          </> : <>
-            <span className="font-bold">تنبيه مهم:</span> الجهاز اللي أنت هتعمل منه <span className="font-bold">تسجيل الدخول</span> دلوقتي هو ده الجهاز اللي هتخش منه على حسابك <span className="font-bold">على طول</span> — ما ينفعش تغيّره ولا تدخل بجهاز تاني. الحساب بيدخل بـ <span className="font-bold">جهاز واحد بس</span>، والجهاز اللي هتدخل منه ده هيفضل بتاعك. لو واجهتك أي مشكلة اكتبها في <ComplaintsLink />.
-          </>}
+        تقدر تدخل حسابك من <span className="font-bold">أي جهاز</span> بكل حرية — تليفونك أو تليفون تاني أو الكمبيوتر. المنصة بتتابع نشاط الحساب تلقائيًا لحمايتك، ولو حصلت أي مشكلة اكتبها في <ComplaintsLink />.
       </p>
     </div>;
 }

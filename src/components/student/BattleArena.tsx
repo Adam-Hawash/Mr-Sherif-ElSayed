@@ -1614,6 +1614,11 @@ function BankChallenge({ studentId, studentName }) {
         setPhase("idle");
         return;
       }
+      /* (وN17) تحدي الإكس بي — بانر الصفحة يتحدث فورًا بعد الحل */
+      try {
+        window.dispatchEvent(new Event("mg-xp-bump"));
+      } catch (eXpEv) {
+      }
       setResult({ score: Number(d.score || 0), correctCount: Number(d.correctCount || 0), total: Number(d.total || answers.length), timeMs: Number(d.timeMs || totalMs) });
       setMyRankKey(studentName + "-" + Number(d.score || 0));
       setPhase("done");
@@ -2164,6 +2169,11 @@ function FlashcardsMode({ studentId, studentName }) {
       });
       var d = out.data;
       if (out.status === 200 && d && d.ok) {
+        /* (وN17) تحدي الإكس بي — بانر الصفحة يتحدث فورًا بعد الحل */
+        try {
+          window.dispatchEvent(new Event("mg-xp-bump"));
+        } catch (eXpEv2) {
+        }
         setMyRowKey((studentName || "Student") + "|" + scoreRef.current);
         await refreshBoard();
         toast.success("Your score was saved to the Hall of Fame \u{1F3C6}");

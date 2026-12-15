@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
 import { ensureArenaTables } from "@/lib/arena";
+import { bumpXpStreak } from "@/lib/xp-streak";
 export const runtime = "nodejs";
 export async function POST(request) {
   try {
@@ -48,6 +49,11 @@ export async function POST(request) {
         timeMs
       );
     });
+    /* (وN17) تحدي الإكس بي اليومي — المشاركة في تحدي المستر بتعد حل سؤال النهاردة */
+    try {
+      await bumpXpStreak(studentId);
+    } catch (eXp) {
+    }
     return NextResponse.json({ ok: true, registered: true });
   } catch (e) {
     console.error("[arena/challenges/entry POST] failed:", String(e && e.message || e));

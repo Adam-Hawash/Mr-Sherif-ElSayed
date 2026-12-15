@@ -740,6 +740,14 @@ export async function POST(request) {
       await pruneHomeworkAnswerMedia();
     } catch (e) {
     }
+    /* (وN17) تحدي الإكس بي اليومي — تسليم الواجب بيعد حل سؤال النهاردة */
+    after(async function() {
+      try {
+        var mXp = await import("@/lib/xp-streak");
+        await mXp.bumpXpStreak(studentId);
+      } catch (eXp) {
+      }
+    });
     return NextResponse.json(responsePayload);
   } catch (error) {
     console.error("Homework submit error:", error);

@@ -52,6 +52,39 @@ function ensureStudentSchema() {
         }
       } catch (eReset) {
       }
+      /* (وN17) فك القفل النهائي عن صفحة الطالب — طلب المستر: «صفحة الطالب
+         مقفول أمها ليه؟» — الطلاب كانوا بيتقفلوا بره لما الحساب يتربط بجهاز
+         قديم (واتساب داخل التطبيق / متصفح تاني / مسح بيانات المتصفح / تليفون
+         جديد) ويرجّع 403 «مربوط بجهاز تاني». المسح ده بيتعمل مرة واحدة
+         بعلامة siteConfig: كل الحسابات بترجع حرة تفتح من أي جهاز، وسياسة
+         الدخول الجديدة (تحت) بقت شافية — الجهاز الجديد بيرتبط تلقائيًا من
+         غير أي قفل، مع سجل StudentActivity للمراجعة عند المستر */
+      try {
+        var flag6 = null;
+        try {
+          flag6 = await db.siteConfig.findUnique({ where: { key: "device_reset_v6" } });
+        } catch (e0x) {
+        }
+        if (!flag6 || flag6.value !== "1") {
+          try {
+            await db.student.updateMany({
+              data: { deviceId: "", deviceFp: "", deviceTraits: "", creationDeviceId: "", creationDeviceFp: "" }
+            });
+            try {
+              await db.siteConfig.create({ data: { key: "device_reset_v6", value: "1" } });
+            } catch (e1x) {
+              try {
+                await db.siteConfig.update({ where: { key: "device_reset_v6" }, data: { value: "1" } });
+              } catch (e2x) {
+              }
+            }
+            console.log("[device-reset-v6] تم فك قفل الجهاز عن كل الحسابات نهائيًا — الدخول بقى شافي من أي جهاز");
+          } catch (e3x) {
+            console.error("[device-reset-v6] failed:", e3x);
+          }
+        }
+      } catch (eReset6) {
+      }
       try {
         var migFlag = null;
         try {
@@ -331,29 +364,46 @@ export async function GET(request) {
               }
             }
           } else if (!uuidOk && !fpOk && !traitsOk) {
+            /* (وN17) فك قفل الجهاز نهائيًا بطلب المستر — «صفحة الطالب مقفول
+               أمها ليه؟» — تغيير الجهاز (تليفون جديد / متصفح تاني / واتساب
+               داخل التطبيق / مسح بيانات المتصفح) ما بيقفلش الحساب تاني:
+               الحساب بيرتبط نفسه بالجهاز الجديد والدخول بيكمل عادي، وكل
+               تغيير بيتسجل في StudentActivity عشان المستر يقدر يراجع أي
+               مشاركة حسابات من لوحة التحكم من غير ما نمنع أي طالب */
             try {
-              var blockCount = await db.studentActivity.count({
-                where: { studentId: student.id, action: "device_blocked", createdAt: { gte: new Date(Date.now() - 60 * 60 * 1e3) } }
+              var swId = current.uuid || "";
+              var swFp = current.fp || "";
+              await db.student.update({
+                where: { id: student.id },
+                data: {
+                  deviceId: swId,
+                  deviceFp: swFp,
+                  creationDeviceId: swId,
+                  creationDeviceFp: swFp,
+                  deviceTraits: freshTraitsStr || student.deviceTraits || "",
+                  deviceType: inDeviceType || student.deviceType || ""
+                }
               });
-              if (blockCount < 10) {
+              student.deviceId = swId;
+              student.deviceFp = swFp;
+            } catch (swErr) {
+              console.error("Device self-heal rebind error:", swErr);
+            }
+            try {
+              var swCount = await db.studentActivity.count({
+                where: { studentId: student.id, action: "device_switched", createdAt: { gte: new Date(Date.now() - 60 * 60 * 1e3) } }
+              });
+              if (swCount < 10) {
                 await db.studentActivity.create({
                   data: {
                     studentId: student.id,
-                    action: "device_blocked",
-                    details: "\u0645\u062D\u0627\u0648\u0644\u0629 \u062F\u062E\u0648\u0644 \u0645\u0646 \u062C\u0647\u0627\u0632 \u062A\u0627\u0646\u064A (\u0627\u062A\u0645\u0646\u0639\u062A) \u2014 \u0646\u0648\u0639 \u0627\u0644\u062C\u0647\u0627\u0632: " + (inDeviceType || "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641")
+                    action: "device_switched",
+                    details: "\u062F\u062E\u0644 \u0645\u0646 \u062C\u0647\u0627\u0632 \u062C\u062F\u064A\u062F \u0648\u0627\u062A\u0631\u0628\u0637 \u0628\u064A\u0647 \u062A\u0644\u0642\u0627\u0626\u064A\u064B\u0627 \u2014 \u0646\u0648\u0639 \u0627\u0644\u062C\u0647\u0627\u0632: " + (inDeviceType || "\u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641")
                   }
                 });
               }
             } catch (bErr2) {
             }
-            return NextResponse.json(
-              {
-                students: [],
-                deviceBlocked: true,
-                error: "\u{1F6AB} \u0627\u0644\u062D\u0633\u0627\u0628 \u062F\u0647 \u0645\u0631\u0628\u0648\u0637 \u0628\u062C\u0647\u0627\u0632 \u062A\u0627\u0646\u064A \u2014 \u0644\u0627\u0632\u0645 \u062A\u062F\u062E\u0644 \u0645\u0646 \u0627\u0644\u062C\u0647\u0627\u0632 \u0627\u0644\u0644\u064A \u0627\u062A\u0633\u062C\u0644\u062A \u0628\u064A\u0647 \u0623\u0648\u0644 \u0645\u0631\u0629. \u0644\u0648 \u063A\u064A\u0631\u062A \u0627\u0644\u062C\u0647\u0627\u0632 \u0623\u0648 \u062D\u0635\u0644\u062A \u0623\u064A \u0645\u0634\u0643\u0644\u0629 \u0627\u0643\u062A\u0628\u0647\u0627 \u0641\u064A \u0642\u0633\u0645 \u0627\u0644\u0634\u0643\u0627\u0648\u064A."
-              },
-              { status: 403 }
-            );
           } else {
             var needUpdate = false;
             var upd = {};

@@ -229,6 +229,12 @@ export async function POST(request) {
         totalCards
       );
     });
+    /* (وN17) تحدي الإكس بي اليومي — جلسة الفلاش كاردز بتعد حل سؤال النهاردة */
+    try {
+      var bumpMod = await import("@/lib/xp-streak");
+      await bumpMod.bumpXpStreak(studentId);
+    } catch (eXp) {
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("[arena/flashcards POST] failed:", String(e && e.message || e));

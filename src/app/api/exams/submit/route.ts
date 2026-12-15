@@ -695,6 +695,14 @@ export async function POST(request) {
         mcqResults
       });
     }
+    /* (وN17) تحدي الإكس بي اليومي — تسليم الامتحان بيعد حل سؤال النهاردة */
+    after(async function() {
+      try {
+        var mXp = await import("@/lib/xp-streak");
+        await mXp.bumpXpStreak(studentId);
+      } catch (eXp) {
+      }
+    });
     return NextResponse.json({
       success: true,
       submitted: true,

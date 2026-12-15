@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { GATE_HEADER, GATE_TOKEN } from "@/lib/gate";
+var HSTS = "max-age=63072000; includeSubDomains";
+var CSP_UPGRADE = "upgrade-insecure-requests";
 const ADMIN_COOKIE = "mg_admin_sess";
 function hasAdmin(req) {
   try {
@@ -13,7 +15,7 @@ function hasAdmin(req) {
 function secure(res) {
   res.headers.set("Cache-Control", "no-store");
   /* HSTS — المتصفح بعد أول زيارة بيفضل HTTPS إجباري سنتين */
-  res.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
+  res.headers.set("Strict-Transport-Security", HSTS);
   res.headers.set("X-Content-Type-Options", "nosniff");
   res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   res.headers.set("X-Frame-Options", "SAMEORIGIN");
@@ -45,6 +47,18 @@ function gateOk(req) {
 export function middleware(req) {
   var p = req.nextUrl.pathname;
   var m = req.method;
+  var proto = String(req.headers.get("x-forwarded-proto") || "");
+  var host = String(req.headers.get("x-forwarded-host") || req.nextUrl.host || "");
+  /* (وN17) إصلاح قفل التحميل: على نشر Coolify عبر http://IP:PORT من غير
+     شهادة TLS، هيدر CSP «upgrade-insecure-requests» كان بيخلي المتصفح
+     يحمّل كل ملفات الجافاسكريبت من https ويفشل كلها = المنصة عالقة على
+     «جاري التحميل...» للأبد (= «صفحة الطالب مقفول»). الفرق بيتعمل كده:
+     - CSP upgrade بيتحط بس لما الطلب فعلًا https.
+     - إجبار https (308) بيبقى للدومينات الحقيقية بس — الوصول عبر IP
+       بيفضل شغال http زي ما هو بدل ما يتقفل بره. */
+  var hostNoPort = String(host.split(":")[0] || "");
+  var isIpHost = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostNoPort) || hostNoPort === "localhost" || hostNoPort === "[::1]";
+  var isHttps = proto.indexOf("https") !== -1;
   var gateFree = p.indexOf("/api/security/") === 0 || p.indexOf("/api/push/") === 0;
   if (!gateFree && p.indexOf("/api/") === 0 && !gateOk(req)) {
     return forbidden();
@@ -62,8 +76,26 @@ export function middleware(req) {
     if (p === "/api/stats") return forbidden();
     if ((p === "/api/config" || p.indexOf("/api/site-config") === 0) && m !== "GET" && m !== "HEAD") return forbidden();
   }
-  return secure(NextResponse.next());
+  if (p === "/api" || p.indexOf("/api/") === 0) {
+    return secure(NextResponse.next());
+  }
+  if (p.indexOf("/_next/") === 0 || p === "/favicon.ico" || p === "/sw.js" || p === "/manifest.json" || p.indexOf("/images/") === 0 || p.indexOf("/files/") === 0 || p.indexOf("/icons/") === 0) {
+    return NextResponse.next();
+  }
+  if (!isHttps && proto && proto.indexOf("http") !== -1 && !isIpHost) {
+    var url = req.nextUrl.clone();
+    url.protocol = "https:";
+    var redirect = NextResponse.redirect(url, 308);
+    redirect.headers.set("Strict-Transport-Security", HSTS);
+    return redirect;
+  }
+  var response = NextResponse.next();
+  secure(response);
+  if (isHttps) {
+    response.headers.set("Content-Security-Policy", CSP_UPGRADE);
+  }
+  return response;
 }
 export const config = {
-  matcher: ["/api/:path*"]
+  matcher: ["/api/:path*", "/((?!api|_next/static|_next/image|favicon.ico|sw.js|images|files|icons|manifest).*)"]
 };

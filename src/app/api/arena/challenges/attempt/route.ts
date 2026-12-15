@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
 import { ensureArenaTables } from "@/lib/arena";
+import { bumpXpStreak } from "@/lib/xp-streak";
 export const runtime = "nodejs";
 export async function GET(request) {
   try {
@@ -82,6 +83,11 @@ export async function POST(request) {
         totalMs
       );
     });
+    /* (وN17) تحدي الإكس بي اليومي — المحاولة دي بتعد حل سؤال النهاردة */
+    try {
+      await bumpXpStreak(studentId);
+    } catch (eXp) {
+    }
     return NextResponse.json({ ok: true, score, correctCount, total, timeMs: totalMs });
   } catch (e) {
     console.error("[challenges/attempt POST] failed:", String(e && e.message || e));

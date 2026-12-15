@@ -55,6 +55,7 @@ import { StudentPushPrompt } from "@/components/student/StudentPushPrompt";
 import { useAntiCheat, AntiCheatModal, AntiCheatBadge } from "@/components/student/useAntiCheat";
 import { BattleArena } from "@/components/student/BattleArena";
 import { PracticeGenerator } from "@/components/student/PracticeGenerator";
+import { XpChallengeBanner } from "@/components/student/XpChallengeBanner";
 import { MindMapView } from "@/components/student/MindMapView";
 import { FractionText } from "@/components/FractionText";
 import BidiText from "@/components/BidiText";
@@ -532,6 +533,13 @@ function StudentPortalInner() {
   }
             {tab.id === "discussions" && communityNewCount > 0 && <span className="ml-1 min-w-[16px] h-[16px] px-1 rounded-full bg-red-500 text-white text-[9px] font-bold inline-flex items-center justify-center">{T("\u062C\u062F\u064A\u062F", "New")}</span>}
           </button>)}
+      </div>
+
+      {
+    /* (وN17) تحدي الإكس بي اليومي — بانر فوق محتوى التابات في كل صفحة الطالب */
+  }
+      <div className="px-4 pt-4">
+        <XpChallengeBanner />
       </div>
 
       {
