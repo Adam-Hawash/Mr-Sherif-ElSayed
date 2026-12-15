@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getXpState, bumpXpStreak } from "@/lib/xp-streak";
+import { ensureChallenge } from "@/lib/xp-challenge";
 import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -48,6 +49,12 @@ function statusOk(s) {
 
 export async function GET(request) {
   try {
+    /* (و138) الإقلاع الآلي للتحدي الجديد — أول نداء بعد النشر بيشغّل
+       المسح والبدء من يوم 1 والإشعارات، مرة واحدة بس بعلم في SiteConfig */
+    try {
+      await ensureChallenge();
+    } catch (eBoot) {
+    }
     var blocked = rateLimitRequest(request, { key: "xp:get:" + clientIp(request), limit: 30, message: "طلبات كتير — استنى ثانية وجرّب" });
     if (blocked) return blocked;
     var url = new URL(request.url);

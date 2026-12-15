@@ -59,7 +59,7 @@ export function XpChallengeBanner() {
       <Flame className={"h-5 w-5 shrink-0 mt-0.5 " + (streak > 0 ? "text-orange-500" : "text-muted-foreground")} />
       <div className="flex-1 min-w-0">
         <p className="text-sm font-bold text-foreground leading-relaxed">
-          تحدي الإكس بي اليومي — سلسلتك: <span dir="ltr" className="text-orange-600 dark:text-orange-400">{streak}</span> يوم
+          تحدي الإكس بي اليومي — التحدي الجديد <span dir="ltr" className="text-orange-600 dark:text-orange-400">15 يوم</span> والجائزة <span dir="ltr">200</span> جنيه{streak > 0 ? <> — سلسلتك: <span dir="ltr" className="text-orange-600 dark:text-orange-400">{streak}</span> يوم</> : null}
           <span className="text-muted-foreground font-medium"> · أفضل سلسلة: <span dir="ltr">{best}</span></span>
         </p>
         <p className="text-xs text-muted-foreground leading-relaxed mt-1 flex items-center gap-1.5 flex-wrap">

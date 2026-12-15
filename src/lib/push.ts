@@ -229,3 +229,68 @@ export async function sendParentPush(parentId, payload) {
   }
   return out;
 }
+
+/* ============================================================
+   (و138) بث جماعي لكل الموبايلات — طلاب وأولياء أمور معًا:
+   «تبعت رسالة اشعار لكل الموبايلات، سواء بتاعه الطلبه او
+   اولياء الامور» — بيستخدم الجدولين مع بعض ويشيل الاشتراكات
+   الميتة (404/410) لوحدها.
+   ============================================================ */
+export async function sendPushToEveryone(payload) {
+  var out = { sent: 0, failed: 0 };
+  try {
+    await ensureStudentPushTable();
+    await ensureParentPushTable();
+    var subs = [];
+    try {
+      subs = await db.$queryRawUnsafe("SELECT endpoint, p256dh, auth FROM StudentPushSubscription");
+    } catch (e1) {
+      subs = [];
+    }
+    try {
+      var parents = await db.parentPushSubscription.findMany({});
+      subs = (subs || []).concat((parents || []).map(function(p) {
+        return { endpoint: p.endpoint, p256dh: p.p256dh, auth: p.auth };
+      }));
+    } catch (e2) {
+    }
+    if (!subs || !subs.length) return out;
+    ensureVapid();
+    var body = JSON.stringify(payload || {});
+    await Promise.all(subs.map(async function(s) {
+      if (!s || !s.endpoint) return;
+      try {
+        await Promise.race([
+          webpush.sendNotification(
+            { endpoint: String(s.endpoint), keys: { p256dh: String(s.p256dh || ""), auth: String(s.auth || "") } },
+            body,
+            { TTL: 86400 }
+          ),
+          new Promise(function(_, rej) {
+            setTimeout(function() {
+              rej(new Error("push timeout"));
+            }, 8e3);
+          })
+        ]);
+        out.sent++;
+      } catch (err) {
+        out.failed++;
+        var status = err && err.statusCode ? Number(err.statusCode) : 0;
+        if (status === 404 || status === 410) {
+          try {
+            await db.$executeRawUnsafe("DELETE FROM StudentPushSubscription WHERE endpoint = ?", String(s.endpoint));
+          } catch (eD1) {
+          }
+          try {
+            await db.parentPushSubscription.deleteMany({ where: { endpoint: String(s.endpoint) } });
+          } catch (eD2) {
+          }
+        }
+        console.error("[push] everyone send failed (ignored): status=" + status);
+      }
+    }));
+  } catch (e) {
+    console.error("[push] sendPushToEveryone failed (ignored):", e);
+  }
+  return out;
+}

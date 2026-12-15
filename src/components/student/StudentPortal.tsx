@@ -56,6 +56,8 @@ import { useAntiCheat, AntiCheatModal, AntiCheatBadge } from "@/components/stude
 import { BattleArena } from "@/components/student/BattleArena";
 import { PracticeGenerator } from "@/components/student/PracticeGenerator";
 import { XpChallengeBanner } from "@/components/student/XpChallengeBanner";
+import { XpDailyChallenge } from "@/components/student/XpDailyChallenge";
+import { XpAnnouncementModal } from "@/components/student/XpAnnouncementModal";
 import { MindMapView } from "@/components/student/MindMapView";
 import { FractionText } from "@/components/FractionText";
 import BidiText from "@/components/BidiText";
@@ -552,9 +554,14 @@ function StudentPortalInner() {
       {
     /* (وN17) تحدي الإكس بي اليومي — بانر فوق محتوى التابات في كل صفحة الطالب */
   }
-      <div className="px-4 pt-4">
+      <div className="px-4 pt-4 space-y-3">
         <XpChallengeBanner />
+        {
+    /* (و138) التحدي الجديد — 15 سؤال من السهل للصعب + اشعار افتتاحي */
+  }
+        <XpDailyChallenge />
       </div>
+      <XpAnnouncementModal />
 
       {
     /* Tab Content */

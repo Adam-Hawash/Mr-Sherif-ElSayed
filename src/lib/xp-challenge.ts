@@ -1,0 +1,381 @@
+// @ts-nocheck
+/* ============================================================
+   (و138) التحدي الجديد — بالحرف بطلب المستر:
+   «تعيد خالص يعني تلغي التحدي اللي كان موجود النهارده وتبدا
+   في تحدي جديد — 15 سؤال بنفس التدريج من الأسئلة السهلة للصعبة،
+   نبدأ من يوم واحد — والجائزة 200 جنيه زي ما هي».
+
+   القواعد المنفّذة بالحرف:
+   1) الإقلاع الآلي أول ما السيرفر يفتح عينه بعد النشر:
+      - إلغاء أي تحدي شغّال (التحدي اللي كان موجود النهارده).
+      - مسح كل سلاسل الطلاب (XpStreak + XpStreakState +
+        XpStreakAttempt — أدوات التحدي القديمة كلها) — الكل
+        يبدأ من يوم 1.
+      - مسح لوحات الترتيب القديمة (فلاش كاردز + محاولات قديمة)
+        — «الأدوات القديمة» اللي ما اتمسحتش — نقاط المحاولات
+        القديمة بتتمسح.
+      - تعبئة بنك الأسئلة الجديد: 15 سؤال من السهل للصعب.
+      - إشعار كل الموبايلات (طلاب + أولياء أمور) إن التحدي
+        الجديد نزل.
+      - كله مرة واحدة بس بعلم في SiteConfig — عمره ما يتكرر.
+   2) التحدي 15 يوم: سؤال واحد كل يوم — يوم 1 سهل لحد يوم 15
+      أصعب سؤال. اللي حلق النهاردة يستنى بكره للسؤال اللي بعده.
+   3) سلسلة الإكس بي هي نفسها القاضي: الطالب اللي يفوّت يوم حقيقي
+      من غير أي حل بيرجع من يوم 1 بالقاعدة القديمة — سؤال
+      التحدي بيرجع معاه للأول برضه.
+   4) الجواب الغلط ما بيحتسبش اليوم — الطالب يعيد المحاولة في نفس
+      اليوم لحد ما يحلها صح، والإجابة الصح ما بتتبيّنش للغلط.
+   5) اللي يخلّص الـ15 يوم بيظهر له إنه كسبان التحدي — الجائزة 200 جنيه.
+
+   الجداول الجديدة (بتتعمل لوحدها من غير أي خطوة يدوية):
+   - XpChallengeProgress (studentId PK) — واقف فينا في السؤال رقم كام.
+   - XpChallengeAnswer — سجل كل محاولة (للأدمن والمراجعة).
+   ============================================================ */
+
+import { db, safeWrite } from "@/lib/db";
+import { cairoToday, getXpState, bumpXpStreak } from "@/lib/xp-streak";
+
+/* ============================================================
+   الثوابت — بالحرف بطلب المستر
+   ============================================================ */
+export var XP_CHALLENGE_TOTAL_DAYS = 15;
+export var XP_CHALLENGE_PRIZE_TEXT = "200 جنيه";
+export var XP_CHALLENGE_TITLE = "التحدي الجديد — 15 يوم";
+
+/* علم الإقلاع الآلي — مرة واحدة في العمر، عمره ما يتكرر */
+var BOOT_FLAG = "xp_new_challenge_boot_2026_v3_done";
+var booted = false;
+var bootPromise = null;
+
+/* ============================================================
+   بنك أسئلة التحدي — 15 سؤال بتدرّج من السهل للصعب
+   (بالترتيب: حساب → كسور → هندسة → معادلات → جبر → متباينات
+   → مثلثات → لوغاريتمات → تفاضل → متتابعات) — كل سؤال 4 اختيارات
+   ============================================================ */
+export var XP_CHALLENGE_BANK = [
+  { day: 1, level: "سهل", question: "ناتج 25 × 4 ؟", options: ["80", "90", "100", "125"], correctIndex: 2 },
+  { day: 2, level: "سهل", question: "أبسط صورة للكسر 18/24 ؟", options: ["2/3", "3/4", "4/5", "6/8"], correctIndex: 1 },
+  { day: 3, level: "سهل", question: "مجموع قياسات الزوايا الداخلية للمثلث ؟", options: ["90°", "180°", "270°", "360°"], correctIndex: 1 },
+  { day: 4, level: "سهل", question: "إذا كان س + 7 = 12 فقيمة س ؟", options: ["4", "5", "6", "7"], correctIndex: 1 },
+  { day: 5, level: "متوسط", question: "ناتج 15% من 200 ؟", options: ["15", "20", "30", "35"], correctIndex: 2 },
+  { day: 6, level: "متوسط", question: "قيمة س في المعادلة 3س - 5 = 16 ؟", options: ["5", "6", "7", "8"], correctIndex: 2 },
+  { day: 7, level: "متوسط", question: "ميل المستقيم المار بالنقطتين (1، 2) و (3، 6) ؟", options: ["1", "2", "3", "4"], correctIndex: 1 },
+  { day: 8, level: "متوسط", question: "محيط الدائرة التي نصف قطرها 7 سم (π = 22/7) ؟", options: ["22 سم", "44 سم", "49 سم", "154 سم"], correctIndex: 1 },
+  { day: 9, level: "متوسط", question: "الوسط الحسابي للأعداد 4، 8، 12، 16 ؟", options: ["8", "9", "10", "12"], correctIndex: 2 },
+  { day: 10, level: "متوسط", question: "ناتج (2س)³ ؟", options: ["2س³", "6س³", "8س³", "8س"], correctIndex: 2 },
+  { day: 11, level: "صعب", question: "حل المتباينة 2س - 3 > 5 ؟", options: ["س > 2", "س > 4", "س < 4", "س > 7"], correctIndex: 1 },
+  { day: 12, level: "صعب", question: "قيمة sin 30° ؟", options: ["1/2", "√3/2", "√2/2", "1"], correctIndex: 0 },
+  { day: 13, level: "صعب", question: "إذا كان log₂(8) = س فقيمة س ؟", options: ["2", "3", "4", "8"], correctIndex: 1 },
+  { day: 14, level: "صعب", question: "مشتقة الدالة ص = س³ ؟", options: ["س²", "3س²", "3س", "س³/3"], correctIndex: 1 },
+  { day: 15, level: "تحدي النهائي", question: "مجموع أول 10 حدود للمتتابعة الحسابية 2، 5، 8، ... ؟", options: ["145", "155", "165", "175"], correctIndex: 1 }
+];
+
+/* ============================================================
+   الإشعار الجماعي — كل الموبايلات: طلاب + أولياء أمور
+   ============================================================ */
+export function challengeLaunchPayload() {
+  return {
+    title: "🚀 تحدي جديد نزل!",
+    body: "التحدي الأول خلص — بدأنا تحدي جديد 15 يوم: 15 سؤال من السهل للصعب، والجائزة 200 جنيه زي ما هي. سجّل دخول كل يوم وحل سؤالك!",
+    url: "/",
+    tag: "xp-challenge"
+  };
+}
+
+async function broadcastLaunch() {
+  try {
+    var mod = await import("@/lib/push");
+    var payload = challengeLaunchPayload();
+    var res = await mod.sendPushToEveryone(payload);
+    console.log("[xp-challenge] launch broadcast sent:", JSON.stringify(res || {}));
+  } catch (e) {
+    console.error("[xp-challenge] broadcast failed (ignored):", String(e && e.message || e));
+  }
+}
+
+/* ============================================================
+   مسح القديم + إقلاع الجديد — بيتنفذ مرة واحدة (علم في SiteConfig)
+   ============================================================ */
+async function bootNewChallenge() {
+  var today = cairoToday(0);
+  var wipedStreaks = 0;
+  var wipedOldQuiz = 0;
+  var wipedAttempts = 0;
+  var wipedFlash = 0;
+  var closedChallenges = 0;
+  try {
+    /* 1) إلغاء التحدي اللي كان موجود النهارده (أي تحدي شغّال) */
+    try {
+      var r1 = await db.$executeRawUnsafe("UPDATE TeacherChallenge SET active = 0, updatedAt = CURRENT_TIMESTAMP WHERE active = 1");
+      closedChallenges = Number(r1) || 0;
+    } catch (e1) { }
+    /* 2) كل السلاسل تمسح — الكل يبدأ من يوم 1 (كل أنظمة السلسلة في المنصة) */
+    try {
+      var r2 = await db.$executeRawUnsafe("DELETE FROM XpStreak");
+      wipedStreaks += Number(r2) || 0;
+    } catch (e2) { }
+    try {
+      var r2b = await db.$executeRawUnsafe("DELETE FROM XpStreakState");
+      wipedOldQuiz += Number(r2b) || 0;
+    } catch (e2b) { }
+    try {
+      var r2c = await db.$executeRawUnsafe("DELETE FROM XpStreakAttempt");
+      wipedAttempts += Number(r2c) || 0;
+    } catch (e2c) { }
+    /* 3) لوحات الترتيب القديمة — الأدوات القديمة اللي ما اتمسحتش */
+    try {
+      var r4 = await db.$executeRawUnsafe("DELETE FROM FlashcardScore");
+      wipedFlash = Number(r4) || 0;
+    } catch (e4) { }
+    try {
+      await db.$executeRawUnsafe("DELETE FROM ChallengeAttempt");
+    } catch (e3) { }
+    /* 4) سجلات التحدي الجديد لو موجودة من أي نسخة سابقة */
+    try { await db.$executeRawUnsafe("DELETE FROM XpChallengeProgress"); } catch (e5) { }
+    try { await db.$executeRawUnsafe("DELETE FROM XpChallengeAnswer"); } catch (e6) { }
+    /* 5) بنك الأسئلة الجديد — يتعمر من الأول */
+    try { await db.$executeRawUnsafe("DELETE FROM XpChallengeQuestion"); } catch (e7) { }
+    await seedQuestions();
+    /* 6) علم الإقلاع + بدء التحدي من النهاردة + جيل جديد */
+    var gen = "gen_" + Date.now().toString(36);
+    try {
+      await db.$executeRawUnsafe("INSERT OR REPLACE INTO SiteConfig (key, value, updatedAt) VALUES (?, ?, CURRENT_TIMESTAMP)", BOOT_FLAG, "1");
+      await db.$executeRawUnsafe("INSERT OR REPLACE INTO SiteConfig (key, value, updatedAt) VALUES (?, ?, CURRENT_TIMESTAMP)", "xp_challenge_generation", gen);
+      await db.$executeRawUnsafe("INSERT OR REPLACE INTO SiteConfig (key, value, updatedAt) VALUES (?, ?, CURRENT_TIMESTAMP)", "xp_challenge_start_day", today);
+    } catch (e8) { }
+    console.log("[xp-challenge] NEW CHALLENGE BOOTED — closedChallenges=" + closedChallenges + " wipedStreaks=" + wipedStreaks + " wipedOldQuiz=" + wipedOldQuiz + " wipedAttempts=" + wipedAttempts + " wipedFlash=" + wipedFlash + " startDay=" + today);
+    /* 7) إشعار كل الموبايلات — برّه الطلب عشان ما يبطّأش الأول */
+    setTimeout(function() { broadcastLaunch(); }, 2500);
+    return { ok: true, closedChallenges: closedChallenges, wipedStreaks: wipedStreaks, wipedOldQuiz: wipedOldQuiz, wipedAttempts: wipedAttempts, wipedFlash: wipedFlash, startDay: today };
+  } catch (e) {
+    console.error("[xp-challenge] boot failed:", String(e && e.message || e));
+    return { ok: false };
+  }
+}
+
+function seedOneQuestion(row) {
+  return safeWrite(function() {
+    return db.$executeRawUnsafe(
+      "INSERT OR REPLACE INTO XpChallengeQuestion (day, question, options, correctIndex, level, createdAt) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+      row.day, row.question, JSON.stringify(row.options), row.correctIndex, row.level
+    );
+  });
+}
+
+async function seedQuestions() {
+  for (var i = 0; i < XP_CHALLENGE_BANK.length; i++) {
+    await seedOneQuestion(XP_CHALLENGE_BANK[i]);
+  }
+}
+
+async function ensureTables() {
+  try {
+    await db.$executeRawUnsafe(
+      "CREATE TABLE IF NOT EXISTS XpChallengeQuestion (day INTEGER PRIMARY KEY, question TEXT NOT NULL DEFAULT '', options TEXT NOT NULL DEFAULT '[]', correctIndex INTEGER NOT NULL DEFAULT 0, level TEXT NOT NULL DEFAULT '', createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+    );
+    await db.$executeRawUnsafe(
+      "CREATE TABLE IF NOT EXISTS XpChallengeProgress (studentId TEXT PRIMARY KEY, pos INTEGER NOT NULL DEFAULT 1, lastSolvedDay TEXT NOT NULL DEFAULT '', updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+    );
+    await db.$executeRawUnsafe(
+      "CREATE TABLE IF NOT EXISTS XpChallengeAnswer (id TEXT PRIMARY KEY, studentId TEXT NOT NULL DEFAULT '', day INTEGER NOT NULL DEFAULT 0, choice INTEGER NOT NULL DEFAULT 0, correct INTEGER NOT NULL DEFAULT 0, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+    );
+    await db.$executeRawUnsafe("CREATE INDEX IF NOT EXISTS idx_xpca_student ON XpChallengeAnswer(studentId)");
+  } catch (e) {
+    console.error("[xp-challenge] ensure tables failed:", e);
+  }
+}
+
+/* الإقلاع — أول نداء بعد النشر بيشغّل كل حاجة، وبعدين مفيش حاجة تاني */
+export async function ensureChallenge() {
+  if (booted) return;
+  if (bootPromise) return bootPromise;
+  bootPromise = (async function() {
+    await ensureTables();
+    try {
+      var flag = null;
+      try {
+        var fr = await db.$queryRawUnsafe("SELECT value FROM SiteConfig WHERE key = ? LIMIT 1", BOOT_FLAG);
+        flag = fr && fr.length ? String(fr[0].value || "") : "";
+      } catch (eF) { }
+      if (flag !== "1") await bootNewChallenge();
+      else {
+        /* الجداول جاهزة — اتأكد إن البنك معمّر (حماية من قاعدة فاضية) */
+        try {
+          var c = await db.$queryRawUnsafe("SELECT COUNT(*) AS n FROM XpChallengeQuestion");
+          if (!c || !c.length || !(Number(c[0].n) >= XP_CHALLENGE_BANK.length)) await seedQuestions();
+        } catch (eC) { }
+      }
+    } catch (e) {
+      console.error("[xp-challenge] ensure failed:", String(e && e.message || e));
+    }
+    booted = true;
+  })();
+  return bootPromise;
+}
+
+/* ============================================================
+   قراءة حالة الطالب في التحدي — بتحترم قاعدة السلسلة القديمة:
+   لو السلسلة اتقطعت (فوّت يوم حقيقي) التحدي بيرجع له من يوم 1
+   ============================================================ */
+export async function getChallengeForStudent(studentId) {
+  await ensureChallenge();
+  var today = cairoToday(0);
+  var out = {
+    ok: true,
+    totalDays: XP_CHALLENGE_TOTAL_DAYS,
+    prize: XP_CHALLENGE_PRIZE_TEXT,
+    title: XP_CHALLENGE_TITLE,
+    pos: 1,
+    completed: false,
+    solvedToday: false,
+    lockedUntilTomorrow: false,
+    question: null,
+    streak: 0,
+    best: 0,
+    generation: "",
+    startDay: "",
+    today: today
+  };
+  try {
+    var cfg = await db.$queryRawUnsafe("SELECT key, value FROM SiteConfig WHERE key IN ('xp_challenge_generation', 'xp_challenge_start_day')");
+    for (var c = 0; c < (cfg || []).length; c++) {
+      if (String(cfg[c].key) === "xp_challenge_generation") out.generation = String(cfg[c].value || "");
+      if (String(cfg[c].key) === "xp_challenge_start_day") out.startDay = String(cfg[c].value || "");
+    }
+  } catch (eCfg) { }
+  try {
+    var st = await getXpState(String(studentId || ""));
+    out.streak = st.streak || 0;
+    out.best = st.best || 0;
+    var rows = await db.$queryRawUnsafe("SELECT pos, lastSolvedDay FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", String(studentId || ""));
+    var row = rows && rows.length ? rows[0] : null;
+    var pos = row ? Math.max(1, Number(row.pos) || 1) : 1;
+    var lastSolved = row ? String(row.lastSolvedDay || "") : "";
+    /* قاعدة المستر: سلسلة اتقطعت = التحدي بيرجع من الأول */
+    if ((st.broken || st.effectiveReset) && row) {
+      pos = 1;
+      lastSolved = "";
+      try {
+        await safeWrite(function() {
+          return db.$executeRawUnsafe(
+            "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, updatedAt) VALUES (?, 1, '', CURRENT_TIMESTAMP)",
+            String(studentId || "")
+          );
+        });
+      } catch (eR) { }
+    }
+    if (pos > XP_CHALLENGE_TOTAL_DAYS) {
+      out.pos = XP_CHALLENGE_TOTAL_DAYS;
+      out.completed = true;
+      return out;
+    }
+    out.pos = pos;
+    if (lastSolved === today) {
+      out.solvedToday = true;
+      if (pos + 1 > XP_CHALLENGE_TOTAL_DAYS) out.completed = true;
+      return out;
+    }
+    /* سؤال اليوم — رقم pos من البنك */
+    try {
+      var qRows = await db.$queryRawUnsafe("SELECT day, question, options, level FROM XpChallengeQuestion WHERE day = ? LIMIT 1", pos);
+      if (qRows && qRows.length) {
+        var q = qRows[0];
+        var opts = [];
+        try { opts = JSON.parse(String(q.options || "[]")); } catch (eO) { }
+        out.question = { day: Number(q.day) || pos, question: String(q.question || ""), options: opts, level: String(q.level || "") };
+      }
+    } catch (eQ) { }
+    return out;
+  } catch (e) {
+    console.error("[xp-challenge] get state failed:", String(e && e.message || e));
+    out.ok = false;
+    return out;
+  }
+}
+
+/* ============================================================
+   إجابة سؤال اليوم — الغلط ما بيحتسبش، الصح بيكمّل وبيسجّل اليوم.
+   سؤال التحدي نفسه بيعد حل النهاردة في سلسلة الإكس بي (bumpXpStreak)
+   بالحرف زي باقي مسارات الحل — فلاش كاردز / واجب / امتحان
+   ============================================================ */
+export async function answerChallengeQuestion(studentId, day, choice) {
+  await ensureChallenge();
+  var today = cairoToday(0);
+  var sid = String(studentId || "");
+  if (!sid) return { ok: false, error: "مفيش هوية" };
+  try {
+    var st = await getXpState(sid);
+    var rows = await db.$queryRawUnsafe("SELECT pos, lastSolvedDay FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", sid);
+    var row = rows && rows.length ? rows[0] : null;
+    var pos = row ? Math.max(1, Number(row.pos) || 1) : 1;
+    var lastSolved = row ? String(row.lastSolvedDay || "") : "";
+    if ((st.broken || st.effectiveReset) && row) {
+      pos = 1;
+      lastSolved = "";
+      await safeWrite(function() {
+        return db.$executeRawUnsafe(
+          "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, updatedAt) VALUES (?, 1, '', CURRENT_TIMESTAMP)",
+          sid
+        );
+      });
+    }
+    if (pos > XP_CHALLENGE_TOTAL_DAYS) return { ok: false, error: "خلّصت التحدي بالفعل", completed: true };
+    if (lastSolved === today) return { ok: false, error: "حلّيت سؤال النهاردة — استنى بكره للسؤال اللي بعده", solvedToday: true };
+    if (Number(day) !== pos) return { ok: false, error: "سؤال تاريخي — حدّث الصفحة" };
+    var qRows = await db.$queryRawUnsafe("SELECT question, options, correctIndex, level FROM XpChallengeQuestion WHERE day = ? LIMIT 1", pos);
+    if (!qRows || !qRows.length) return { ok: false, error: "سؤال اليوم مش موجود" };
+    var correctIndex = Number(qRows[0].correctIndex) || 0;
+    var correct = Number(choice) === correctIndex ? 1 : 0;
+    var aid = "xpa_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    await safeWrite(function() {
+      return db.$executeRawUnsafe(
+        "INSERT INTO XpChallengeAnswer (id, studentId, day, choice, correct, createdAt) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+        aid, sid, pos, Number(choice) || 0, correct
+      );
+    });
+    if (!correct) {
+      return { ok: true, correct: false, message: "الجواب غلط — جرّب تاني، وانت لسه في يومك" };
+    }
+    /* صح — التقدّم +1 وتسجيل اليوم، وسؤال التحدي بيعد حل النهاردة
+       في سلسلة الإكس بي برضه (نفس قاعدة باقي المسارات) */
+    var newPos = pos + 1;
+    await safeWrite(function() {
+      return db.$executeRawUnsafe(
+        "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, updatedAt) VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
+        sid, newPos, today
+      );
+    });
+    try {
+      await bumpXpStreak(sid);
+    } catch (eB) { }
+    var completed = newPos > XP_CHALLENGE_TOTAL_DAYS;
+    return {
+      ok: true,
+      correct: true,
+      solvedDay: pos,
+      nextPos: Math.min(newPos, XP_CHALLENGE_TOTAL_DAYS),
+      streak: Math.max(1, (await getXpState(sid)).streak || 1),
+      completed: completed,
+      message: completed
+        ? "مبروك! خلّصت الـ15 يوم — انت كسبان التحدي والجائزة " + XP_CHALLENGE_PRIZE_TEXT + " 🎉"
+        : "صح! خلّصت يوم " + pos + " من 15 — استنى بكره للسؤال اللي بعده"
+    };
+  } catch (e) {
+    console.error("[xp-challenge] answer failed:", String(e && e.message || e));
+    return { ok: false, error: "مشكلة في تسجيل الإجابة" };
+  }
+}
+
+/* ============================================================
+   (للأدمن) بدء تحدي جديد في أي وقت — بنفس خطوات الإقلاع الآلي
+   ============================================================ */
+export async function startNewChallengeNow() {
+  booted = false;
+  bootPromise = null;
+  try {
+    await db.$executeRawUnsafe("DELETE FROM SiteConfig WHERE key = ?", BOOT_FLAG);
+  } catch (eD) { }
+  var res = await bootNewChallenge();
+  booted = true;
+  return res;
+}

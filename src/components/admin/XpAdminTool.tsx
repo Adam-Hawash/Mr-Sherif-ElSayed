@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Flame, Search, Undo2, PlusCircle, Pencil, RotateCcw, Dices, Trash2, Loader2, Sparkles, Coins } from "lucide-react";
+import { Flame, Search, Undo2, PlusCircle, Pencil, RotateCcw, Dices, Trash2, Loader2, Sparkles, Coins, Rocket, AlertTriangle } from "lucide-react";
 
 var SCROLL = "max-h-96 overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-stone-300 dark:[&::-webkit-scrollbar-thumb]:bg-stone-700";
 
@@ -40,6 +40,7 @@ export function XpAdminTool() {
   var [dayVal, setDayVal] = useState("");
   var [ptsFor, setPtsFor] = useState(null);
   var [ptsVal, setPtsVal] = useState("");
+  var [confirmNew, setConfirmNew] = useState(false);
 
   var load = useCallback(async function(query) {
     setLoading(true);
@@ -156,6 +157,22 @@ export function XpAdminTool() {
           <p className="text-[10px] text-muted-foreground leading-relaxed">
             الزرار ده يشتغل في أي وقت وبأمان: بيرجّع كل طالب اتضرب بعطل 13-14 ديسمبر لتحديه وسلسلته القديمة بالحرف، وحل الطلاب النهارده بيتعد مكمل عادي. تقدر تدوس عليه أكتر من مرة — النتيجة نفسها بالظبط.
           </p>
+
+          <div className="rounded-xl border-2 border-red-500/50 bg-red-500/5 p-3 space-y-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="size-4 text-red-600" />
+              <h4 className="font-black text-sm text-red-700 dark:text-red-400">التحدي الجديد — إعادة كاملة</h4>
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              زرار واحد بيلغي التحدي الشغّال، وبيمسح كل السلاسل والأدوات القديمة ولوحات الترتيب (فلاش كاردز + المحاولات القديمة)، وبيبدأ تحدي جديد 15 يوم (15 سؤال من السهل للصعب — الجائزة {data && data.newChallenge ? data.newChallenge.prize : "200 جنيه"}) من يوم 1 للكل، وبيبعت إشعار لكل الموبايلات (طلاب + أولياء أمور) — كل ده مرة واحدة وبس.
+            </p>
+            {data && data.newChallenge && data.newChallenge.startDay ? <p className="text-[10px] text-muted-foreground">التحدي الجديد الحالي بدأ يوم: <span dir="ltr" className="font-bold">{data.newChallenge.startDay}</span> · عدد السلاسل المسجلة: {data.xp ? data.xp.length : 0}</p> : null}
+            <Button className="w-full gap-2 font-black bg-red-600 hover:bg-red-700 text-white" disabled={!!busy || loading} onClick={function() {
+    setConfirmNew(true);
+  }}>
+              <Rocket className="size-4" /> ابدأ تحدي جديد — امسح كل القديم وابدأ من يوم 1
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -348,6 +365,36 @@ export function XpAdminTool() {
       }}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : "احفظ"}
             </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmNew} onOpenChange={function(o) {
+      if (!o) setConfirmNew(false);
+    }}>
+        <DialogContent className="max-w-sm" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="text-sm flex items-center gap-2"><AlertTriangle className="size-4 text-red-600" /> متأكد من بدء التحدي الجديد؟</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <ul className="text-xs text-muted-foreground leading-relaxed space-y-1 list-disc pr-4">
+              <li>التحدي الشغّال حاليًا هيتلغى فورًا</li>
+              <li>كل سلاسل الطلاب هتتمسح — الكل هيبدأ من يوم 1</li>
+              <li>الأدوات القديمة ولوحات الترتيب (فلاش كاردز + المحاولات القديمة) هتتمسح بنقاطها</li>
+              <li>هيبعت إشعار لكل الموبايلات المسجّلة (طلاب + أولياء أمور)</li>
+            </ul>
+            <p className="text-[11px] font-bold text-red-600">العملية دي ما بيلغيهاش — اتأكد إنك عايز تبدأ من الأول فعلًا.</p>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" className="flex-1" onClick={function() {
+        setConfirmNew(false);
+      }}>لا، استني</Button>
+              <Button className="flex-1 bg-red-600 hover:bg-red-700 text-white gap-1.5" disabled={!!busy} onClick={async function() {
+        var d = await act({ action: "new_challenge" }, "اتبدأ التحدي الجديد — الكل من يوم 1 والإشعارات اتبعتت");
+        if (d) setConfirmNew(false);
+      }}>
+                {busy ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} أيوة، ابدأ
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
