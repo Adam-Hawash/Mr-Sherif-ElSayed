@@ -60,14 +60,21 @@ export async function GET(req) {
       var gNorm = normalizeGrade(grade);
       var gFirst = gNorm ? String(gNorm).split(" ")[0] : "";
       var exams = await db.$queryRawUnsafe(
-        "SELECT id, title, questions, createdAt FROM Exam WHERE (grade = ? OR grade = ? OR (? <> '' AND grade LIKE ?)) ORDER BY createdAt DESC LIMIT 20",
+        "SELECT * FROM Exam WHERE (grade = ? OR grade = ? OR (? <> '' AND grade LIKE ?)) AND (scheduledAt IS NULL OR scheduledAt <= ?) AND (endsAt IS NULL OR endsAt > ?) ORDER BY createdAt DESC LIMIT 20",
         grade,
         gNorm,
         gFirst,
-        "%" + gFirst + "%"
+        "%" + gFirst + "%",
+        new Date(),
+        new Date()
       ) || [];
       for (var i = 0; i < exams.length; i++) {
         var ex = exams[i];
+        var exT = parseTargetIds(ex.targetStudentIds);
+        var exG = parseTargetIds(ex.targetGroupIds);
+        if (exT.length > 0 || exG.length > 0) {
+          if (exT.indexOf(studentId) === -1 && !(studentGroup && exG.indexOf(studentGroup) !== -1)) continue;
+        }
         var done = [];
         try {
           done = await db.$queryRawUnsafe("SELECT id FROM ExamResult WHERE examId = ? AND studentId = ? LIMIT 1", String(ex.id), studentId) || [];
