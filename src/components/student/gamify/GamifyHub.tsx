@@ -485,7 +485,7 @@ function BetSection({ studentId, grade, onChanged }) {
        (وN9) كل الواجبات غير المحلولة بتظهر دلوقتي — القايمة الطويلة
        بتتمر جوه حد ارتفاع بتمرير نضيف عشان الصفحة ما تطلعش لتحت للأبد */
   }
-            {["exam", "homework"].map(function(groupType) {
+            {["homework", "exam"].map(function(groupType) {
     const group = available.filter(function(a) {
       return (a.type || "exam") === groupType;
     });
@@ -650,7 +650,8 @@ function BetTargetCard({ ex, xp, placing, stakes, preds, setStakes, setPreds, pl
           <SelectValue placeholder="توقع عدد إجاباتك الصحيحة" />
         </SelectTrigger>
         <SelectContent className="max-h-60 border-zinc-700 bg-zinc-900 text-zinc-100">
-          {Array.from({ length: ex.totalQuestions + 1 }, function(_, i) {
+          {Array.from({ length: ex.totalQuestions - Math.ceil(ex.totalQuestions / 2) + 1 }, function(_, k) {
+    const i = Math.ceil(ex.totalQuestions / 2) + k;
     return <SelectItem key={i} value={String(i)}>
                 {i}{i === ex.totalQuestions ? " \u2014 \u0643\u0644\u0647\u0645! \u{1F525}" : ""}
               </SelectItem>;
