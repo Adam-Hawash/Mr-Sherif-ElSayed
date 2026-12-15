@@ -142,6 +142,9 @@ function tsToMs(v) {
 function id() {
   return "gm" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
+/* (و134) تعريف جدول الرهانات في مكان واحد — الشفاء الذاتي تحت بيستخدم
+   نفس الـ DDL بالحرف عشان ما يبقاش فيه شكلين للجدول */
+var XPBET_DDL = 'CREATE TABLE IF NOT EXISTS XpBet (id TEXT PRIMARY KEY, studentId TEXT NOT NULL, examId TEXT NOT NULL, examTitle TEXT NOT NULL DEFAULT "", stake REAL NOT NULL DEFAULT 0, prediction REAL NOT NULL DEFAULT 0, totalQuestions INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT "locked", payout REAL NOT NULL DEFAULT 0, actual REAL, settledAt DATETIME, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)';
 var _tablesReady = false;
 export async function ensureGamifyTables() {
   if (_tablesReady) return;
@@ -167,7 +170,7 @@ export async function ensureGamifyTables() {
     // (ج2: «المراهنات تبقى على الواجبات والامتحانات، تبقى على الاثنين»)
     // (وN8) قواعد سؤال اليوم بطلب المستر: الصح = 20 XP، الغلط = 5 XP تهدئة،
     //   وكل سؤال له محاولتين بس — بعد تاني غلط السؤال يتقفل بيومه
-    'CREATE TABLE IF NOT EXISTS XpBet (id TEXT PRIMARY KEY, studentId TEXT NOT NULL, examId TEXT NOT NULL, examTitle TEXT NOT NULL DEFAULT "", stake REAL NOT NULL DEFAULT 0, prediction REAL NOT NULL DEFAULT 0, totalQuestions INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT "locked", payout REAL NOT NULL DEFAULT 0, actual REAL, settledAt DATETIME, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+    XPBET_DDL,
     // (ج2) عمود نوع الهدف — exam أو homework — عمود متسامح للداتا القديمة (كلها امتحانات)
     // + جدول إخفاء إشعار السؤال بالـ X — «لما بدوس على الـ X ما بتبقاش موجودة»
     "CREATE TABLE IF NOT EXISTS GamifyPopupDismissal (studentId TEXT NOT NULL, seriesId TEXT NOT NULL, day INTEGER NOT NULL, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(studentId, seriesId, day))",
@@ -401,6 +404,54 @@ export async function ensureXpLedgerShape(force) {
       }
     }
     _xpLedgerHealed = true;
+  } catch (e) {
+  }
+}
+var _xpBetHealed = false;
+/* (و134) شفاء شكل جدول الرهانات — نفس فكرة ensureXpLedgerShape:
+   لو الجدول موجود بشكل قديم (نسخة مركز الألعاب: targetId/wageredXp بدل
+   examId/stake/prediction) بيتنحى على جنب باسم XpBet_game_old ويتعمل
+   من جديد بالشكل الصح — فالتوقع ما بيرجعش 500 واللستة ما تعرضش undefined */
+export async function ensureXpBetShape(force) {
+  if (_xpBetHealed && !force) return;
+  try {
+    var cols = await db.$queryRawUnsafe("PRAGMA table_info(XpBet)");
+    var names = (cols || []).map(function(c) {
+      return String(c && c.name || "").toLowerCase();
+    });
+    var need = ["id", "studentid", "examid", "examtitle", "stake", "prediction", "totalquestions", "status", "targettype"];
+    var ok = names.length === 0 || need.every(function(n) {
+      return names.indexOf(n) !== -1;
+    });
+    if (ok) {
+      _xpBetHealed = true;
+      return;
+    }
+    console.warn("[gamify] XpBet shape mismatch \u2014 rebuilding (cols: " + names.join(",") + ")");
+    var renamed = false;
+    try {
+      await db.$executeRawUnsafe("ALTER TABLE XpBet RENAME TO XpBet_game_old");
+      renamed = true;
+    } catch (eR) {
+      try {
+        await db.$executeRawUnsafe("ALTER TABLE XpBet RENAME TO XpBet_game_old_" + Date.now());
+        renamed = true;
+      } catch (eR2) {
+        console.error("[gamify] XpBet rename fail:", eR2);
+      }
+    }
+    if (!renamed) return;
+    try {
+      await db.$executeRawUnsafe(XPBET_DDL);
+    } catch (eC) {
+      console.error("[gamify] XpBet recreate fail:", eC);
+      return;
+    }
+    try {
+      await db.$executeRawUnsafe("ALTER TABLE XpBet ADD COLUMN targetType TEXT NOT NULL DEFAULT 'exam'");
+    } catch (eA) {
+    }
+    _xpBetHealed = true;
   } catch (e) {
   }
 }
@@ -1079,6 +1130,7 @@ export async function openMysteryBox(studentId, grade) {
 }
 export async function placeBet(opts) {
   await ensureGamifyTables();
+  await ensureXpBetShape();
   var profile = await getOrCreateProfile(opts.studentId, opts.grade);
   var stake = Math.floor(Number(opts.stake) || 0);
   var prediction = Math.floor(Number(opts.prediction) || 0);
@@ -1112,12 +1164,17 @@ export async function placeBet(opts) {
     if (hasResult && hasResult.length) return { ok: false, error: "\u0633\u0644\u0651\u0645\u062A \u0627\u0644\u0627\u0645\u062A\u062D\u0627\u0646 \u062F\u0647 \u0628\u0627\u0644\u0641\u0639\u0644 \u2014 \u0627\u0644\u062A\u0648\u0642\u0639 \u0628\u064A\u0642\u0641\u0644 \u0628\u0639\u062F \u0627\u0644\u062A\u0633\u0644\u064A\u0645!" };
   }
   if (prediction < 0 || prediction > totalQ) return { ok: false, error: "\u0627\u0644\u062A\u0648\u0642\u0639 \u0644\u0627\u0632\u0645 \u064A\u0643\u0648\u0646 \u0628\u064A\u0646 0 \u0648 " + totalQ };
-  var already = await db.$queryRawUnsafe(
-    "SELECT id FROM XpBet WHERE studentId = ? AND examId = ? AND targetType = ? AND status = 'locked'",
-    opts.studentId,
-    opts.examId,
-    targetType
-  );
+  var already = [];
+  try {
+    already = await db.$queryRawUnsafe(
+      "SELECT id FROM XpBet WHERE studentId = ? AND examId = ? AND targetType = ? AND status = 'locked'",
+      opts.studentId,
+      opts.examId,
+      targetType
+    ) || [];
+  } catch (eAl) {
+    console.error("[gamify] XpBet already-check fail (ignored):", eAl);
+  }
   if (already && already.length) return { ok: false, error: targetType === "homework" ? "\u0639\u0646\u062F\u0643 \u062A\u0648\u0642\u0639 \u0634\u063A\u0627\u0644 \u0639\u0644\u0649 \u0627\u0644\u0648\u0627\u062C\u0628 \u062F\u0647 \u0628\u0627\u0644\u0641\u0639\u0644" : "\u0639\u0646\u062F\u0643 \u062A\u0648\u0642\u0639 \u0634\u063A\u0627\u0644 \u0639\u0644\u0649 \u0627\u0644\u0627\u0645\u062A\u062D\u0627\u0646 \u062F\u0647 \u0628\u0627\u0644\u0641\u0639\u0644" };
   await awardXp(opts.studentId, "bet_lock", -stake, "\u062A\u0648\u0642\u0639 \u0639\u0644\u0649 " + targetTitle.slice(0, 60));
   await db.$executeRawUnsafe(
@@ -1210,6 +1267,7 @@ export async function isPopupDismissed(studentId, seriesId, day) {
 }
 export async function getStudentBets(studentId) {
   try {
+    await ensureXpBetShape();
     return await db.$queryRawUnsafe("SELECT * FROM XpBet WHERE studentId = ? ORDER BY createdAt DESC LIMIT 20", studentId) || [];
   } catch (e) {
     return [];
