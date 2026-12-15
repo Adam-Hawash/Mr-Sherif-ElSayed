@@ -69,9 +69,9 @@ export function cairoYesterday() {
    - الطلاب اللي حلّوا فيها عادي: عدّهم زي ما هو وما فيش تأثير
    - أول يوم صارم بعد العطل: أي فوت يوم حقيقي = إعادة من الأول زي القاعدة
    - بتشتغل تلقائي من غير أي إعداد — ولو احتاج المستر يمدها تضع التواريخ
-     مفصولة بفواصل في متغير البيئة GAMIFY_GRACE_DATES (مثال: 2026-12-14,2026-12-15)
+     مفصولة بفواصل في متغير البيئة GAMIFY_GRACE_DATES (مثال: 2026-12-13,2026-12-14)
    ============================================================ */
-var XP_GRACE_DATES_DEFAULT = ["2026-12-14", "2026-12-15"];
+var XP_GRACE_DATES_DEFAULT = ["2026-12-13", "2026-12-14"];
 var _graceSet = null;
 function graceSet() {
   if (_graceSet) return _graceSet;
@@ -1163,7 +1163,8 @@ export async function placeBet(opts) {
     }
     if (hasResult && hasResult.length) return { ok: false, error: "\u0633\u0644\u0651\u0645\u062A \u0627\u0644\u0627\u0645\u062A\u062D\u0627\u0646 \u062F\u0647 \u0628\u0627\u0644\u0641\u0639\u0644 \u2014 \u0627\u0644\u062A\u0648\u0642\u0639 \u0628\u064A\u0642\u0641\u0644 \u0628\u0639\u062F \u0627\u0644\u062A\u0633\u0644\u064A\u0645!" };
   }
-  if (prediction < 0 || prediction > totalQ) return { ok: false, error: "\u0627\u0644\u062A\u0648\u0642\u0639 \u0644\u0627\u0632\u0645 \u064A\u0643\u0648\u0646 \u0628\u064A\u0646 0 \u0648 " + totalQ };
+  var minPred = Math.ceil(totalQ / 2);
+  if (prediction < minPred || prediction > totalQ) return { ok: false, error: "\u0627\u0644\u062A\u0648\u0642\u0639 \u0644\u0627\u0632\u0645 \u064A\u0643\u0648\u0646 \u0628\u064A\u0646 " + minPred + " \u0648 " + totalQ + " (\u0645\u0646 \u0646\u0635 \u0627\u0644\u0623\u0633\u0626\u0644\u0629 \u0644\u0644\u0646\u0647\u0627\u064A\u0629)" };
   var already = [];
   try {
     already = await db.$queryRawUnsafe(
