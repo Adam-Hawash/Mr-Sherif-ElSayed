@@ -441,8 +441,10 @@ function BetSection({ studentId, grade, onChanged }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ studentId, grade, targetId: exam.id, targetType: exam.type || "exam", stake, prediction: Number(predRaw) })
       });
-      const data = await res.json();
-      if (!res.ok || !(data && data.ok)) throw new Error(String(data && data.error || "\u062E\u0637\u0623 \u0641\u064A \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062A\u0648\u0642\u0639"));
+      const data = await res.json().catch(function() {
+        return null;
+      });
+      if (!res.ok || !(data && data.ok)) throw new Error(String((data && data.error) || ("\u062A\u0639\u0630\u0651\u0631 \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062A\u0648\u0642\u0639 \u2014 HTTP " + res.status)));
       toast.success("\u062B\u0628\u0651\u062A \u062A\u0648\u0642\u0639\u0643 " + stake + " XP \u0639\u0644\u0649 \xAB" + exam.title + "\xBB \u2014 \u0628\u0627\u0644\u062A\u0648\u0641\u064A\u0642! \u{1F340}");
       load();
       onChanged();
