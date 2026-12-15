@@ -146,7 +146,16 @@ function newId(prefix) {
 }
 var _tablesReady = false;
 export async function ensureXpDailyQuizTables() {
-  if (_tablesReady) return;
+  if (_tablesReady) {
+    /* (و136) لو الإصلاح رجع من غير ما يكتب علامته (فشل مؤقت) بنعيد المحاولة — مرة كل دقيقة بالكتير */
+    if (!_outageRepairDone && !_repairRunning && Date.now() - _repairTriedAt > 6e4) {
+      try {
+        await repairOutageResets();
+      } catch (eRetry) {
+      }
+    }
+    return;
+  }
   var DDL = [
     // حالة الستريك — صف واحد لكل طالب
     "CREATE TABLE IF NOT EXISTS XpStreakState (id TEXT PRIMARY KEY, studentId TEXT NOT NULL, currentDay INTEGER NOT NULL DEFAULT 1, cyclePoints INTEGER NOT NULL DEFAULT 0, totalPoints INTEGER NOT NULL DEFAULT 0, bestDay INTEGER NOT NULL DEFAULT 0, completedCycles INTEGER NOT NULL DEFAULT 0, lastAnsweredDate TEXT, lastResetDate TEXT, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)",
@@ -187,6 +196,8 @@ export async function ensureXpDailyQuizTables() {
    هو — القاعدة الصارمة بعد العطل شغالة بالحرف زي ما هي.
    ============================================================ */
 var _outageRepairDone = false;
+var _repairRunning = false;
+var _repairTriedAt = 0;
 function replayXpAttemptHistory(pre) {
   var dates = {};
   for (var a = 0; a < pre.length; a++) {
@@ -218,9 +229,18 @@ function replayXpAttemptHistory(pre) {
   return { cur: Math.min(Math.max(cur, 1), 10), cyclePts: Math.max(0, cyclePts) };
 }
 export async function repairOutageResets() {
-  if (_outageRepairDone) return;
+  if (_outageRepairDone || _repairRunning) return;
+  _repairRunning = true;
+  _repairTriedAt = Date.now();
   try {
-    var mk = await db.$queryRawUnsafe("SELECT value FROM SiteConfig WHERE key = 'xp_streak_outage_repair_v2' LIMIT 1") || [];
+    await repairOutageResetsOnce();
+  } finally {
+    _repairRunning = false;
+  }
+}
+async function repairOutageResetsOnce() {
+  try {
+    var mk = await db.$queryRawUnsafe("SELECT value FROM SiteConfig WHERE key = 'xp_streak_outage_repair_v3' LIMIT 1") || [];
     if (mk && mk.length) {
       _outageRepairDone = true;
       return;
@@ -256,7 +276,7 @@ export async function repairOutageResets() {
       var preLast = preKeys[preKeys.length - 1];
       var gap = gapDays(preLast, reset);
       var grace = countGraceDaysBetween(preLast, reset);
-      if (!(gap >= 2 && gap - 1 <= grace)) continue; /* الريسيت ده مشروع (فات يوم حقيقي) — بالحرف زي ما المستر طلّب */
+      if (!(gap >= 1 && gap - 1 <= grace)) continue; /* الريسيت ده مشروع (فات يوم حقيقي) — بالحرف زي ما المستر طلّب */
       /* 1) رجّع تقدم سؤال التحدي (اليوم اللي واقف عنده + نقاط الدورة) */
       var back = replayXpAttemptHistory(pre);
       /* (و135) أيام العطل بقت 12-13 و12-14 — الإصلاح بيتعاد (v2) وبيحسب كمان اللي اتحل بعد الريسيت:
@@ -319,10 +339,10 @@ export async function repairOutageResets() {
       }
     }
     try {
-      await db.$executeRawUnsafe("INSERT INTO SiteConfig (id, key, value) VALUES ('scr_outage_repair_v2', 'xp_streak_outage_repair_v2', ?)", String(repairedState) + "/" + String(repairedProfile));
+      await db.$executeRawUnsafe("INSERT INTO SiteConfig (id, key, value) VALUES ('scr_outage_repair_v3', 'xp_streak_outage_repair_v3', ?)", String(repairedState) + "/" + String(repairedProfile));
     } catch (eM1) {
       try {
-        await db.$executeRawUnsafe("UPDATE SiteConfig SET value = ? WHERE key = 'xp_streak_outage_repair_v2'", String(repairedState) + "/" + String(repairedProfile));
+        await db.$executeRawUnsafe("UPDATE SiteConfig SET value = ? WHERE key = 'xp_streak_outage_repair_v3'", String(repairedState) + "/" + String(repairedProfile));
       } catch (eM2) {
       }
     }
