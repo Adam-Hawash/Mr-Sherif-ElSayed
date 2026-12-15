@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { placeBet, getStudentBets, getOrCreateProfile, deriveTargetQuestionCount, syncStudentXpBalance } from "@/lib/gamify";
 import { db } from "@/lib/db";
+import { checkHwSequential, checkExamSequential } from "@/lib/sequential-guard";
 function safeParse(raw, fallback) {
   try {
     if (raw == null || raw === "") return fallback;
@@ -81,6 +82,11 @@ export async function GET(req) {
         } catch (eD) {
         }
         if (done.length) continue;
+        try {
+          var exSeq = await checkExamSequential(String(ex.id), studentId);
+          if (exSeq && !exSeq.ok) continue;
+        } catch (eSq) {
+        }
         var betted = [];
         try {
           betted = await db.$queryRawUnsafe("SELECT id FROM XpBet WHERE examId = ? AND studentId = ? AND status = 'locked' AND targetType IN ('exam','') LIMIT 1", String(ex.id), studentId) || [];
@@ -156,6 +162,11 @@ export async function GET(req) {
         } catch (eHd) {
         }
         if (hwDone.length) continue;
+        try {
+          var hwSeq = await checkHwSequential(String(hw.id), studentId);
+          if (hwSeq && !hwSeq.ok) continue;
+        } catch (eHs) {
+        }
         var hwBetted = [];
         try {
           hwBetted = await db.$queryRawUnsafe("SELECT id FROM XpBet WHERE examId = ? AND studentId = ? AND status = 'locked' AND targetType = 'homework' LIMIT 1", String(hw.id), studentId) || [];
