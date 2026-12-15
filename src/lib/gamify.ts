@@ -1393,6 +1393,32 @@ export async function checkBadges(studentId, grade) {
     console.error("[gamify] checkBadges fail", e);
   }
 }
+/* ============================================================
+   (و134) ترتيب واحد لكل طالب — بطلب المستر الحرفي:
+   «انا متصنف مرتين، فازاي؟ ... عاوز اكمل على التصنيف القديم».
+   نفس الاسم ونفس الصف بحسابين (حصل مع عطل امبارح لما الطالب
+   سجّل حساب تاني) = بنعرض حساب واحد بس في أي ترتيب: الأعلى نقط
+   (التصنيف القديم) — والترتيب بيتحسب بعد الدمج بالحرف.
+   ============================================================ */
+export function dedupeKeyByNameGrade(name, grade) {
+  return String(name || "").trim().replace(/\s+/g, " ").toLowerCase() + "|" + String(grade || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+export function dedupeStudentRowsByNameGrade(rows) {
+  try {
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < (rows || []).length; i++) {
+      var r = rows[i];
+      var k = dedupeKeyByNameGrade(r && r.name, r && r.grade);
+      if (seen[k]) continue;
+      seen[k] = true;
+      out.push(r);
+    }
+    return out;
+  } catch (e) {
+    return rows || [];
+  }
+}
 export async function xpLeaderboard(limit) {
   var lim = Math.min(Number(limit) || 10, 50);
   try {
@@ -1402,7 +1428,7 @@ export async function xpLeaderboard(limit) {
         "SELECT s.name, s.grade, gp.xp, gp.streak, gp.bestStreak FROM GamifyProfile gp INNER JOIN Student s ON s.id = gp.studentId WHERE s.status IN ('approved','paid','active') AND gp.xp > 0 ORDER BY gp.xp DESC, gp.bestStreak DESC LIMIT ?",
         lim
       ) || [];
-      if (rows.length) return rows.map(mapXpRow);
+      if (rows.length) return dedupeStudentRowsByNameGrade(rows).map(mapXpRow);
     } catch (e1) {
     }
     try {
@@ -1411,7 +1437,7 @@ export async function xpLeaderboard(limit) {
         lim
       ) || [];
       if (led.length) {
-        return led.map(function(r, i) {
+        return dedupeStudentRowsByNameGrade(led).map(function(r, i) {
           return { rank: i + 1, name: String(r.name || "\u0637\u0627\u0644\u0628"), grade: String(r.grade || ""), xp: Math.round(Number(r.xpTotal) || 0), streak: 0, bestStreak: 0 };
         });
       }
@@ -1423,7 +1449,7 @@ export async function xpLeaderboard(limit) {
         lim
       ) || [];
       if (att.length) {
-        return att.map(function(r, i) {
+        return dedupeStudentRowsByNameGrade(att).map(function(r, i) {
           return { rank: i + 1, name: String(r.name || "\u0637\u0627\u0644\u0628"), grade: String(r.grade || ""), xp: Math.round(Number(r.xpTotal) || 0), streak: 0, bestStreak: 0 };
         });
       }
@@ -1435,7 +1461,7 @@ export async function xpLeaderboard(limit) {
         lim
       ) || [];
       if (xs.length) {
-        return xs.map(function(r, i) {
+        return dedupeStudentRowsByNameGrade(xs).map(function(r, i) {
           return { rank: i + 1, name: String(r.name || "\u0637\u0627\u0644\u0628"), grade: String(r.grade || ""), xp: Math.round(Number(r.xpTotal) || 0), streak: Number(r.currentDay) || 0, bestStreak: Number(r.bestDay) || 0 };
         });
       }

@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { awardXp, cairoDateKey, countGraceDaysBetween, getOrCreateProfile, streakContinuesFrom } from "@/lib/gamify";
+import { awardXp, cairoDateKey, countGraceDaysBetween, dedupeKeyByNameGrade, getOrCreateProfile, streakContinuesFrom } from "@/lib/gamify";
 import { notifyStudent } from "@/lib/notify";
 import { notifyParentsOfGamify } from "@/lib/parent-notify";
 export var XP_STREAK_DAYS = 10;
@@ -169,6 +169,147 @@ export async function ensureXpDailyQuizTables() {
   } catch (e) {
   }
   _tablesReady = true;
+  /* (و134) شفاء عطل امبارح — مرة واحدة بعد النشر بطلب المستر الحرفي:
+     «الطلاب يكملوا من حيث ما وقفوا اول امبارح» */
+  try {
+    await repairOutageResets();
+  } catch (eRep) {
+  }
+}
+/* ============================================================
+   (و134) شفاء عطل امبارح — بطلب المستر الحرفي: «امبارح يوم مش
+   موجود للي فتح الاكس بي... الطلاب يكملوا من حيث ما وقفوا اول
+   امبارح». أي ستريك اترجّع من الأول بسبب فجوة كل أيامها أيام
+   العطل الفني (12-14/12-15) بيتصلّح تلقائيًا مرة واحدة بعد
+   النشر: بنرجّع «اليوم اللي واقف عنده» ونقاط دورته من سجل
+   محاولاته الحقيقي XpStreakAttempt — من غير لمس النقاط الكلية
+   ولا أفضل يوم. الريسيت المشروع (فات يوم حقيقي فعلاً) زي ما
+   هو — القاعدة الصارمة بعد العطل شغالة بالحرف زي ما هي.
+   ============================================================ */
+var _outageRepairDone = false;
+function replayXpAttemptHistory(pre) {
+  var dates = {};
+  for (var a = 0; a < pre.length; a++) {
+    var dk = String(pre[a].dateKey || "");
+    if (!dk || !/^\d{4}-\d{2}-\d{2}$/.test(dk)) continue;
+    if (!dates[dk]) dates[dk] = { day: 1, points: 0 };
+    dates[dk].day = Number(pre[a].cycleDay) || 1;
+    dates[dk].points = Number(pre[a].points) || 0; /* آخر محاولة في اليوم هي اللي بتتحسب */
+  }
+  var keys = Object.keys(dates).sort();
+  var cur = 1;
+  var cyclePts = 0;
+  for (var k = 0; k < keys.length; k++) {
+    var day = dates[keys[k]].day;
+    if (day < cur || (day === 1 && cur !== 1)) {
+      cur = day;
+      cyclePts = 0; /* ريسيت قديم مسجّل في التواريخ */
+    } else if (day !== cur) {
+      cur = day;
+    }
+    if (day >= 10) {
+      cur = 1;
+      cyclePts = 0; /* دورة كاملة — نقاط الدورة بتصفّر زي الكود الأصلي بالحرف */
+    } else {
+      cyclePts += dates[keys[k]].points;
+      cur = day + 1;
+    }
+  }
+  return { cur: Math.min(Math.max(cur, 1), 10), cyclePts: Math.max(0, cyclePts) };
+}
+export async function repairOutageResets() {
+  if (_outageRepairDone) return;
+  try {
+    var mk = await db.$queryRawUnsafe("SELECT value FROM SiteConfig WHERE key = 'xp_streak_outage_repair_v1' LIMIT 1") || [];
+    if (mk && mk.length) {
+      _outageRepairDone = true;
+      return;
+    }
+  } catch (e0) {
+    return; /* SiteConfig لسه مش جاهزة — هنجرب في نداء جاي */
+  }
+  var repairedState = 0;
+  var repairedProfile = 0;
+  try {
+    var rows = await db.$queryRawUnsafe("SELECT id, studentId, lastResetDate FROM XpStreakState WHERE lastResetDate IS NOT NULL AND lastResetDate != ''") || [];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var sid = String(r.studentId || "");
+      var reset = String(r.lastResetDate || "");
+      if (!sid || !/^\d{4}-\d{2}-\d{2}$/.test(reset)) continue;
+      var pre = await db.$queryRawUnsafe(
+        "SELECT dateKey, cycleDay, attemptNo, points FROM XpStreakAttempt WHERE studentId = ? AND dateKey < ? ORDER BY dateKey ASC, attemptNo ASC",
+        sid,
+        reset
+      ) || [];
+      if (!pre.length) continue;
+      var preKeys = [];
+      var seenDates = {};
+      for (var a2 = 0; a2 < pre.length; a2++) {
+        var dk2 = String(pre[a2].dateKey || "");
+        if (dk2 && !seenDates[dk2]) {
+          seenDates[dk2] = true;
+          preKeys.push(dk2);
+        }
+      }
+      preKeys.sort();
+      var preLast = preKeys[preKeys.length - 1];
+      var gap = gapDays(preLast, reset);
+      var grace = countGraceDaysBetween(preLast, reset);
+      if (!(gap >= 2 && gap - 1 <= grace)) continue; /* الريسيت ده مشروع (فات يوم حقيقي) — بالحرف زي ما المستر طلّب */
+      /* 1) رجّع تقدم سؤال التحدي (اليوم اللي واقف عنده + نقاط الدورة) */
+      var back = replayXpAttemptHistory(pre);
+      if (back.cur > 1 || back.cyclePts > 0) {
+        await db.$executeRawUnsafe(
+          "UPDATE XpStreakState SET currentDay = ?, cyclePoints = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?",
+          back.cur,
+          back.cyclePts,
+          String(r.id)
+        );
+        repairedState++;
+      }
+      /* 2) رجّع شعلة الستريك في GamifyProfile لو اتصرّف هي كمان في العطل */
+      try {
+        var gp = await db.$queryRawUnsafe("SELECT streak FROM GamifyProfile WHERE studentId = ? LIMIT 1", sid) || [];
+        if (gp.length && Number(gp[0].streak) === 0) {
+          var run = 0;
+          for (var k3 = 0; k3 < preKeys.length; k3++) {
+            if (k3 === 0) {
+              run = 1;
+              continue;
+            }
+            var g3 = gapDays(preKeys[k3 - 1], preKeys[k3]);
+            var gr3 = countGraceDaysBetween(preKeys[k3 - 1], preKeys[k3]);
+            run = g3 <= 1 || g3 - 1 <= gr3 ? run + 1 : 1;
+          }
+          if (run > 0) {
+            await db.$executeRawUnsafe(
+              "UPDATE GamifyProfile SET streak = ?, bestStreak = MAX(bestStreak, ?), lastActiveDate = ?, updatedAt = CURRENT_TIMESTAMP WHERE studentId = ?",
+              run,
+              run,
+              preLast,
+              sid
+            );
+            repairedProfile++;
+          }
+        }
+      } catch (eP) {
+      }
+    }
+    try {
+      await db.$executeRawUnsafe("INSERT INTO SiteConfig (id, key, value) VALUES ('scr_outage_repair_v1', 'xp_streak_outage_repair_v1', ?)", String(repairedState) + "/" + String(repairedProfile));
+    } catch (eM1) {
+      try {
+        await db.$executeRawUnsafe("UPDATE SiteConfig SET value = ? WHERE key = 'xp_streak_outage_repair_v1'", String(repairedState) + "/" + String(repairedProfile));
+      } catch (eM2) {
+      }
+    }
+    if (repairedState || repairedProfile) console.log("[xp-streak] outage repair: restored " + repairedState + " streak states + " + repairedProfile + " profiles to where they stopped");
+  } catch (eR) {
+    console.error("[xp-streak] outage repair failed (will retry on next call):", eR);
+    return; /* مفيش علامة → بينعاد تلقائيًا */
+  }
+  _outageRepairDone = true;
 }
 async function loadState(studentId) {
   var today = cairoDateKey();
@@ -301,42 +442,61 @@ export async function computeXpStreakState(studentId) {
   var leaderboard = [];
   var myRank = 0;
   try {
-    var lb = await db.$queryRawUnsafe(
-      "SELECT st.studentId AS sid, s.name AS name, s.grade AS grade, st.totalPoints AS tp, st.currentDay AS cd FROM XpStreakState st INNER JOIN Student s ON s.id = st.studentId ORDER BY st.totalPoints DESC, st.updatedAt ASC LIMIT 50"
-    ) || [];
+    /* (و134) ترتيب واحد لكل طالب — بطلب المستر الحرفي: «انا متصنف مرتين،
+       فازاي؟ ... عاوز اكمل على التصنيف القديم». نفس الاسم ونفس الصف بحسابين
+       (حصل مع عطل امبارح لما الطالب سجّل حساب تاني) = بنعرض حساب واحد بس:
+       الأعلى نقط (التصنيف القديم) — وعلامة (أنت) بتتحط على الحساب الظاهر
+       حتى لو الطالب داخل من الحساب المكرر المخفي. */
     var all = await db.$queryRawUnsafe(
-      "SELECT st.studentId AS sid, st.totalPoints AS tp FROM XpStreakState st INNER JOIN Student s ON s.id = st.studentId ORDER BY st.totalPoints DESC"
+      "SELECT st.studentId AS sid, s.name AS name, s.grade AS grade, st.totalPoints AS tp FROM XpStreakState st INNER JOIN Student s ON s.id = st.studentId ORDER BY st.totalPoints DESC, st.updatedAt ASC"
     ) || [];
-    var shown = 0;
-    for (var i = 0; i < all.length; i++) {
-      var sid = String(all[i].sid);
-      var isMe = sid === String(studentId);
-      if (!isMe && shown >= 5) continue;
-      if (isMe) myRank = i + 1;
-      if (shown < 5 || isMe) {
-        if (shown < 5) {
-          leaderboard.push({
-            rank: i + 1,
-            name: String(lb.find(function(x) {
-              return String(x.sid) === sid;
-            })?.name || "\u0637\u0627\u0644\u0628"),
-            grade: String(lb.find(function(x) {
-              return String(x.sid) === sid;
-            })?.grade || ""),
-            totalPoints: Number(all[i].tp) || 0,
-            isMe
-          });
+    var mySid = String(studentId || "");
+    var meKey = "";
+    var mySidHidden = false;
+    if (mySid) {
+      for (var i0 = 0; i0 < all.length; i0++) {
+        if (String(all[i0].sid) === mySid) {
+          try {
+            var meRows0 = await db.$queryRawUnsafe("SELECT name, grade FROM Student WHERE id = ? LIMIT 1", mySid) || [];
+            if (meRows0.length) meKey = dedupeKeyByNameGrade(String(meRows0[0].name || ""), String(meRows0[0].grade || ""));
+          } catch (eMe0) {
+          }
+          break;
         }
-        shown++;
       }
     }
-    if (myRank > 5) {
-      var meRow = await db.$queryRawUnsafe(
-        "SELECT s.name AS name, s.grade AS grade, st.totalPoints AS tp FROM XpStreakState st INNER JOIN Student s ON s.id = st.studentId WHERE st.studentId = ?",
-        studentId
-      ) || [];
-      if (meRow.length) {
-        leaderboard.push({ rank: myRank, name: String(meRow[0].name), grade: String(meRow[0].grade), totalPoints: Number(meRow[0].tp) || 0, isMe: true });
+    var seenKeys = {};
+    var deduped = [];
+    for (var i1 = 0; i1 < all.length; i1++) {
+      var k1 = dedupeKeyByNameGrade(String(all[i1].name || ""), String(all[i1].grade || ""));
+      if (seenKeys[k1]) {
+        if (String(all[i1].sid) === mySid) mySidHidden = true;
+        continue;
+      }
+      seenKeys[k1] = true;
+      deduped.push(all[i1]);
+    }
+    var shown = 0;
+    for (var i2 = 0; i2 < deduped.length && shown < 5; i2++) {
+      var isMe = String(deduped[i2].sid) === mySid || (mySidHidden && meKey && dedupeKeyByNameGrade(String(deduped[i2].name || ""), String(deduped[i2].grade || "")) === meKey);
+      if (isMe) myRank = i2 + 1;
+      leaderboard.push({
+        rank: i2 + 1,
+        name: String(deduped[i2].name || "طالب"),
+        grade: String(deduped[i2].grade || ""),
+        totalPoints: Number(deduped[i2].tp) || 0,
+        isMe
+      });
+      shown++;
+    }
+    if (myRank === 0 && mySid) {
+      for (var i3 = 0; i3 < deduped.length; i3++) {
+        var isMe3 = String(deduped[i3].sid) === mySid || (mySidHidden && meKey && dedupeKeyByNameGrade(String(deduped[i3].name || ""), String(deduped[i3].grade || "")) === meKey);
+        if (isMe3) {
+          myRank = i3 + 1;
+          leaderboard.push({ rank: myRank, name: String(deduped[i3].name || "طالب"), grade: String(deduped[i3].grade || ""), totalPoints: Number(deduped[i3].tp) || 0, isMe: true });
+          break;
+        }
       }
     }
   } catch (e) {
