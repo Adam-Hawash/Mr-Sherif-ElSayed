@@ -1,8 +1,10 @@
 "use client";
 /* ============================================================
-   (وN17) تحدي الإكس بي اليومي — بانر بسيط فوق صفحة الطالب:
+   (وN17) تحدي XP اليومي — بانر بسيط فوق صفحة الطالب:
    «سلسلتك N يوم — لازم تحل سؤال كل يوم عشان تكمل — لو ما
    حلّتش يوم يرجع من الأول» + حالة النهاردة (يوم الاستثناء).
+   (و139) الاسم بقى «تحدي XP اليومي» — XP بالإنجليزي بطلب المستر
+   الحرفي: «كاتب لي تحدي الـ XP اليومي، لا خلي الـ XP بالإنجليزي»
    المصدر: /api/xp/streak — الهوية من رقم الطالب المسجل في
    الستور (نفس قواعد الملكية بتاعة المنصة).
    ============================================================ */
@@ -59,7 +61,7 @@ export function XpChallengeBanner() {
       <Flame className={"h-5 w-5 shrink-0 mt-0.5 " + (streak > 0 ? "text-orange-500" : "text-muted-foreground")} />
       <div className="flex-1 min-w-0">
         <p className="text-sm font-bold text-foreground leading-relaxed">
-          تحدي الإكس بي اليومي — التحدي الجديد <span dir="ltr" className="text-orange-600 dark:text-orange-400">15 يوم</span> والجائزة <span dir="ltr">200</span> جنيه{streak > 0 ? <> — سلسلتك: <span dir="ltr" className="text-orange-600 dark:text-orange-400">{streak}</span> يوم</> : null}
+          تحدي XP اليومي — التحدي الجديد <span dir="ltr" className="text-orange-600 dark:text-orange-400">15</span> يوم والجائزة <span dir="ltr">200</span> جنيه{streak > 0 ? <> — سلسلتك: <span dir="ltr" className="text-orange-600 dark:text-orange-400">{streak}</span> يوم</> : null}
           <span className="text-muted-foreground font-medium"> · أفضل سلسلة: <span dir="ltr">{best}</span></span>
         </p>
         <p className="text-xs text-muted-foreground leading-relaxed mt-1 flex items-center gap-1.5 flex-wrap">
@@ -67,7 +69,7 @@ export function XpChallengeBanner() {
             ? <><CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" /> حلّيت سؤال النهاردة — سلسلتك في أمان، كمل كده!</>
             : exempt && streak > 0
               ? <><Info className="h-3.5 w-3.5 text-amber-600 shrink-0" /> النهاردة يوم استثناء (العطل الفني) — سلسلتك محفوظة وبتكمل من حيث وقفت. من بكره لازم تحل سؤال كل يوم!</>
-              : <><CircleDashed className="h-3.5 w-3.5 text-amber-600 shrink-0" /> لازم تحل سؤال واحد النهاردة (ساحة التحدي / فلاش كاردز / واجب / امتحان) عشان سلسلتك تكمّل — يوم من غير حل بترجع من الأول.</>}
+              : <><CircleDashed className="h-3.5 w-3.5 text-amber-600 shrink-0" /> لازم تحل سؤال التحدي النهاردة (الكرت اللي تحت) عشان سلسلتك تكمّل — يوم من غير حل بترجع من الأول.</>}
         </p>
       </div>
       <button

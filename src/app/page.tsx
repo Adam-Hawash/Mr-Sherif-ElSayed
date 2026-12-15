@@ -10,9 +10,9 @@ import { DailyInfoToast } from "@/components/student/DailyInfoToast";
 import dynamic from "next/dynamic";
 import { useEffect, useState, useRef } from "react";
 import { PlatformLoader } from "@/components/PlatformLoader";
-const XpStreakModal = dynamic(() => import("@/components/student/gamify/XpStreakModal").then(function(m) {
-  return { default: m.XpStreakModal };
-}), { ssr: false });
+/* (و139) تحدي الستريك القديم (سؤال اليوم × 10 أيام) اتمسح خالص
+   بطلب المستر الحرفي: «امسح التحدي القديم خالص ال 10 أيام، خليه ال 15 يوم» —
+   التحدي الرسمي الوحيد دلوقتي = تحدي XP اليومي (15 سؤال) في صفحة الطالب */
 const HeroSection = dynamic(() => import("@/components/landing/HeroSection"), {
   loading: () => <div className="min-h-[70vh] bg-background" />
 });
@@ -198,14 +198,9 @@ export default function HomePage() {
       {currentView !== "admin-dashboard" && <DailyInfoToast />}
 
       {
-    /* (ر29) تحدي الستريك اليومي — شاشة السؤال في نص الشاشة أول ما الطالب يخش
-       للطلاب بس (مش للأدمن) — بتقرا الحالة لوحدها وبتفتح لو سؤال اليوم لسه ما اتحلش
-       (وN9-ب) كارت الترحيب باسم الطالب — «أهلا واسم الطالب» — وكل حساب مستقل */
+    /* (و139) تحدي الستريك القديم (من 10) اتمسح نهائيًا — التحدي الرسمي
+       الوحيد = تحدي XP اليومي (15 سؤال) جوه صفحة الطالب نفسها */
   }
-      {store.currentStudent && !store.isAdminLoggedIn && currentView !== "admin-dashboard" && <XpStreakModal
-    studentId={String(store.currentStudent.id || "")}
-    studentName={String(store.currentStudent.name || "")}
-  />}
 
       {currentView === "landing" && <main className="flex-1">
           {

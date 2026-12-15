@@ -34,6 +34,7 @@
 
 import { db, safeWrite } from "@/lib/db";
 import { cairoToday, getXpState, bumpXpStreak } from "@/lib/xp-streak";
+import { awardXp, syncStudentXpBalance } from "@/lib/gamify";
 
 /* ============================================================
    الثوابت — بالحرف بطلب المستر
@@ -41,6 +42,13 @@ import { cairoToday, getXpState, bumpXpStreak } from "@/lib/xp-streak";
 export var XP_CHALLENGE_TOTAL_DAYS = 15;
 export var XP_CHALLENGE_PRIZE_TEXT = "200 جنيه";
 export var XP_CHALLENGE_TITLE = "التحدي الجديد — 15 يوم";
+/* (و139) نقاط فورية بطلب المستر: «الطالب اللي كان معاه نقاط قديمة
+   تترحّل على التحدي الجديد ويجمع النقاط أكتر» — الحل الصح بياخد
+   نقاط على طول في نفس رصيد الـ XP (نفس رصيد المراهنات والتوقعات)،
+   ونقاط التحدي القديم والـ XP القديمة كلها في نفس الرصيد ما اتمسحتش
+   (الـ XpLedger محفوظ) — يعني القديم بيرحّل لوحده والجديد بيزيد فوقه */
+export var XP_CHALLENGE_POINTS_PER_DAY = 10;
+export var XP_CHALLENGE_COMPLETION_BONUS = 50;
 
 /* علم الإقلاع الآلي — مرة واحدة في العمر، عمره ما يتكرر */
 var BOOT_FLAG = "xp_new_challenge_boot_2026_v3_done";
@@ -247,6 +255,12 @@ export async function getChallengeForStudent(studentId) {
     var st = await getXpState(String(studentId || ""));
     out.streak = st.streak || 0;
     out.best = st.best || 0;
+    /* (و139) رصيد النقاط — نفس رصيد الـ XP (القديم + الجديد) — يتحدث فورًا بعد أي حل */
+    try {
+      out.xp = await syncStudentXpBalance(String(studentId || ""));
+    } catch (eXP) {
+      out.xp = 0;
+    }
     var rows = await db.$queryRawUnsafe("SELECT pos, lastSolvedDay FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", String(studentId || ""));
     var row = rows && rows.length ? rows[0] : null;
     var pos = row ? Math.max(1, Number(row.pos) || 1) : 1;
@@ -349,6 +363,22 @@ export async function answerChallengeQuestion(studentId, day, choice) {
       await bumpXpStreak(sid);
     } catch (eB) { }
     var completed = newPos > XP_CHALLENGE_TOTAL_DAYS;
+    /* (و139) نقاط فورية — الحل الصح بياخد نقاط على طول في رصيد الـ XP
+       نفسه (نفس رصيد المراهنات) — القديم محفوظ والجديد بيزيد فوقه */
+    var gained = XP_CHALLENGE_POINTS_PER_DAY;
+    try {
+      await awardXp(sid, "xp_challenge", gained, "تحدي XP اليومي — سؤال " + pos + " من 15");
+    } catch (eG) { }
+    if (completed) {
+      gained += XP_CHALLENGE_COMPLETION_BONUS;
+      try {
+        await awardXp(sid, "xp_challenge_bonus", XP_CHALLENGE_COMPLETION_BONUS, "مكافأة إكمال تحدي XP — 15/15");
+      } catch (eG2) { }
+    }
+    var newXp = 0;
+    try {
+      newXp = await syncStudentXpBalance(sid);
+    } catch (eX2) { }
     return {
       ok: true,
       correct: true,
@@ -356,9 +386,11 @@ export async function answerChallengeQuestion(studentId, day, choice) {
       nextPos: Math.min(newPos, XP_CHALLENGE_TOTAL_DAYS),
       streak: Math.max(1, (await getXpState(sid)).streak || 1),
       completed: completed,
+      awarded: gained,
+      xp: newXp,
       message: completed
-        ? "مبروك! خلّصت الـ15 يوم — انت كسبان التحدي والجائزة " + XP_CHALLENGE_PRIZE_TEXT + " 🎉"
-        : "صح! خلّصت يوم " + pos + " من 15 — استنى بكره للسؤال اللي بعده"
+        ? "مبروك! خلّصت الـ15 يوم — انت كسبان التحدي والجائزة " + XP_CHALLENGE_PRIZE_TEXT + " 🎉 (+" + gained + " نقاط مكافأة)"
+        : "صح! +" + gained + " نقاط — خلّصت سؤال اليوم (" + pos + " من 15) — استنى بكره للسؤال اللي بعده"
     };
   } catch (e) {
     console.error("[xp-challenge] answer failed:", String(e && e.message || e));

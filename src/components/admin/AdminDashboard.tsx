@@ -492,7 +492,7 @@ export function AdminDashboard() {
     /* (2026-و66) تحدي المستر — نزّل تحدي وادخل بنفسك */
   }
             <TabsTrigger value="teacher-challenge" className="text-xs sm:text-sm gap-1 text-amber-600 dark:text-amber-400"><Swords className="h-4 w-4" /><span className="hidden sm:inline">{T("\u062A\u062D\u062F\u064A \u0627\u0644\u0645\u0633\u062A\u0631", "Challenge")}</span></TabsTrigger>
-            <TabsTrigger value="xp-tool" className="text-xs sm:text-sm gap-1 text-orange-600 dark:text-orange-400"><Flame className="h-4 w-4" /><span className="hidden sm:inline">{T("\u0623\u062F\u0627\u0629 \u0627\u0644\u0625\u0643\u0633 \u0628\u064A", "XP Tool")}</span></TabsTrigger>
+            <TabsTrigger value="xp-tool" className="text-xs sm:text-sm gap-1 text-orange-600 dark:text-orange-400"><Flame className="h-4 w-4" /><span className="hidden sm:inline">{T("\u0623\u062F\u0627\u0629 XP", "XP Tool")}</span></TabsTrigger>
             {
     /* تاب الجوائز والتحدي — سلاسل + أوسمة + لوحة الترتيب */
   }

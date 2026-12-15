@@ -142,7 +142,7 @@ export function XpAdminTool() {
           <div className="flex items-start gap-2">
             <Flame className="size-5 text-orange-500 mt-0.5 shrink-0" />
             <div className="flex-1 min-w-0">
-              <h3 className="font-black text-sm">أداة الإكس بي والتوقعات</h3>
+              <h3 className="font-black text-sm">أداة XP والتوقعات</h3>
               <p className="text-[11px] text-muted-foreground leading-relaxed mt-1">
                 التحكم الكامل في تحدي الطلاب وسلاسلهم ونقاطهم وتوقعاتهم من غير أي كود — لو حصل أي غلط تاني، اظبطه من هنا بنفسك.
               </p>

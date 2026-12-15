@@ -27,7 +27,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useGamifyState } from "./useGamifyState";
 import { XpChallengeCard } from "./XpChallengeCard";
-import { XpStreakCard } from "./XpStreakCard";
+/* (و139) XpStreakCard (التحدي القديم من 10) اتمسح خالص بطلب المستر —
+   «امسح التحدي القديم خالص ال 10 أيام، خليه ال 15 يوم» */
 export function GamifyHub({ studentId, grade }) {
   const { state, loading, error, refresh } = useGamifyState(studentId, grade);
   if (!studentId) return null;
@@ -58,11 +59,6 @@ export function GamifyHub({ studentId, grade }) {
     /* 0) (ر24) تحدي نقاط الـXP — الجايزة الكبرى أول حاجة في الغرفة */
   }
       <XpChallengeCard studentId={studentId} />
-
-      {
-    /* 0-ب) (ر29) تحدي الستريك اليومي — سؤال إنجليزي واحد كل يوم × 10 أيام + شاشة تفتح لوحدها */
-  }
-      <XpStreakCard studentId={studentId} onChanged={refresh} />
 
       {
     /* سكيليتون أول تحميل */

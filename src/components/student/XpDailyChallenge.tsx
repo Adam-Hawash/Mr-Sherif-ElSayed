@@ -12,7 +12,7 @@
    المصدر: /api/xp/challenge — الهوية من رقم الطالب المسجل.
    ============================================================ */
 import { useEffect, useState, useCallback } from "react";
-import { Trophy, CheckCircle2, XCircle, Loader2, Gift, Flame } from "lucide-react";
+import { Trophy, CheckCircle2, XCircle, Loader2, Gift, Flame, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { getMyPhone } from "@/lib/my-identity";
 
@@ -69,6 +69,11 @@ export function XpDailyChallenge() {
       if (d && d.ok && d.correct) {
         toast.success(String(d.message || "صح!"));
         setPicked(-1);
+        /* (و139) النقاط اتزودت فورًا — حدّث البانر وساحة التحدي على طول */
+        try {
+          window.dispatchEvent(new Event("mg-xp-bump"));
+        } catch (eE) {
+        }
         await load();
       } else if (d && d.ok && !d.correct) {
         setWrong(choice);
@@ -99,13 +104,15 @@ export function XpDailyChallenge() {
 
   function ProgressDots() {
     var dots = [];
+    /* (و139) المترّس = المحلول فعلًا (pos - 1) — حليت سؤال واحد = نقطة واحدة
+       مش اتنين زي ما كان بيحصل — والمربع البرتقالي = سؤال النهاردة لو لسه ما حلّيتش */
     for (var i = 1; i <= total; i++) {
-      var filled = i < pos || (solvedToday && i <= pos);
+      var filled = i < pos;
       var cls = "h-2.5 rounded-full transition-all ";
       if (filled) cls += "bg-emerald-500 flex-1";
-      else if (i === pos) cls += "bg-orange-500 flex-[1.6]";
+      else if (i === pos && !solvedToday) cls += "bg-orange-500 flex-[1.6]";
       else cls += "bg-muted flex-1";
-      dots.push(<div key={i} className={cls} title={"يوم " + i} />);
+      dots.push(<div key={i} className={cls} title={"سؤال " + i} />);
     }
     return <div className="flex items-center gap-1" dir="ltr">{dots}</div>;
   }
@@ -139,8 +146,13 @@ export function XpDailyChallenge() {
       <div className="flex items-center gap-2 flex-wrap">
         <Flame className="h-5 w-5 text-orange-500 shrink-0" />
         <p className="text-sm font-black text-foreground flex-1 min-w-0">
-          التحدي الجديد — اليوم <span dir="ltr" className="text-orange-600 dark:text-orange-400">{pos}</span> من <span dir="ltr">{total}</span>
+          {solvedToday
+            ? <>التحدي الجديد — حلّيت <span dir="ltr" className="text-emerald-600 dark:text-emerald-400">{Math.max(0, pos - 1)}</span> من <span dir="ltr">{total}</span> ✓</>
+            : <>التحدي الجديد — سؤال اليوم رقم <span dir="ltr" className="text-orange-600 dark:text-orange-400">{pos}</span> من <span dir="ltr">{total}</span></>}
         </p>
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+          <Zap className="h-3 w-3" /> رصيد نقاطك: <span dir="ltr">{Number(st.xp) || 0}</span>
+        </span>
         <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">
           <Gift className="h-3 w-3" /> الجائزة: {st.prize || "200 جنيه"}
         </span>
@@ -151,13 +163,13 @@ export function XpDailyChallenge() {
       {solvedToday ? <div className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5">
           <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600 shrink-0 mt-0.5" />
           <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300 leading-relaxed">
-            حلّيت سؤال اليوم ({pos} من {total}) ✓ — استنى بكره، سؤال جديد هينزل ليك يوم {pos < total ? pos + 1 : total}. كمل كل يوم من غير فوّت عشان تخوش على الجائزة!
+            حلّيت سؤال اليوم (سؤال رقم <span dir="ltr">{Math.max(0, pos - 1)}</span> من <span dir="ltr">{total}</span>) ✓ — استنى بكره، سؤال جديد هينزل ليك (سؤال رقم <span dir="ltr">{pos < total ? pos : total}</span>). كمل كل يوم من غير فوّت عشان تخوش على الجائزة!
           </p>
         </div>
         : q ? <div className="space-y-3">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="rounded-full bg-stone-900/90 text-white px-2.5 py-0.5 text-[10px] font-bold">{q.level || "سؤال"}</span>
-            <span className="text-[11px] text-muted-foreground">سؤال {q.day} — واحد بس كل يوم، والغلط ما بيحتسبش</span>
+            <span className="text-[11px] text-muted-foreground">سؤال {q.day} من {total} — واحد بس كل يوم، والصح بياخد 10 نقاط فورًا</span>
           </div>
           <p className="text-sm font-bold text-foreground leading-relaxed">{q.question}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
