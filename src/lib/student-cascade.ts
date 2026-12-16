@@ -15,6 +15,8 @@ var RAW_STUDENT_TABLES = [
   "DELETE FROM PointsLedger WHERE studentId = ?",
   "DELETE FROM DailyInfoView WHERE studentId = ?",
   "DELETE FROM ChallengeEntry WHERE studentId = ?",
+  // (و146ب) تحدي XP اليومي (و138) — موقع الطالب في الـ 15 يوم لازم يتمسح مع الطالب
+  "DELETE FROM XpChallengeProgress WHERE studentId = ?",
   "DELETE FROM FlashcardScore WHERE studentId = ?",
   "DELETE FROM BattlePlayer WHERE studentId = ?"
   // رسايل الجهاز مربوطة بالجهاز مش بالطالب — بتتسيب عمدًا (الجهاز هيفضل موجود)
