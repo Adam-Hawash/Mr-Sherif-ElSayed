@@ -187,17 +187,26 @@ export async function PUT(request) {
         return NextResponse.json({ error: "قيمة كبيرة أوي" }, { status: 400 });
       }
       if (key === "error" || key === "defaults" || key === "grades_data" || key === "schedule_data" || key === "favicon_reset_v1") continue;
-      upserts.push(
-        db.siteConfig.upsert({
-          where: { key },
-          update: { value: String(value), updatedAt: /* @__PURE__ */ new Date() },
-          create: { key, value: String(value) }
-        })
-      );
+      let capturedKey = key;
+      let capturedValue = String(value);
+      /* (و144) العمليات بتتعمل thunk عشان تتنفذ واحدة واحدة بالتتابع —
+         درس لايف: db.$transaction دفعة واحدة مع محوّل libsql بيرجّع نجاح
+         من غير ما ينفذ أي كتابة فعلًا — كل حفظات المحتوى كانت بتضيع بصمت
+         (سبب شكوى المستر «الكونتنت بيتمسح وحاجات مش بتنحفظ») */
+      upserts.push(function() {
+        return db.siteConfig.upsert({
+          where: { key: capturedKey },
+          update: { value: capturedValue, updatedAt: /* @__PURE__ */ new Date() },
+          create: { key: capturedKey, value: capturedValue }
+        });
+      });
     }
     if (upserts.length > 0) {
-      await safeWrite(function() {
-        return db.$transaction(upserts);
+      await safeWrite(async function() {
+        for (var u = 0; u < upserts.length; u++) {
+          await upserts[u]();
+        }
+        return true;
       });
     }
     return NextResponse.json({ message: "Config updated" });

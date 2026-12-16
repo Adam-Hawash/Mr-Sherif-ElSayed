@@ -21,8 +21,11 @@ export async function POST(request) {
         writes.push(db.video.updateMany({ where: { id: { in: ids2 } }, data: { sortIndex: i + 1 } }));
       }
       if (!writes.length) return NextResponse.json({ error: "\u0645\u0641\u064A\u0634 \u0641\u064A\u062F\u064A\u0648\u0647\u0627\u062A \u0641\u064A \u0627\u0644\u062A\u0631\u062A\u064A\u0628" }, { status: 400 });
+      /* (و144) تنفيذ بالتتابع — $transaction الدفعي كان بيرجّع نجاح بدون تنفيذ مع libsql */
       await safeWrite(async function() {
-        await db.$transaction(writes);
+        for (var w = 0; w < writes.length; w++) {
+          await writes[w];
+        }
         return true;
       });
       return NextResponse.json({ success: true });
@@ -40,10 +43,13 @@ export async function POST(request) {
       return NextResponse.json({ error: "\u0627\u0644\u0641\u064A\u062F\u064A\u0648\u0647\u0627\u062A \u062F\u064A \u0645\u0634 \u0623\u062C\u0632\u0627\u0621 \u0646\u0641\u0633 \u0627\u0644\u062F\u0631\u0633" }, { status: 400 });
     }
     await safeWrite(async function() {
+      /* (و144) تنفيذ بالتتابع بدل الدفعة الصامتة */
       const updates = orders.map(
         (o) => db.video.update({ where: { id: String(o.id) }, data: { orderIndex: Math.max(0, Number(o.orderIndex) || 0) } })
       );
-      await db.$transaction(updates);
+      for (var u2 = 0; u2 < updates.length; u2++) {
+        await updates[u2];
+      }
       return true;
     });
     return NextResponse.json({ success: true });

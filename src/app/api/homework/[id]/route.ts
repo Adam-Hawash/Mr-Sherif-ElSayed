@@ -162,10 +162,9 @@ export async function DELETE(_request, { params }) {
     }
     try {
       await safeWrite(async function() {
-        await db.$transaction([
-          db.$executeRawUnsafe("DELETE FROM HomeworkResult WHERE homeworkId = ?", id),
-          db.$executeRawUnsafe("DELETE FROM Homework WHERE id = ?", id)
-        ]);
+        /* (و144) حذف بالتتابع — $transaction الدفعي كان بيرجّع نجاح بدون حذف فعلي مع libsql */
+        await db.$executeRawUnsafe("DELETE FROM HomeworkResult WHERE homeworkId = ?", id);
+        await db.$executeRawUnsafe("DELETE FROM Homework WHERE id = ?", id);
       });
     } catch (txErr) {
       console.error("\u062D\u0630\u0641 \u0627\u0644\u0648\u0627\u062C\u0628 \u0627\u0644\u0645\u062A\u0633\u0644\u0633\u0644 \u0641\u0634\u0644 \u2014 \u0631\u062C\u0648\u0639 \u0644\u0644\u062D\u0630\u0641 \u0627\u0644\u0645\u062A\u062A\u0627\u0628\u0639:", txErr);
