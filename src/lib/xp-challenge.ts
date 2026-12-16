@@ -46,7 +46,15 @@ export var XP_CHALLENGE_TITLE = "التحدي الجديد — 15 يوم";
    بيسجل دخول بيجي له كارت أسود وكان كله بالانجليزي؟ أنت ليه غيرته؟
    خليته كله بالعربي والرموز مش رموز الماس اللي احنا متعودين عليها
    وشكله وحش» — التحدي رجع بالكارت الأسود وبالإنجليزي وبرموز الماس 💎 */
-export var XP_CHALLENGE_POINTS_PER_DAY = 10;
+/* (و147) قواعد النقاط الجديدة بالحرف بطلب المستر:
+   «لو جبت سؤال صح من اول مرة يديني 20 نقطة، لو جبته صح من تاني
+   مرة يديني 10 نقاط — هم مرتين» — محاولتين بس في اليوم:
+   أول محاولة صح = +20 نقطة • تاني محاولة صح = +10 نقاط
+   • لو المحاولتين خلصوا من غير صح = خلاص النهاردة، بكره سؤال جديد */
+export var XP_CHALLENGE_FIRST_TRY_POINTS = 20;
+export var XP_CHALLENGE_SECOND_TRY_POINTS = 10;
+export var XP_CHALLENGE_MAX_ATTEMPTS = 2;
+export var XP_CHALLENGE_POINTS_PER_DAY = XP_CHALLENGE_SECOND_TRY_POINTS;
 export var XP_CHALLENGE_COMPLETION_BONUS = 50;
 
 /* (و140) وصف مستوى اليوم بالإنجليزي — زي الكارت الأسود القديم بالحرف */
@@ -197,6 +205,18 @@ async function ensureTables() {
       "CREATE TABLE IF NOT EXISTS XpChallengeAnswer (id TEXT PRIMARY KEY, studentId TEXT NOT NULL DEFAULT '', day INTEGER NOT NULL DEFAULT 0, choice INTEGER NOT NULL DEFAULT 0, correct INTEGER NOT NULL DEFAULT 0, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"
     );
     await db.$executeRawUnsafe("CREATE INDEX IF NOT EXISTS idx_xpca_student ON XpChallengeAnswer(studentId)");
+    /* (و147) أعمدة المحاولتين: dayKey = يوم القاهرة اللي اتجاب فيه
+       (عشان عد المحاولات لكل يوم تقويمي مش لكل سؤال)، و lastAwarded
+       = النقاط اللي الطالب كسبها فعلاً في سؤال النهاردة */
+    try {
+      await db.$executeRawUnsafe("ALTER TABLE XpChallengeAnswer ADD COLUMN dayKey TEXT NOT NULL DEFAULT ''");
+    } catch (eA1) { }
+    try {
+      await db.$executeRawUnsafe("ALTER TABLE XpChallengeProgress ADD COLUMN lastAwarded INTEGER NOT NULL DEFAULT 0");
+    } catch (eA2) { }
+    try {
+      await db.$executeRawUnsafe("ALTER TABLE XpChallengeProgress ADD COLUMN lastAwardedDay TEXT NOT NULL DEFAULT ''");
+    } catch (eA3) { }
   } catch (e) {
     console.error("[xp-challenge] ensure tables failed:", e);
   }
@@ -253,6 +273,22 @@ export async function ensureChallenge() {
    قراءة حالة الطالب في التحدي — بتحترم قاعدة السلسلة القديمة:
    لو السلسلة اتقطعت (فوّت يوم حقيقي) التحدي بيرجع له من يوم 1
    ============================================================ */
+/* ============================================================
+   (و147) عد محاولات النهاردة — كل محاولة (صح أو غلط) بتتحسب،
+   المسموح محاولتين بس في اليوم الواحد (بالحرف: «هم مرتين»)
+   ============================================================ */
+async function countAttemptsToday(studentId, day, today) {
+  try {
+    var r = await db.$queryRawUnsafe(
+      "SELECT COUNT(*) AS n FROM XpChallengeAnswer WHERE studentId = ? AND day = ? AND dayKey = ?",
+      String(studentId || ""), Number(day) || 0, String(today || "")
+    ) || [];
+    return Math.max(0, Number(r[0] && r[0].n) || 0);
+  } catch (e) {
+    return 0;
+  }
+}
+
 export async function getChallengeForStudent(studentId) {
   await ensureChallenge();
   var today = cairoToday(0);
@@ -270,6 +306,12 @@ export async function getChallengeForStudent(studentId) {
     best: 0,
     generation: "",
     startDay: "",
+    /* (و147) المحاولتين — أول محاولة صح = 20 نقطة، تاني = 10 نقاط */
+    attemptsUsed: 0,
+    maxAttempts: XP_CHALLENGE_MAX_ATTEMPTS,
+    exhausted: false,
+    pointsIfCorrect: XP_CHALLENGE_FIRST_TRY_POINTS,
+    awardedToday: 0,
     today: today
   };
   try {
@@ -289,7 +331,7 @@ export async function getChallengeForStudent(studentId) {
     } catch (eXP) {
       out.xp = 0;
     }
-    var rows = await db.$queryRawUnsafe("SELECT pos, lastSolvedDay FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", String(studentId || ""));
+    var rows = await db.$queryRawUnsafe("SELECT pos, lastSolvedDay, lastAwarded, lastAwardedDay FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", String(studentId || ""));
     var row = rows && rows.length ? rows[0] : null;
     var pos = row ? Math.max(1, Number(row.pos) || 1) : 1;
     var lastSolved = row ? String(row.lastSolvedDay || "") : "";
@@ -314,8 +356,19 @@ export async function getChallengeForStudent(studentId) {
     out.pos = pos;
     if (lastSolved === today) {
       out.solvedToday = true;
+      /* (و147) النقاط اللي كسبها فعلاً في سؤال النهاردة (+20 أول محاولة / +10 تاني) */
+      var aw = Number(row && row.lastAwarded) || 0;
+      var awDay = String((row && row.lastAwardedDay) || "");
+      out.awardedToday = awDay === today && aw > 0 ? aw : XP_CHALLENGE_SECOND_TRY_POINTS;
       if (pos + 1 > XP_CHALLENGE_TOTAL_DAYS) out.completed = true;
       return out;
+    }
+    /* (و147) محاولات النهاردة — لو خلصت المحاولتين من غير صح: خلاص النهاردة */
+    var attemptsUsed = await countAttemptsToday(studentId, pos, today);
+    out.attemptsUsed = attemptsUsed;
+    out.pointsIfCorrect = attemptsUsed === 0 ? XP_CHALLENGE_FIRST_TRY_POINTS : XP_CHALLENGE_SECOND_TRY_POINTS;
+    if (attemptsUsed >= XP_CHALLENGE_MAX_ATTEMPTS) {
+      out.exhausted = true;
     }
     /* سؤال اليوم — رقم pos من البنك */
     try {
@@ -364,6 +417,12 @@ export async function answerChallengeQuestion(studentId, day, choice) {
     if (pos > XP_CHALLENGE_TOTAL_DAYS) return { ok: false, error: "خلّصت التحدي بالفعل", completed: true };
     if (lastSolved === today) return { ok: false, error: "حلّيت سؤال النهاردة — استنى بكره للسؤال اللي بعده", solvedToday: true };
     if (Number(day) !== pos) return { ok: false, error: "سؤال تاريخي — حدّث الصفحة" };
+    /* (و147) المحاولتين بس في اليوم — بالحرف بطلب المستر «هم مرتين» */
+    var attemptsUsed = await countAttemptsToday(sid, pos, today);
+    if (attemptsUsed >= XP_CHALLENGE_MAX_ATTEMPTS) {
+      return { ok: false, error: "خلّصت محاولتي النهاردة (محاولتين) — استنى بكره للسؤال اللي بعده", exhausted: true, attemptsUsed: attemptsUsed };
+    }
+    var attemptNo = attemptsUsed + 1;
     var qRows = await db.$queryRawUnsafe("SELECT question, options, correctIndex, level FROM XpChallengeQuestion WHERE day = ? LIMIT 1", pos);
     if (!qRows || !qRows.length) return { ok: false, error: "سؤال اليوم مش موجود" };
     var correctIndex = Number(qRows[0].correctIndex) || 0;
@@ -371,20 +430,32 @@ export async function answerChallengeQuestion(studentId, day, choice) {
     var aid = "xpa_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     await safeWrite(function() {
       return db.$executeRawUnsafe(
-        "INSERT INTO XpChallengeAnswer (id, studentId, day, choice, correct, createdAt) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
-        aid, sid, pos, Number(choice) || 0, correct
+        "INSERT INTO XpChallengeAnswer (id, studentId, day, choice, correct, dayKey, createdAt) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+        aid, sid, pos, Number(choice) || 0, correct, today
       );
     });
     if (!correct) {
-      return { ok: true, correct: false, message: "الجواب غلط — جرّب تاني، وانت لسه في يومك" };
+      /* (و147) الغلط بيحرق محاولة — أول غلط فاضل محاولة، تاني غلط خلاص النهاردة */
+      return {
+        ok: true,
+        correct: false,
+        attemptNo: attemptNo,
+        attemptsLeft: Math.max(0, XP_CHALLENGE_MAX_ATTEMPTS - attemptNo),
+        exhausted: attemptNo >= XP_CHALLENGE_MAX_ATTEMPTS,
+        message: attemptNo >= XP_CHALLENGE_MAX_ATTEMPTS
+          ? "الجواب غلط — خلصت المحاولتين، بالتوفيق بكره في سؤال جديد"
+          : "الجواب غلط — فاضلك محاولة واحدة (لو صحبتها هتاخد " + XP_CHALLENGE_SECOND_TRY_POINTS + " نقاط)"
+      };
     }
     /* صح — التقدّم +1 وتسجيل اليوم، وسؤال التحدي بيعد حل النهاردة
        في سلسلة الإكس بي برضه (نفس قاعدة باقي المسارات) */
     var newPos = pos + 1;
+    /* (و147) النقاط: أول محاولة صح = 20 نقطة، تاني محاولة صح = 10 نقاط */
+    var gained = attemptNo === 1 ? XP_CHALLENGE_FIRST_TRY_POINTS : XP_CHALLENGE_SECOND_TRY_POINTS;
     await safeWrite(function() {
       return db.$executeRawUnsafe(
-        "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, updatedAt) VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
-        sid, newPos, today
+        "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, lastAwarded, lastAwardedDay, updatedAt) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+        sid, newPos, today, gained, today
       );
     });
     try {
@@ -393,9 +464,8 @@ export async function answerChallengeQuestion(studentId, day, choice) {
     var completed = newPos > XP_CHALLENGE_TOTAL_DAYS;
     /* (و139) نقاط فورية — الحل الصح بياخد نقاط على طول في رصيد الـ XP
        نفسه (نفس رصيد المراهنات) — القديم محفوظ والجديد بيزيد فوقه */
-    var gained = XP_CHALLENGE_POINTS_PER_DAY;
     try {
-      await awardXp(sid, "xp_challenge", gained, "تحدي XP اليومي — سؤال " + pos + " من 15");
+      await awardXp(sid, "xp_challenge", gained, "تحدي XP اليومي — سؤال " + pos + " من 15 (المحاولة " + attemptNo + ")");
     } catch (eG) { }
     if (completed) {
       gained += XP_CHALLENGE_COMPLETION_BONUS;
@@ -410,6 +480,7 @@ export async function answerChallengeQuestion(studentId, day, choice) {
     return {
       ok: true,
       correct: true,
+      attemptNo: attemptNo,
       solvedDay: pos,
       nextPos: Math.min(newPos, XP_CHALLENGE_TOTAL_DAYS),
       streak: Math.max(1, (await getXpState(sid)).streak || 1),

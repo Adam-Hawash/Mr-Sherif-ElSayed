@@ -93,7 +93,9 @@ export async function POST(request) {
     }
     var res = await answerChallengeQuestion(String(st.id), day, choice);
     if (!res.ok) {
-      return NextResponse.json(res, { status: res.error && res.error.indexOf("حلّيت") !== -1 ? 409 : 200, headers: { "Cache-Control": "no-store" } });
+      /* (و147) 409 للمحلول قبل كده أو اللي خلص محاولتي النهاردة */
+      var conflict = res.solvedToday || res.exhausted || (res.error && (res.error.indexOf("حلّيت") !== -1 || res.error.indexOf("محاولتي") !== -1));
+      return NextResponse.json(res, { status: conflict ? 409 : 200, headers: { "Cache-Control": "no-store" } });
     }
     return NextResponse.json(res, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {

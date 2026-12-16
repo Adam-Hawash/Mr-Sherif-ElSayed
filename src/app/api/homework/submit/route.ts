@@ -764,6 +764,21 @@ export async function POST(request) {
         }
       }
     });
+    /* (و147) نتيجة التوقع فورًا مع رد التسليم — للواجب اللي من غير مقالي
+       الدرجة نهائية هنا فبنحسب التوقع دلوقتي ونبعت النتيجة مع الرد
+       عشان الطالب يشوف «مبروك كسبت 3 نقاط» أو «اتخصم منك 5 نقاط» حالاً.
+       (الواجبات المقالية بتتسوي في الخلفية بعد التصحيح النهائي — فوق) */
+    if (!hasWriting && inserted) {
+      try {
+        var gfySync = await import("@/lib/gamify");
+        var settleSync = await gfySync.settleBets(studentId);
+        if (settleSync && settleSync.settled && settleSync.settled.length) {
+          responsePayload.betResult = settleSync.settled[0];
+        }
+      } catch (eSettleSync) {
+        console.error("[hw-submit] bet settle sync error (ignored):", eSettleSync);
+      }
+    }
     return NextResponse.json(responsePayload);
   } catch (error) {
     console.error("Homework submit error:", error);

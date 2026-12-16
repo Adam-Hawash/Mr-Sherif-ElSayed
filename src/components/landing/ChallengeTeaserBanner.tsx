@@ -152,7 +152,7 @@ export function ChallengeTeaserBanner() {
           <ul className="mt-4 space-y-2 text-[13px] font-bold leading-relaxed text-zinc-300">
             <li className="flex items-start gap-2">
               <Gem className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-              One question every day — correct answer = <span className="font-black text-amber-300">+10 XP points {"\u{1F48E}"}</span>
+              One question every day — <span className="font-black text-amber-300">1st try +20 XP 💎 · 2nd try +10 XP 💎</span> — only 2 attempts!
             </li>
             <li className="flex items-start gap-2">
               <Trophy className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />

@@ -19,10 +19,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useGamifyState } from "./useGamifyState";
@@ -399,7 +397,6 @@ function BetSection({ studentId, grade, onChanged }) {
   const [available, setAvailable] = useState([]);
   const [xp, setXp] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [stakes, setStakes] = useState({});
   const [preds, setPreds] = useState({});
   const [placing, setPlacing] = useState(null);
   const load = useCallback(async function() {
@@ -424,7 +421,8 @@ function BetSection({ studentId, grade, onChanged }) {
     };
   }, [studentId, load]);
   async function placeBet(exam) {
-    const stake = safeStake(stakes[exam.id], xp);
+    /* (و147) المشاركة ثابتة 5 XP بطلب المستر — حقق التوقع = كسبت 3 نقاط / ما حققش = اتخصم 5 نقاط */
+    const stake = 5;
     const predRaw = preds[exam.id];
     if (predRaw == null) {
       toast.error("\u0627\u062E\u062A\u0627\u0631 \u062A\u0648\u0642\u0639\u0643 \u0627\u0644\u0623\u0648\u0644 \u2014 \u062A\u0648\u0642\u0639 \u0639\u062F\u062F \u0625\u062C\u0627\u0628\u0627\u062A\u0643 \u0627\u0644\u0635\u062D\u064A\u062D\u0629 \u{1F3AF}");
@@ -447,9 +445,9 @@ function BetSection({ studentId, grade, onChanged }) {
           window.dispatchEvent(new CustomEvent("mg:open-homework", { detail: { homeworkId: String(exam.id) } }));
         } catch (eOpen) {
         }
-        toast.success("\u062B\u0628\u0651\u062A \u062A\u0648\u0642\u0639\u0643 " + stake + " XP \u2014 \u0648\u0641\u062A\u062D\u0646\u0627\u0644\u0643 \u0627\u0644\u0648\u0627\u062C\u0628 \u0623\u0645\u0627\u0645\u0643 \u062D\u0627\u0644\u064B\u0627\u060C \u062D\u0644\u0647 \u0648\u062A\u0643\u0633\u0628 \u0636\u0627\u0639\u0641 \u0646\u0642\u0627\u0637\u0643! \u{1F340}");
+        toast.success("ثبّت توقعك 5 XP — وفتحنالك الواجب أمامك حالاً، حلّه وحقّق توقعك تكسب 3 نقاط! 🍀");
       } else {
-        toast.success("\u062B\u0628\u0651\u062A \u062A\u0648\u0642\u0639\u0643 " + stake + " XP \u0639\u0644\u0649 \xAB" + exam.title + "\xBB \u2014 \u0628\u0627\u0644\u062A\u0648\u0641\u064A\u0642! \u{1F340}");
+        toast.success("ثبّت توقعك 5 XP على «" + exam.title + "» — لو حققته تكسب 3 نقاط 🍀");
       }
       load();
       onChanged();
@@ -475,7 +473,7 @@ function BetSection({ studentId, grade, onChanged }) {
     /* قواعد تحدي التوقع — (وN9) كل الواجبات ما حلهاش بتظهر هنا */
   }
         <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-200/90">
-          كل واجباتك وامتحاناتك اللي ما حلهاش متاحة للتوقع 📚📝 — توقع تام = ضعف النقاط ×2 • فارق سؤال واحد = رجوع نقاطك • توقع بعيد = نقاط المشاركة بتحرق 🔥
+          كل واجباتك وامتحاناتك اللي ما حلهاش متاحة للتوقع 📚📝 — دوس رهان يفتحلك الواجب على طول — حققت شرط توقعك = مبروك كسبت 3 نقاط 🎉 • ما حققتش = نقاطك زي ما هي بس اتخصم منك 5 نقاط 💔
         </div>
 
         {
@@ -508,9 +506,7 @@ function BetSection({ studentId, grade, onChanged }) {
         ex={ex}
         xp={xp}
         placing={placing}
-        stakes={stakes}
         preds={preds}
-        setStakes={setStakes}
         setPreds={setPreds}
         placeBet={placeBet}
       />;
@@ -539,22 +535,12 @@ function BetSection({ studentId, grade, onChanged }) {
       </CardContent>
     </Card>;
 }
-function BetTargetCard({ ex, xp, placing, stakes, preds, setStakes, setPreds, placeBet }) {
+function BetTargetCard({ ex, xp, placing, preds, setPreds, placeBet }) {
+  /* (و147) المشاركة ثابتة 5 XP بطلب المستر — حقق التوقع = كسبت 3 نقاط، ما حققش = اتخصم 5 نقاط بس */
   const MIN_STAKE = 5;
-  const maxStake = Math.max(MIN_STAKE, Math.floor(Number(xp) || 0));
-  const stake = safeStake(stakes[ex.id], xp);
+  const stake = MIN_STAKE;
   const pred = preds[ex.id] == null ? "" : String(preds[ex.id]);
   const canBet = xp >= MIN_STAKE;
-  function setStake(raw) {
-    const v = Math.floor(Number(raw) || 0);
-    if (isNaN(v)) return;
-    setStakes(function(prev) {
-      return { ...prev, [ex.id]: Math.min(Math.max(MIN_STAKE, v), maxStake) };
-    });
-  }
-  const quick = [5, 10, 15, 20].filter(function(n) {
-    return n <= maxStake;
-  });
   return <div className="space-y-3 rounded-xl border border-zinc-700/70 bg-zinc-900/60 p-3">
       <div className="min-w-0">
         <div className="truncate text-sm font-bold text-zinc-100">{ex.type === "homework" ? "\u{1F4DA} " : "\u{1F4DD} "}{ex.title}</div>
@@ -562,81 +548,11 @@ function BetTargetCard({ ex, xp, placing, stakes, preds, setStakes, setPreds, pl
       </div>
 
       {
-    /* قيمة المشاركة — إدخال يدوي حر + شرائح سريعة (وN12) */
+    /* (و147) المشاركة ثابتة 5 XP — حقق التوقع = كسبت 3 نقاط 🎉 / ما حققش = اتخصم 5 نقاط 💔 */
   }
-      <div>
-        <div className="mb-1.5 flex items-center justify-between text-xs text-zinc-300">
-          <span>قيمة المشاركة</span>
-          <span className="font-extrabold text-amber-300">{stake} XP</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Input
-    type="number"
-    inputMode="numeric"
-    min={MIN_STAKE}
-    max={maxStake}
-    step={1}
-    value={String(stake)}
-    onChange={function(e) {
-      setStake(Number(e.target.value));
-    }}
-    onBlur={function() {
-      setStake(stake);
-    }}
-    disabled={!canBet || placing === ex.id}
-    aria-label="حدد عدد النقاط اللي هتشارك بيها"
-    className="min-h-12 w-24 rounded-xl border-zinc-700 bg-zinc-800/60 text-center text-base font-black text-amber-300 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-  />
-          <div className="flex flex-1 flex-wrap gap-1.5">
-            {quick.map(function(n) {
-    return <button
-      key={n}
-      type="button"
-      onClick={function() {
-        setStake(n);
-      }}
-      disabled={!canBet || placing === ex.id}
-      className={cn(
-        "min-h-9 rounded-lg border px-2.5 text-[11px] font-extrabold transition-colors disabled:opacity-50",
-        stake === n ? "border-amber-400 bg-amber-500/25 text-amber-200" : "border-zinc-700 bg-zinc-800/60 text-zinc-300 hover:border-amber-500/50 hover:text-amber-300"
-      )}
-    >
-                  {n}
-                </button>;
-  })}
-            {maxStake >= MIN_STAKE && <button
-    type="button"
-    onClick={function() {
-      setStake(maxStake);
-    }}
-    disabled={!canBet || placing === ex.id}
-    className={cn(
-      "min-h-9 rounded-lg border px-2.5 text-[11px] font-extrabold transition-colors disabled:opacity-50",
-      stake === maxStake ? "border-amber-400 bg-amber-500/25 text-amber-200" : "border-zinc-700 bg-zinc-800/60 text-zinc-300 hover:border-amber-500/50 hover:text-amber-300"
-    )}
-  >
-                اللي معايا ({maxStake})
-              </button>}
-          </div>
-        </div>
-        <Slider
-    className="mt-2"
-    min={MIN_STAKE}
-    max={maxStake}
-    step={1}
-    value={[stake]}
-    onValueChange={function(v) {
-      const val = Array.isArray(v) ? Number(v[0]) : MIN_STAKE;
-      setStakes(function(prev) {
-        return { ...prev, [ex.id]: isNaN(val) ? MIN_STAKE : val };
-      });
-    }}
-    disabled={!canBet || placing === ex.id}
-  />
-        <div className="mt-1 flex justify-between text-[10px] text-zinc-500">
-          <span>{MIN_STAKE} XP</span>
-          <span>الأقصى — {maxStake} XP (نقاطك اللي معاك)</span>
-        </div>
+      <div className="flex items-center justify-between rounded-xl border border-zinc-700/70 bg-zinc-800/40 px-3 py-2.5 text-xs text-zinc-300">
+        <span>المشاركة</span>
+        <span className="font-extrabold text-amber-300">5 XP ثابتة</span>
       </div>
 
       {
@@ -675,16 +591,10 @@ function BetTargetCard({ ex, xp, placing, stakes, preds, setStakes, setPreds, pl
       {!canBet && <p className="text-[11px] text-orange-300">محتاج {MIN_STAKE} XP على الأقل عشان تشارك في التحدي — حل سؤال النهاردة الأول ⚡</p>}
     </div>;
 }
-function safeStake(raw, xp) {
-  const MIN_STAKE = 5;
-  const maxStake = Math.max(MIN_STAKE, Math.floor(Number(xp) || 0));
-  const base = Math.floor(Number(raw) || MIN_STAKE);
-  return Math.min(Math.max(MIN_STAKE, base), maxStake);
-}
 function BetStatusChip({ b }) {
-  if (b.status === "won") return <Badge className="shrink-0 border-emerald-500/50 bg-emerald-500/15 text-emerald-300">كسب {b.payout} XP ✅</Badge>;
-  if (b.status === "lost") return <Badge className="shrink-0 border-red-500/50 bg-red-500/15 text-red-300">التوقع اتلقى بعيد 🔥</Badge>;
-  if (b.status === "push") return <Badge className="shrink-0 border-zinc-500/50 bg-zinc-500/15 text-zinc-300">رجعت نقاطك ↩️</Badge>;
+  /* (و147) القواعد الجديدة: كسبت 3 نقاط / اتخصم 5 نقاط */
+  if (b.status === "won") return <Badge className="shrink-0 border-emerald-500/50 bg-emerald-500/15 text-emerald-300">مبروك كسبت 3 نقاط ✅</Badge>;
+  if (b.status === "lost") return <Badge className="shrink-0 border-red-500/50 bg-red-500/15 text-red-300">اتخصم منك 5 نقاط 💔</Badge>;
   return <Badge className="shrink-0 border-amber-500/50 bg-amber-500/15 text-amber-300">
       <Clock className="h-3 w-3" />
       شغال

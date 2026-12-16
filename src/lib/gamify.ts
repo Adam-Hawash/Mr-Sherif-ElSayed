@@ -1129,11 +1129,18 @@ export async function openMysteryBox(studentId, grade) {
   }
   return { ok: true, reward: { type: picked.type, value: picked.value, label: picked.label, rarity: picked.rarity } };
 }
+/* (و147) قواعد الرهانات الجديدة بالحرف بطلب المستر:
+   «حقق شرط التوقع يقول لي مبروك كسبت ٣ نقاط — حقق غير الشرط
+   يقول لي نقاطك زي ما هي اتخصم منها خمس نقاط بس» —
+   المشاركة ثابتة 5 XP (هي اللي بتتخصم لو ما حققش)،
+   والفايدة الثابتة +3 نقاط لو حقق التوقع بالظبط. */
+export var BET_FIXED_STAKE = 5;
+export var BET_WIN_POINTS = 3;
 export async function placeBet(opts) {
   await ensureGamifyTables();
   await ensureXpBetShape();
   var profile = await getOrCreateProfile(opts.studentId, opts.grade);
-  var stake = Math.floor(Number(opts.stake) || 0);
+  var stake = BET_FIXED_STAKE;
   var prediction = Math.floor(Number(opts.prediction) || 0);
   var targetType = String(opts.targetType || "exam") === "homework" ? "homework" : "exam";
   if (stake < 5) return { ok: false, error: "\u0623\u0642\u0644 \u0645\u0634\u0627\u0631\u0643\u0629 5 XP" };
@@ -1198,7 +1205,16 @@ export async function placeBet(opts) {
   );
   return { ok: true, totalQuestions: totalQ };
 }
+/* (و147) تسوية التوقعات بالقواعد الجديدة بالحرف بطلب المستر:
+   «حقق شرط التوقع اللي انا جبت مثلا كلهم صح وجبت فعلا كده
+   يقول لي مبروك كسبت تلات نقاط — حقق غير الشرط يقول لي
+   نقاطك زي ما هي اتخصم منها خمس نقاط بس»:
+   - حقق التوقع بالظبط = رجعت المشاركة (5 XP) + فايدة 3 نقاط
+     صافية فوق رصيده قبل التوقع → «مبروك كسبت 3 نقاط».
+   - ما حققش = المشاركة 5 XP بتتحرق → «اتخصم منك 5 نقاط بس».
+   - مفيش تاني قاعدة «فارق سؤال واحد» — حقق أو ما حققش. */
 export async function settleBets(studentId) {
+  var settled = [];
   try {
     var pending = await db.$queryRawUnsafe("SELECT * FROM XpBet WHERE studentId = ? AND status = 'locked'", studentId) || [];
     for (var i = 0; i < pending.length; i++) {
@@ -1218,14 +1234,13 @@ export async function settleBets(studentId) {
       var maxScore = Number(res[0].maxScore) || 100;
       var totalQ = Number(bet.totalQuestions) || 10;
       var actual = Math.round(score / maxScore * totalQ);
+      var stake = Number(bet.stake) || BET_FIXED_STAKE;
       var payout = 0;
       var status = "lost";
       if (actual === Number(bet.prediction)) {
-        payout = Number(bet.stake) * 2;
+        /* حقق التوقع: رجعت المشاركة + فايدة 3 نقاط صافية */
+        payout = stake + BET_WIN_POINTS;
         status = "won";
-      } else if (Math.abs(actual - Number(bet.prediction)) === 1) {
-        payout = Number(bet.stake);
-        status = "push";
       }
       if (payout > 0) await awardXp(studentId, "bet_settle", payout, "\u062D\u0633\u0645 \u0627\u0644\u062A\u0648\u0642\u0639 \u2014 " + String(bet.examTitle || "").slice(0, 60));
       await db.$executeRawUnsafe(
@@ -1236,15 +1251,33 @@ export async function settleBets(studentId) {
         String(bet.id)
       );
       var kind = betType === "homework" ? "\u0627\u0644\u0648\u0627\u062C\u0628" : "\u0627\u0644\u0627\u0645\u062A\u062D\u0627\u0646";
-      var msg = status === "won" ? "\u{1F3AF} \u062A\u0648\u0642\u0639\u0643 \u0645\u0638\u0628\u0648\u0637 \u0628\u0627\u0644\u062D\u0631\u0641 \u0641\u064A " + kind + " \xAB" + String(bet.examTitle || "").slice(0, 40) + "\xBB! \u0643\u0633\u0628\u062A " + payout + " XP (\u0636\u0639\u0641 \u0627\u0644\u0646\u0642\u0627\u0637)" : status === "push" ? "\u{1F605} \u0642\u0631\u0628\u062A \u062C\u062F\u064B\u0627 \u2014 \u0641\u0627\u0631\u0642 \u0633\u0624\u0627\u0644 \u0648\u0627\u062D\u062F \u0628\u0633 \u0641\u064A " + kind + ". \u0631\u062C\u0639\u062A\u0644\u0643 \u0646\u0642\u0627\u0637\u0643 \u0643\u0627\u0645\u0644\u0629 (" + payout + " XP)" : "\u{1F4B8} \u0627\u0644\u062A\u0648\u0642\u0639 \u0628\u0639\u064A\u062F \u0641\u064A " + kind + " \u2014 \u0646\u0642\u0627\u0637 \u0627\u0644\u0645\u0634\u0627\u0631\u0643\u0629 \u0627\u062A\u062D\u0631\u0642\u062A (" + Number(bet.stake) + " XP). \u062C\u0631\u0651\u0628 \u062A\u0627\u0646\u064A \u0648\u0631\u0643\u0651\u0632 \u0623\u062D\u0633\u0646!";
+      var winPoints = BET_WIN_POINTS;
+      var losePoints = stake;
+      var msg = status === "won"
+        ? "\u{1F389} \u0645\u0628\u0631\u0648\u0643! \u062D\u0642\u0642\u062A \u0634\u0631\u0637 \u062A\u0648\u0642\u0639\u0643 \u0641\u064A " + kind + " \xAB" + String(bet.examTitle || "").slice(0, 40) + "\xBB \u2014 \u0643\u0633\u0628\u062A " + winPoints + " \u0646\u0642\u0627\u0637!"
+        : "\u{1F494} \u0645\u0627 \u062D\u0642\u0642\u062A\u0634 \u0634\u0631\u0637 \u062A\u0648\u0642\u0639\u0643 \u0641\u064A " + kind + " \xAB" + String(bet.examTitle || "").slice(0, 40) + "\xBB \u2014 \u0627\u062A\u062E\u0635\u0645 \u0645\u0646\u0643 " + losePoints + " \u0646\u0642\u0627\u0637 \u0628\u0633.";
       try {
-        await notifyStudent(studentId, "gamify", status === "won" ? "\u{1F3C6} \u062A\u0648\u0642\u0639\u0643 \u0643\u0633\u0628!" : status === "push" ? "\u{1F91D} \u0642\u0631\u0628\u062A \u062C\u062F\u064B\u0627!" : "\u{1F494} \u0627\u0644\u062A\u0648\u0642\u0639 \u0645\u0638\u0628\u0637\u0634", msg);
+        await notifyStudent(studentId, "gamify", status === "won" ? "\u{1F389} \u0645\u0628\u0631\u0648\u0643 \u0643\u0633\u0628\u062A!" : "\u{1F494} \u0627\u062A\u062E\u0635\u0645\u062A \u0646\u0642\u0627\u0637\u0643", msg);
       } catch (e) {
       }
+      settled.push({
+        betId: String(bet.id),
+        targetType: betType,
+        title: String(bet.examTitle || ""),
+        status: status,
+        prediction: Number(bet.prediction) || 0,
+        actual: actual,
+        stake: stake,
+        winPoints: winPoints,
+        losePoints: losePoints,
+        delta: status === "won" ? winPoints : -losePoints,
+        message: msg
+      });
     }
   } catch (e) {
     console.error("[gamify] settleBets fail", e);
   }
+  return { settled: settled };
 }
 export async function dismissPopup(studentId, seriesId, day) {
   try {

@@ -1797,6 +1797,13 @@ function HomeworkTab({ homework, studentId, completedHwIds, onHwSubmitted }) {
       });
       var data = await res.json();
       if (res.ok || data.alreadySubmitted) {
+        /* (و147) نتيجة التوقع فورًا — «مبروك كسبت 3 نقاط» أو «اتخصم منك 5 نقاط بس» */
+        try {
+          var br = data && data.betResult;
+          if (br && br.status === "won") toast.success(String(br.message || "مبروك! حققت توقعك — كسبت 3 نقاط! 🎉"), { duration: 7000 });
+          else if (br && br.status === "lost") toast.error(String(br.message || "ما حققتش توقعك — اتخصم منك 5 نقاط 💔"), { duration: 7000 });
+        } catch (eBr) {
+        }
         toast.success("\u062A\u0645 \u062A\u0633\u0644\u064A\u0645 \u0648\u0627\u062C\u0628\u0643 \u062A\u0644\u0642\u0627\u0626\u064A \u2014 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0627\u0644\u0633\u0627\u0628\u0639\u0629");
         setHwAttemptInfo(function(prev) {
           return { ...prev, [hwId]: { attemptNo: Number(data.attemptNo || 7), attemptPenalty: Number(data.attemptPenalty || 0), autoSubmitted: Number(data.autoSubmitted || 1) } };
@@ -2987,6 +2994,13 @@ function HomeworkTab({ homework, studentId, completedHwIds, onHwSubmitted }) {
         });
         var data = await res.json();
         if (res.ok || data.alreadySubmitted) {
+          /* (و147) نتيجة التوقع فورًا — «مبروك كسبت 3 نقاط» أو «اتخصم منك 5 نقاط بس» */
+          try {
+            var br = data && data.betResult;
+            if (br && br.status === "won") toast.success(String(br.message || "مبروك! حققت توقعك — كسبت 3 نقاط! 🎉"), { duration: 7000 });
+            else if (br && br.status === "lost") toast.error(String(br.message || "ما حققتش توقعك — اتخصم منك 5 نقاط 💔"), { duration: 7000 });
+          } catch (eBr) {
+          }
           var hwAttNo = Number(data.attemptNo || 0);
           if (hwAttNo > 0) {
             setHwAttemptInfo(function(prev) {

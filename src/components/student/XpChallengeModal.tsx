@@ -132,8 +132,9 @@ export function XpChallengeModal({ studentName, onSettled }) {
         skipKeyRef.current = "xp_challenge_skip_" + String(phone) + "_" + String(data.today || "");
         /* (و145) أول ما الطالب يسجل دخول — الكارت الأسود يظهر له على طول
            بالحرف بطلب المستر: «أول ما حد يسجل دخول يظهر له على طول بتاع
-           سؤال اليوم، تمام لو حله خلاص» — ومن غير أي تأخير */
-        if (!data.solvedToday && !data.completed) {
+           سؤال اليوم، تمام لو حله خلاص» — ومن غير أي تأخير
+           (و147) لو خلص المحاولتين من غير صح مفيش فتح تلقائي */
+        if (!data.solvedToday && !data.completed && !data.exhausted) {
           if (typeof window !== "undefined" && !window.sessionStorage.getItem(skipKeyRef.current)) {
             setOpen(true);
           }
@@ -211,7 +212,7 @@ export function XpChallengeModal({ studentName, onSettled }) {
       var d = await r.json();
       if (d && d.ok && d.correct) {
         answeredHereRef.current = true;
-        toast.success(String(d.message || "Correct! +10 points"));
+        toast.success(String(d.message || "Correct! +" + (Number(d.attemptNo) === 1 ? 20 : 10) + " points \u{1F48E}"));
         try {
           window.dispatchEvent(new Event("mg-xp-bump"));
         } catch (eE) {
@@ -219,10 +220,20 @@ export function XpChallengeModal({ studentName, onSettled }) {
         await load();
       } else if (d && d.ok && !d.correct) {
         setWrong(choice);
-        setTimeout(function() {
-          setWrong(-1);
-          setPicked(-1);
-        }, 900);
+        /* (و147) المحاولتين — أول غلط: فاضل محاولة، تاني غلط: خلاص النهاردة */
+        toast.error(String(d.message || (Number(d.attemptNo) >= 2 ? "Both tries used — come back tomorrow!" : "Wrong — 1 try left!")));
+        if (d.exhausted) {
+          setTimeout(function() {
+            setWrong(-1);
+            setPicked(-1);
+            load();
+          }, 900);
+        } else {
+          setTimeout(function() {
+            setWrong(-1);
+            setPicked(-1);
+          }, 900);
+        }
       } else {
         toast.error(String((d || {}).error || "Something went wrong"));
         setPicked(-1);
@@ -242,6 +253,12 @@ export function XpChallengeModal({ studentName, onSettled }) {
   var pos = Number(state.pos || 1);
   var solvedToday = !!state.solvedToday;
   var completed = !!state.completed;
+  /* (و147) المحاولتين */
+  var exhausted = !!state.exhausted;
+  var attemptsUsed = Number(state.attemptsUsed) || 0;
+  var maxAttempts = Number(state.maxAttempts) || 2;
+  var pointsIfCorrect = Number(state.pointsIfCorrect) || (attemptsUsed === 0 ? 20 : 10);
+  var awardedToday = Number(state.awardedToday) || 0;
   var solvedCount = Math.max(0, pos - 1);
   var todayNo = solvedToday ? Math.min(total, pos - 1) : pos;
   var xp = Number(state.xp) || 0;
@@ -251,8 +268,9 @@ export function XpChallengeModal({ studentName, onSettled }) {
   var prizeAr = String(state.prize || "200 جنيه");
 
   return <>
-    {/* الكرة العائمة — لو الطالب قفل الكارت من غير حل (مستحيل ينسى — درس فيفا) */}
-    {!solvedToday && !completed && !open && <button
+    {/* الكرة العائمة — لو الطالب قفل الكارت من غير حل (مستحيل ينسى — درس فيفا)
+        (و147) بتختفي كمان لو خلص المحاولتين بتاع النهاردة */}
+    {!solvedToday && !completed && !exhausted && !open && <button
       onClick={function() { setOpen(true); }}
       className="fixed bottom-[calc(3.75rem+env(safe-area-inset-bottom))] left-4 z-[70] flex min-h-[44px] items-center gap-2 rounded-full border-2 border-amber-500/60 bg-gradient-to-l from-amber-500 to-orange-500 px-4 py-2 text-sm font-extrabold text-zinc-950 shadow-[0_4px_20px_rgba(245,158,11,0.45)] transition-transform hover:scale-105 active:scale-95"
       aria-label="Open the Daily XP Challenge"
@@ -357,7 +375,7 @@ export function XpChallengeModal({ studentName, onSettled }) {
                 <motion.span className="text-5xl" animate={{ scale: [1, 1.2, 1] }} transition={{ repeat: 3, duration: 0.9 }}>
                   {"\u2705"}
                 </motion.span>
-                <p className="text-lg font-black text-emerald-300">Solved today! +10 points {"\u{1F48E}"}</p>
+                <p className="text-lg font-black text-emerald-300">Solved today! +{awardedToday > 0 ? awardedToday : "\u2026"} points {"\u{1F48E}"}</p>
                 <p className="text-[11px] font-bold text-zinc-400">
                   Question {todayNo} of {total} — Your points: {xp} {"\u{1F48E}"}
                 </p>
@@ -375,18 +393,48 @@ export function XpChallengeModal({ studentName, onSettled }) {
                 Awesome — see you tomorrow! 🔥
               </button>
             </motion.div>
+          ) : exhausted ? (
+            /* (و147) خلص المحاولتين من غير صح — خلاص النهاردة، بكره سؤال جديد */
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="space-y-3">
+              <div className="flex flex-col items-center gap-2 rounded-2xl border border-orange-500/40 bg-orange-500/10 px-4 py-5 text-center">
+                <motion.span className="text-4xl" animate={{ rotate: [0, 8, -8, 0] }} transition={{ repeat: 3, duration: 1 }}>
+                  {"\u23F3"}
+                </motion.span>
+                <p className="text-lg font-black text-orange-200">Both tries used for today!</p>
+                <p className="text-[11px] font-bold text-zinc-400">
+                  1st try = +20 {"\u{1F48E}"} · 2nd try = +10 {"\u{1F48E}"} — come back tomorrow for a fresh question!
+                </p>
+              </div>
+              <div className="flex items-center justify-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
+                <Timer className="h-4 w-4 text-amber-300" />
+                <p className="text-xs font-extrabold text-amber-200">
+                  Next question (Day {Math.min(total, pos)}) in <span className="font-black tabular-nums text-amber-300">{fmtCountdown(secondsLeft)}</span>
+                </p>
+              </div>
+              <button
+                onClick={close}
+                className="min-h-12 w-full rounded-2xl bg-gradient-to-l from-amber-500 to-orange-500 text-base font-black text-zinc-950 hover:from-amber-400 hover:to-orange-400"
+              >
+                Got it — see you tomorrow! 🔥
+              </button>
+            </motion.div>
           ) : q ? (
             /* سؤال النهاردة — إنجليزي LTR زي الكارت القديم */
             <div className="space-y-3">
               <p className="rounded-xl border border-zinc-700/70 bg-zinc-800/60 px-3 py-2 text-center text-[10px] font-bold leading-relaxed text-zinc-300">
-                Correct = <b className="text-amber-300">+10 points {"\u{1F48E}"}</b> • Wrong = try again (doesn't count) • One question per day!
+                1st try correct = <b className="text-amber-300">+20 points {"\u{1F48E}"}</b> • 2nd try correct = <b className="text-amber-300">+10 points {"\u{1F48E}"}</b> • Only 2 attempts per day!
               </p>
               <div className="rounded-2xl border border-amber-500/25 bg-zinc-900/80 p-4">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-extrabold text-amber-300">
                     {q.level || ("Day " + q.day)}
                   </span>
-                  <span className="text-[10px] font-bold text-zinc-500">Question {q.day} of {total}</span>
+                  <span className="flex items-center gap-1.5 text-[10px] font-bold text-zinc-500">
+                    <span className="rounded-full border border-orange-500/40 bg-orange-500/15 px-2 py-0.5 font-extrabold text-orange-200">
+                      Attempt {Math.min(attemptsUsed + 1, maxAttempts)} of {maxAttempts} = +{pointsIfCorrect} {"\u{1F48E}"}
+                    </span>
+                    Question {q.day} of {total}
+                  </span>
                 </div>
                 <p dir="ltr" className="text-left text-lg font-extrabold leading-relaxed text-white sm:text-xl"><FractionText text={q.question} /></p>
               </div>

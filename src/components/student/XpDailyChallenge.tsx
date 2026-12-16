@@ -162,7 +162,7 @@ export function XpDailyChallenge() {
       });
       var d = await r.json();
       if (d && d.ok && d.correct) {
-        toast.success(String(d.message || "Correct! +10 points"));
+        toast.success(String(d.message || "Correct! +" + (Number(d.attemptNo) === 1 ? 20 : 10) + " points \u{1F48E}"));
         setPicked(-1);
         /* النقاط اتزودت فورًا — حدّث البانر والرصيد على طول (و139) */
         try {
@@ -172,11 +172,20 @@ export function XpDailyChallenge() {
         await load();
       } else if (d && d.ok && !d.correct) {
         setWrong(choice);
-        toast.error("Wrong answer — try again, you still have today!");
-        setTimeout(function() {
-          setWrong(-1);
-          setPicked(-1);
-        }, 900);
+        /* (و147) المحاولتين — أول غلط فاضل محاولة، تاني غلط خلاص النهاردة */
+        toast.error(String(d.message || (Number(d.attemptNo) >= 2 ? "Both tries used — come back tomorrow!" : "Wrong — 1 try left!")));
+        if (d.exhausted) {
+          setTimeout(function() {
+            setWrong(-1);
+            setPicked(-1);
+            load();
+          }, 900);
+        } else {
+          setTimeout(function() {
+            setWrong(-1);
+            setPicked(-1);
+          }, 900);
+        }
       } else {
         toast.error(String((d || {}).error || "Something went wrong"));
         setPicked(-1);
@@ -196,6 +205,12 @@ export function XpDailyChallenge() {
   var pos = Number(st.pos || 1);
   var solvedToday = !!st.solvedToday;
   var completed = !!st.completed;
+  /* (و147) المحاولتين — أول صح = 20 نقطة، تاني صح = 10 نقاط */
+  var exhausted = !!st.exhausted;
+  var attemptsUsed = Number(st.attemptsUsed) || 0;
+  var maxAttempts = Number(st.maxAttempts) || 2;
+  var pointsIfCorrect = Number(st.pointsIfCorrect) || (attemptsUsed === 0 ? 20 : 10);
+  var awardedToday = Number(st.awardedToday) || 0;
   /* (و139) المحلول فعلًا = pos - 1 — حليت سؤال واحد = ماست واحدة */
   var solvedCount = Math.max(0, Math.min(total, solvedToday ? pos - 1 : pos - 1));
   var todayNo = solvedToday ? Math.min(total, pos - 1) : pos;
@@ -275,8 +290,23 @@ export function XpDailyChallenge() {
         <div className="flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5" dir="ltr">
           <CheckCircle2 className="h-4.5 w-4.5 mt-0.5 shrink-0 text-emerald-400" />
           <p className="text-xs font-bold leading-relaxed text-emerald-300">
-            Solved today (Question {todayNo} of {total}) ✓ {"\u{1F48E}"} +10 points added instantly to your balance.
+            Solved today (Question {todayNo} of {total}) ✓ {"\u{1F48E}"} +{awardedToday > 0 ? awardedToday : "\u2026"} points added instantly to your balance.
             Come back tomorrow for Question {Math.min(total, pos)}!
+          </p>
+        </div>
+        <div className="flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5" dir="ltr">
+          <Timer className="h-4 w-4 text-amber-300" />
+          <p className="text-xs font-extrabold text-amber-200">
+            Next question in <span className="font-black tabular-nums text-amber-300">{fmtCountdown(secondsLeft)}</span>
+          </p>
+        </div>
+      </div>
+      : exhausted ? <div className="space-y-2">
+        {/* (و147) خلص المحاولتين من غير صح — خلاص النهاردة */}
+        <div className="flex items-start gap-2 rounded-xl border border-orange-500/40 bg-orange-500/10 px-3 py-2.5" dir="ltr">
+          <Timer className="h-4.5 w-4.5 mt-0.5 shrink-0 text-orange-400" />
+          <p className="text-xs font-bold leading-relaxed text-orange-200">
+            Both tries used for today! 1st try = +20 {"\u{1F48E}"} · 2nd try = +10 {"\u{1F48E}"} — come back tomorrow for a fresh question (Day {Math.min(total, pos)}).
           </p>
         </div>
         <div className="flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5" dir="ltr">
@@ -291,7 +321,12 @@ export function XpDailyChallenge() {
           <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-extrabold text-amber-300">
             {q.level || ("Day " + q.day)}
           </span>
-          <span className="text-[10px] font-bold text-zinc-500">Correct = +10 points {"\u{1F48E}"} — wrong doesn't count, try again!</span>
+          <span className="flex items-center gap-1.5 text-[10px] font-bold text-zinc-500">
+            <span className="rounded-full border border-orange-500/40 bg-orange-500/15 px-2 py-0.5 font-extrabold text-orange-200">
+              Attempt {Math.min(attemptsUsed + 1, maxAttempts)} of {maxAttempts} = +{pointsIfCorrect} {"\u{1F48E}"}
+            </span>
+            1st try = +20 {"\u{1F48E}"} · 2nd = +10 {"\u{1F48E}"}
+          </span>
         </div>
         <p dir="ltr" className="text-left text-base font-extrabold leading-relaxed text-white sm:text-lg"><FractionText text={q.question} /></p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
