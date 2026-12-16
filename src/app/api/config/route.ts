@@ -189,16 +189,16 @@ export async function PUT(request) {
       if (key === "error" || key === "defaults" || key === "grades_data" || key === "schedule_data" || key === "favicon_reset_v1") continue;
       let capturedKey = key;
       let capturedValue = String(value);
-      /* (و144) العمليات بتتعمل thunk عشان تتنفذ واحدة واحدة بالتتابع —
-         درس لايف: db.$transaction دفعة واحدة مع محوّل libsql بيرجّع نجاح
-         من غير ما ينفذ أي كتابة فعلًا — كل حفظات المحتوى كانت بتضيع بصمت
-         (سبب شكوى المستر «الكونتنت بيتمسح وحاجات مش بتنحفظ») */
+      /* (و144ب) درس لايف قاطع: upsert بفروع create مع محوّل libsql بيرجّع
+         نجاح من غير ما ينفذ INSERT فعلًا — التحديث على مفتاح موجود بيحفظ
+         والإنشاء الجديد بيضيع بصمت — فالكتابة كلها بقى SQL خام واحد
+         INSERT ... ON CONFLICT (نفس الأسلوب المجرّب في هيلات القاعدة) */
       upserts.push(function() {
-        return db.siteConfig.upsert({
-          where: { key: capturedKey },
-          update: { value: capturedValue, updatedAt: /* @__PURE__ */ new Date() },
-          create: { key: capturedKey, value: capturedValue }
-        });
+        return db.$executeRawUnsafe(
+          "INSERT INTO SiteConfig (key, value, \"updatedAt\") VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, \"updatedAt\" = CURRENT_TIMESTAMP",
+          capturedKey,
+          capturedValue
+        );
       });
     }
     if (upserts.length > 0) {

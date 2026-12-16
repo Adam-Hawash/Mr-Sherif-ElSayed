@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { db, safeWrite } from "@/lib/db";
 import { isAdmin } from "@/lib/video-guard-server";
 import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 const PUBLIC_KEYS = ["grades_data", "schedule_data", "video_sequence_lock", "wm_enabled", "wm_opacity", "wm_interval"];
@@ -38,12 +38,16 @@ export async function PUT(request) {
     if (!await isAdmin(adminId)) {
       return NextResponse.json({ error: "\u063A\u064A\u0631 \u0645\u0635\u0631\u062D" }, { status: 401 });
     }
-    const updated = await db.siteConfig.upsert({
-      where: { key },
-      update: { value, updatedAt: /* @__PURE__ */ new Date() },
-      create: { key, value }
+    /* (و144ب) نفس درس upsert اللي بيفشل صامت في الإنشاء — SQL خام موثوق */
+    await safeWrite(function() {
+      return db.$executeRawUnsafe(
+        "INSERT INTO SiteConfig (key, value, \"updatedAt\") VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, \"updatedAt\" = CURRENT_TIMESTAMP",
+        String(key),
+        String(value)
+      );
     });
-    return NextResponse.json(updated);
+    const updated = await db.siteConfig.findUnique({ where: { key } });
+    return NextResponse.json(updated || { key, value: String(value) });
   } catch (error) {
     return NextResponse.json({ error: "Failed to update config" }, { status: 500 });
   }
