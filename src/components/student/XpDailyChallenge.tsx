@@ -20,6 +20,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Trophy, CheckCircle2, XCircle, Loader2, Gift, Zap, Timer, Flame } from "lucide-react";
 import { toast } from "sonner";
 import { getMyPhone } from "@/lib/my-identity";
+import { FractionText } from "@/components/FractionText";
 
 var CHOICE_LETTERS = ["A", "B", "C", "D"];
 
@@ -200,8 +201,8 @@ export function XpDailyChallenge() {
   var todayNo = solvedToday ? Math.min(total, pos - 1) : pos;
   var xp = Number(st.xp) || 0;
   var streak = Number(st.streak) || 0;
-  /* (و140) الجايزة بالإنجليزي في الكارت الإنجليزي */
-  var prizeEn = String(st.prize || "200 جنيه").replace("جنيه", "EGP");
+  /* (و146) الجايزة بالعربي في الكارت الإنجليزي — بطلب المستر الحرفي */
+  var prizeAr = String(st.prize || "200 جنيه");
 
   /* اللي خلّص الـ15 — كسبان التحدي (ماست كاملة) */
   if (completed) {
@@ -216,9 +217,9 @@ export function XpDailyChallenge() {
           <p className="text-base font-black text-amber-200">
             {"\u{1F48E}"} You completed the Daily XP Challenge — 15/15! 🎉
           </p>
-          <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-amber-300/90">
+          <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-amber-300/90" dir="rtl">
             <Gift className="h-3.5 w-3.5" />
-            Prize: {prizeEn} cash from Mr. Sherif — you are a winner!
+            الجائزة: {prizeAr} كاش من مستر شريف 💰 — إنت كسبان!
           </p>
           <p className="mt-1 text-[11px] font-bold text-zinc-400">
             Your points: <span className="text-amber-300">{"\u{1F48E}"} {xp}</span>
@@ -247,8 +248,8 @@ export function XpDailyChallenge() {
         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-300">
           <Zap className="h-3 w-3" /> Your points: {xp} {"\u{1F48E}"}
         </span>
-        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-300">
-          <Gift className="h-3 w-3" /> Prize: {prizeEn}
+        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-300" dir="rtl">
+          <Gift className="h-3 w-3" /> الجائزة: {prizeAr} كاش
         </span>
       </div>
     </div>
@@ -292,7 +293,7 @@ export function XpDailyChallenge() {
           </span>
           <span className="text-[10px] font-bold text-zinc-500">Correct = +10 points {"\u{1F48E}"} — wrong doesn't count, try again!</span>
         </div>
-        <p dir="ltr" className="text-left text-base font-extrabold leading-relaxed text-white sm:text-lg">{q.question}</p>
+        <p dir="ltr" className="text-left text-base font-extrabold leading-relaxed text-white sm:text-lg"><FractionText text={q.question} /></p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {(q.options || []).map(function(opt, idx) {
             var cls =
@@ -314,7 +315,7 @@ export function XpDailyChallenge() {
               }>
                 {CHOICE_LETTERS[idx]}
               </span>
-              <span dir="ltr" className="min-w-0 flex-1 break-words text-sm font-bold">{opt}</span>
+              <span dir="ltr" className="min-w-0 flex-1 break-words text-sm font-bold"><FractionText text={opt} /></span>
               {busy && picked === idx ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : wrong === idx ? <XCircle className="h-4 w-4 shrink-0" /> : null}
             </button>;
           })}

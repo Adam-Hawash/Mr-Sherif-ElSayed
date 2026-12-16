@@ -19,6 +19,7 @@ import { Hand } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { getMyPhone } from "@/lib/my-identity";
+import { FractionText } from "@/components/FractionText";
 
 var CHOICE_LETTERS = ["A", "B", "C", "D"];
 
@@ -244,8 +245,10 @@ export function XpChallengeModal({ studentName, onSettled }) {
   var solvedCount = Math.max(0, pos - 1);
   var todayNo = solvedToday ? Math.min(total, pos - 1) : pos;
   var xp = Number(state.xp) || 0;
-  /* (و140) الجايزة بالإنجليزي في الكارت الإنجليزي */
-  var prizeEn = String(state.prize || "200 جنيه").replace("جنيه", "EGP");
+  /* (و146) الجايزة بالعربي — بالحرف بطلب المستر: «ال 200 جنيه دي اللي هي
+     حل واكسب 200 جنيه كاش كاتبها بالانجليزي انا عايزها بالعربي» —
+     وباقي الكارت كله بالإنجليزي زي ما هو */
+  var prizeAr = String(state.prize || "200 جنيه");
 
   return <>
     {/* الكرة العائمة — لو الطالب قفل الكارت من غير حل (مستحيل ينسى — درس فيفا) */}
@@ -322,11 +325,11 @@ export function XpChallengeModal({ studentName, onSettled }) {
             </div>
           </div>
 
-          {/* شريط الجايزة */}
-          <div className="mb-3 flex items-center gap-2 rounded-2xl border border-amber-400/40 bg-gradient-to-l from-amber-500/20 to-orange-500/10 px-3 py-2">
+          {/* شريط الجايزة — بالعربي (و146) */}
+          <div className="mb-3 flex items-center gap-2 rounded-2xl border border-amber-400/40 bg-gradient-to-l from-amber-500/20 to-orange-500/10 px-3 py-2" dir="rtl">
             <Gift className="h-5 w-5 shrink-0 text-amber-300" />
-            <p className="text-[11px] font-extrabold leading-snug text-amber-200">
-              Prize: <span className="animate-pulse text-base font-black text-amber-300">{prizeEn}</span> cash from Mr. Sherif — collect the most points to win!
+            <p className="text-[12px] font-extrabold leading-snug text-amber-200">
+              الجائزة: <span className="animate-pulse text-base font-black text-amber-300">{prizeAr} كاش</span> من مستر شريف 💰 — اللي يجمع أكبر عدد نقاط يكسبها!
             </p>
           </div>
 
@@ -338,7 +341,7 @@ export function XpChallengeModal({ studentName, onSettled }) {
                   {"\u{1F48E}"}
                 </motion.span>
                 <p className="text-lg font-black text-amber-200">15/15 — You completed the Daily XP Challenge! 🎉</p>
-                <p className="text-[11px] font-bold text-zinc-400">Prize: {prizeEn} cash — Mr. Sherif will contact you!</p>
+                <p dir="rtl" className="text-[12px] font-extrabold text-amber-300">الجائزة: {prizeAr} كاش من مستر شريف 💰 — مستر شريف هيكلمك!</p>
               </div>
               <button
                 onClick={close}
@@ -385,7 +388,7 @@ export function XpChallengeModal({ studentName, onSettled }) {
                   </span>
                   <span className="text-[10px] font-bold text-zinc-500">Question {q.day} of {total}</span>
                 </div>
-                <p dir="ltr" className="text-left text-lg font-extrabold leading-relaxed text-white sm:text-xl">{q.question}</p>
+                <p dir="ltr" className="text-left text-lg font-extrabold leading-relaxed text-white sm:text-xl"><FractionText text={q.question} /></p>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 {(q.options || []).map(function(opt, i) {
@@ -407,7 +410,7 @@ export function XpChallengeModal({ studentName, onSettled }) {
                     )}>
                       {CHOICE_LETTERS[i]}
                     </span>
-                    <span dir="ltr" className="min-w-0 flex-1 break-words text-left text-sm font-bold">{opt}</span>
+                    <span dir="ltr" className="min-w-0 flex-1 break-words text-left text-sm font-bold"><FractionText text={opt} /></span>
                     {busy && picked === i ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : isWrong ? <XCircle className="h-4 w-4 shrink-0" /> : null}
                   </button>;
                 })}
