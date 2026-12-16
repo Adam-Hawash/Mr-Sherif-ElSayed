@@ -1,9 +1,12 @@
 // @ts-nocheck
 "use client";
 /* ============================================================
-   (و140) الكارت الأسود الكبير — يفتح لوحده أول ما الطالب يخش
-   صفحة الطالب — بالحرف بطلب المستر:
+   (و140 + و145) الكارت الأسود الكبير — يفتح لوحده أول ما الطالب
+   يخش صفحة الطالب — بالحرف بطلب المستر:
    «أول ما الطالب بيسجل دخول بيجي له كارت أسود وكان كله بالانجليزي»
+   + (و145) «أول ما حد يسجل دخول يظهر له على طول بتاع سؤال اليوم،
+   تمام لو حله خلاص» — فبقى بيفتح فورًا من غير أي مهلة، ولما يحل
+   سؤال النهاردة خلاص مفيش مودال تاني في نفس اليوم.
    نفس المودال القديم: خلفية سودا + حدود ذهبية + كرة تقدم + شرائح
    أيام برموز الماس 💎 + سؤال إنجليزي + محاولة تانية للغلط + عدّاد
    للسؤال الجاي + كرة عائمة لو قفله من غير حل (درس فيفا).
@@ -126,12 +129,12 @@ export function XpChallengeModal({ studentName, onSettled }) {
           }, 0);
         } catch (eT) { }
         skipKeyRef.current = "xp_challenge_skip_" + String(phone) + "_" + String(data.today || "");
-        /* أول ما الطالب يخش — الكارت الأسود يفتح لوحده لو لسه ما حلّش */
+        /* (و145) أول ما الطالب يسجل دخول — الكارت الأسود يظهر له على طول
+           بالحرف بطلب المستر: «أول ما حد يسجل دخول يظهر له على طول بتاع
+           سؤال اليوم، تمام لو حله خلاص» — ومن غير أي تأخير */
         if (!data.solvedToday && !data.completed) {
           if (typeof window !== "undefined" && !window.sessionStorage.getItem(skipKeyRef.current)) {
-            setTimeout(function() {
-              setOpen(true);
-            }, 1500);
+            setOpen(true);
           }
         } else {
           fireSettled();
@@ -144,9 +147,9 @@ export function XpChallengeModal({ studentName, onSettled }) {
   }, [fireSettled]);
 
   useEffect(function() {
-    var kick = setTimeout(async function() {
-      await load();
-    }, 1200);
+    /* (و145) فورًا — من غير مهلة 1200ms: الكارت الأسود أول ما صفحة
+       الطالب تفتح يظهر على طول (طلب المستر الحرفي) */
+    load();
     var onOpen = function() {
       setOpen(true);
     };
@@ -160,7 +163,6 @@ export function XpChallengeModal({ studentName, onSettled }) {
     } catch (e) {
     }
     return function() {
-      clearTimeout(kick);
       try {
         window.removeEventListener("xp-challenge-open", onOpen);
         window.removeEventListener("xp-challenge-refresh", onRefresh);
