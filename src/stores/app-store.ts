@@ -1,5 +1,10 @@
 import { create } from "zustand";
+/* (و140) طلب المستر: «أنا كل ما آجي أضيف فيديو الصفوف أنت جايب لي من أول
+   سادسة لحد أولى ثانوي — يعني رابعة وخامسة مش موجودين — صلح الحاجة» —
+   رابع وخامس ابتدائي بقوا في كل قوائم الصفوف بالمنصة */
 export const GRADES = [
+  "\u0627\u0644\u0635\u0641 \u0627\u0644\u0631\u0627\u0628\u0639 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A",
+  "\u0627\u0644\u0635\u0641 \u0627\u0644\u062E\u0627\u0645\u0633 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A",
   "\u0627\u0644\u0635\u0641 \u0627\u0644\u0633\u0627\u062F\u0633 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A",
   "\u0623\u0648\u0644\u0649 \u0625\u0639\u062F\u0627\u062F\u064A",
   "\u062A\u0627\u0646\u064A\u0629 \u0625\u0639\u062F\u0627\u062F\u064A",
@@ -7,6 +12,8 @@ export const GRADES = [
   "\u0623\u0648\u0644\u0649 \u0628\u0643\u0627\u0644\u0648\u0631\u064A\u0627"
 ];
 export const GRADE_SHORT_NAMES = {
+  "\u0627\u0644\u0635\u0641 \u0627\u0644\u0631\u0627\u0628\u0639 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A": "G4",
+  "\u0627\u0644\u0635\u0641 \u0627\u0644\u062E\u0627\u0645\u0633 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A": "G5",
   "\u0627\u0644\u0635\u0641 \u0627\u0644\u0633\u0627\u062F\u0633 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A": "G6",
   "\u0623\u0648\u0644\u0649 \u0625\u0639\u062F\u0627\u062F\u064A": "1",
   "\u062A\u0627\u0646\u064A\u0629 \u0625\u0639\u062F\u0627\u062F\u064A": "2",
@@ -14,6 +21,8 @@ export const GRADE_SHORT_NAMES = {
   "\u0623\u0648\u0644\u0649 \u0628\u0643\u0627\u0644\u0648\u0631\u064A\u0627": "1B"
 };
 export const GRADES_EN = [
+  { ar: "\u0627\u0644\u0635\u0641 \u0627\u0644\u0631\u0627\u0628\u0639 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A", en: "Grade 4", icon: "G4" },
+  { ar: "\u0627\u0644\u0635\u0641 \u0627\u0644\u062E\u0627\u0645\u0633 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A", en: "Grade 5", icon: "G5" },
   { ar: "\u0627\u0644\u0635\u0641 \u0627\u0644\u0633\u0627\u062F\u0633 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A", en: "Grade 6", icon: "G6" },
   { ar: "\u0623\u0648\u0644\u0649 \u0625\u0639\u062F\u0627\u062F\u064A", en: "Prep 1", icon: "1" },
   { ar: "\u062A\u0627\u0646\u064A\u0629 \u0625\u0639\u062F\u0627\u062F\u064A", en: "Prep 2", icon: "2" },
@@ -21,11 +30,20 @@ export const GRADES_EN = [
   { ar: "\u0623\u0648\u0644\u0649 \u0628\u0643\u0627\u0644\u0648\u0631\u064A\u0627", en: "1 Bac", icon: "1B" }
 ];
 export const DEFAULT_GRADES = [
+  { ar: "\u0627\u0644\u0635\u0641 \u0627\u0644\u0631\u0627\u0628\u0639 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A", en: "Grade 4", emoji: "4\uFE0F\u20E3", short: "G4" },
+  { ar: "\u0627\u0644\u0635\u0641 \u0627\u0644\u062E\u0627\u0645\u0633 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A", en: "Grade 5", emoji: "5\uFE0F\u20E3", short: "G5" },
   { ar: "\u0627\u0644\u0635\u0641 \u0627\u0644\u0633\u0627\u062F\u0633 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A", en: "Grade 6", emoji: "6\uFE0F\u20E3", short: "G6" },
   { ar: "\u0623\u0648\u0644\u0649 \u0625\u0639\u062F\u0627\u062F\u064A", en: "Prep 1", emoji: "1\uFE0F\u20E3", short: "1" },
   { ar: "\u062A\u0627\u0646\u064A\u0629 \u0625\u0639\u062F\u0627\u062F\u064A", en: "Prep 2", emoji: "2\uFE0F\u20E3", short: "2" },
   { ar: "\u062A\u0627\u0644\u062A\u0629 \u0625\u0639\u062F\u0627\u062F\u064A", en: "Prep 3", emoji: "3\uFE0F\u20E3", short: "3" },
   { ar: "\u0623\u0648\u0644\u0649 \u0628\u0643\u0627\u0644\u0648\u0631\u064A\u0627", en: "1 Bac", emoji: "\u{1F171}\uFE0F", short: "1B" }
+];
+/* (و140) الصفوف الابتدائية المضمونة — حتى لو grades_data متسجل في
+   الداتابيز من قبل بدون رابع وخامس، الاتنين دول بيتدمجوا تلقائيًا
+   في الأول عشان يظهروا في كل حاجة: فيديوهات + واجبات + تسجيل + شاشات */
+var GUARANTEED_PRIMARY_GRADES = [
+  { ar: "\u0627\u0644\u0635\u0641 \u0627\u0644\u0631\u0627\u0628\u0639 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A", en: "Grade 4", emoji: "4\uFE0F\u20E3", short: "G4" },
+  { ar: "\u0627\u0644\u0635\u0641 \u0627\u0644\u062E\u0627\u0645\u0633 \u0627\u0644\u0627\u0628\u062A\u062F\u0627\u0626\u064A", en: "Grade 5", emoji: "5\uFE0F\u20E3", short: "G5" }
 ];
 export function gradesFromConfig(siteConfig) {
   try {
@@ -59,13 +77,38 @@ export function gradesFromConfig(siteConfig) {
             seen[ar] = true;
             clean.push({ ar, en: items[m].en, emoji: items[m].emoji, short: items[m].short });
           }
-          if (clean.length > 0) return clean;
+          if (clean.length > 0) return mergePrimaryGrades(clean);
         }
       }
     }
   } catch (e) {
   }
-  return DEFAULT_GRADES;
+  return mergePrimaryGrades(DEFAULT_GRADES);
+}
+/* (و140) دمج رابع وخامس ابتدائي — لو مش موجودين في أي قايمة صفوف
+   بيتدمجوا في الأول تلقائيًا — طلب المستر الحرفي: «رابعة وخامسة
+   مش موجودين — صلح الحاجة» */
+export function mergePrimaryGrades(list) {
+  try {
+    var out = [];
+    var seen = {};
+    for (var g = 0; g < GUARANTEED_PRIMARY_GRADES.length; g++) {
+      var pg = GUARANTEED_PRIMARY_GRADES[g];
+      seen[pg.ar] = false;
+    }
+    for (var i = 0; i < (list || []).length; i++) {
+      var item = list[i] || {};
+      if (seen.hasOwnProperty(item.ar)) seen[item.ar] = true;
+      out.push(item);
+    }
+    var head = [];
+    for (var k = GUARANTEED_PRIMARY_GRADES.length - 1; k >= 0; k--) {
+      if (!seen[GUARANTEED_PRIMARY_GRADES[k].ar]) head.unshift(GUARANTEED_PRIMARY_GRADES[k]);
+    }
+    return head.concat(out);
+  } catch (e2) {
+    return list || [];
+  }
 }
 export const useAppStore = create((set) => ({
   currentView: "landing",

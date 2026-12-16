@@ -1,26 +1,99 @@
 // @ts-nocheck
 "use client";
 /* ============================================================
-   (و138) كرت التحدي الجديد — بالحرف بطلب المستر:
-   «تغير الاسئلة تخليها 15 سؤال بنفس التدريج من الاسئله السهله
-   للصعبه، نبدا من يوم واحد — والجائزة 200 جنيه زي ما هي».
+   (و140) كارت التحدي الأسود — رجع بالحرف بطلب المستر:
+   «هو مش كان بيجي في كارت أسود وأول ما الطالب بيسجل دخول بيجي له
+   كارت أسود وكان كله بالانجليزي؟ أنت ليه غيرته؟ خليته كله بالعربي
+   والرموز مش رموز الماس اللي احنا متعودين عليها وشكله وحش.
+   أنا عاوز أول ما الطالب يخش صفحة الطالب يجي له الكارت الأسود ده
+   اللي احنا متعودين عليه اللي كنت عامله لي».
 
-   - سؤال واحد كل يوم (15 يوم) — الحل الصح بيكمل لليوم اللي بعده.
-   - الجواب الغلط ما بيحتسبش — يعيد تاني في نفس اليوم.
-   - اللي فوّت يوم حقيقي من غير حل بيرجع من يوم 1 (قاعدة السلسلة).
-   - اللي يخلّص الـ15 يوم بيظهر له إنه كسبان — الجائزة 200 جنيه.
-   المصدر: /api/xp/challenge — الهوية من رقم الطالب المسجل.
+   - نفس تصميم الكارت الأسود القديم: خلفية سودا (zinc-900 → black)
+     + حدود ذهبية + هالة ذهبية + كرة التقدم + شرائح الأيام.
+   - كله بالإنجليزي: Daily XP Challenge — Question X of 15.
+   - رموز الماس 💎: الأيام المحلولة بتبقى ماست بدل الشعلة، والنقاط
+     بقت 💎 بدل السهم.
+   - نفس محرك التحدي الجديد: /api/xp/challenge — 15 سؤال من السهل
+     للصعب، الغلط ما بيحتسبش، الصح +10 نقاط فورًا، الجائزة 200 جنيه.
    ============================================================ */
 import { useEffect, useState, useCallback } from "react";
-import { Trophy, CheckCircle2, XCircle, Loader2, Gift, Flame, Zap } from "lucide-react";
+import { Trophy, CheckCircle2, XCircle, Loader2, Gift, Zap, Timer, Flame } from "lucide-react";
 import { toast } from "sonner";
 import { getMyPhone } from "@/lib/my-identity";
+
+var CHOICE_LETTERS = ["A", "B", "C", "D"];
+
+function fmtCountdown(totalSec) {
+  var s = Math.max(0, Math.floor(totalSec));
+  var h = Math.floor(s / 3600);
+  var m = Math.floor((s % 3600) / 60);
+  var sec = s % 60;
+  var pad = function(n) { return (n < 10 ? "0" : "") + n; };
+  return pad(h) + ":" + pad(m) + ":" + pad(sec);
+}
+
+function DayRing({ day, days }) {
+  var r = 30;
+  var c = 2 * Math.PI * r;
+  var pct = Math.min(1, Math.max(0, day / days));
+  return <div className="relative h-[70px] w-[70px] shrink-0">
+    <svg viewBox="0 0 76 76" className="h-full w-full -rotate-90">
+      <circle cx="38" cy="38" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="7" />
+      <circle
+        cx="38" cy="38" r={r}
+        fill="none"
+        stroke="url(#xpChallengeRingGrad)"
+        strokeWidth="7"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - pct)}
+        className="transition-[stroke-dashoffset] duration-700"
+      />
+      <defs>
+        <linearGradient id="xpChallengeRingGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#fbbf24" />
+          <stop offset="100%" stopColor="#f97316" />
+        </linearGradient>
+      </defs>
+    </svg>
+    <div className="absolute inset-0 flex flex-col items-center justify-center">
+      <span className="text-lg font-black leading-none text-amber-300">{day}</span>
+      <span className="text-[9px] font-bold text-zinc-500">of {days}</span>
+    </div>
+  </div>;
+}
+
+/* شرائح الأيام — المحلول = ماست 💎 زي الكارت الأسود اللي احنا متعودين عليه */
+function DayChips({ solvedCount, days, solvedToday, todayNo }) {
+  return <div className="flex flex-wrap items-center gap-1">
+    {Array.from({ length: days }, function(_, i) {
+      var d = i + 1;
+      var done = d <= solvedCount;
+      var isToday = !solvedToday && d === todayNo;
+      return <span
+        key={d}
+        className={
+          "flex h-6 w-6 items-center justify-center rounded-lg border text-[10px] font-extrabold " +
+          (done
+            ? "border-amber-400/60 bg-amber-500/25 text-amber-200"
+            : isToday
+              ? "animate-pulse border-orange-400 bg-orange-500/30 text-orange-100 shadow-[0_0_10px_rgba(249,115,22,0.5)]"
+              : "border-zinc-700/70 bg-zinc-800/60 text-zinc-500")
+        }
+        title={done ? "Day " + d + " done" : isToday ? "Today's question" : "Coming soon"}
+      >
+        {done ? "\u{1F48E}" : d}
+      </span>;
+    })}
+  </div>;
+}
 
 export function XpDailyChallenge() {
   var [st, setSt] = useState(null);
   var [picked, setPicked] = useState(-1);
   var [busy, setBusy] = useState(false);
   var [wrong, setWrong] = useState(-1);
+  var [secondsLeft, setSecondsLeft] = useState(0);
 
   var load = useCallback(async function() {
     try {
@@ -29,27 +102,48 @@ export function XpDailyChallenge() {
       var r = await fetch("/api/xp/challenge?phone=" + encodeURIComponent(phone), { cache: "no-store" });
       if (!r.ok) return;
       var d = await r.json();
-      if (d && d.ok) setSt(d);
+      if (d && d.ok) {
+        setSt(d);
+        /* عدّاد السؤال الجاي — لحد منتصف الليل بتوقيت القاهرة */
+        try {
+          var nowCairo = new Date(new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo" }));
+          var midnight = new Date(nowCairo);
+          midnight.setHours(24, 0, 0, 0);
+          setSecondsLeft(Math.max(0, Math.floor((midnight.getTime() - nowCairo.getTime()) / 1000)));
+        } catch (eT) { }
+      }
     } catch (e) {
     }
   }, []);
 
   useEffect(function() {
-    load();
+    var kick = setTimeout(load, 0);
     var onXp = function() {
       setTimeout(load, 600);
     };
+    var onOpen = function() {
+      try {
+        window.dispatchEvent(new Event("xp-challenge-open"));
+      } catch (eO) { }
+    };
     try {
       window.addEventListener("mg-xp-bump", onXp);
+      window.addEventListener("xp-challenge-refresh", onXp);
     } catch (e) {
     }
-    var iv = setInterval(load, 120000);
+    var iv = setInterval(function() {
+      setSecondsLeft(function(s2) { return Math.max(0, s2 - 1); });
+    }, 1000);
+    var rl = setInterval(load, 120000);
     return function() {
+      clearTimeout(kick);
       try {
         window.removeEventListener("mg-xp-bump", onXp);
+        window.removeEventListener("xp-challenge-refresh", onXp);
       } catch (e2) {
       }
       clearInterval(iv);
+      clearInterval(rl);
     };
   }, [load]);
 
@@ -67,9 +161,9 @@ export function XpDailyChallenge() {
       });
       var d = await r.json();
       if (d && d.ok && d.correct) {
-        toast.success(String(d.message || "صح!"));
+        toast.success(String(d.message || "Correct! +10 points"));
         setPicked(-1);
-        /* (و139) النقاط اتزودت فورًا — حدّث البانر وساحة التحدي على طول */
+        /* النقاط اتزودت فورًا — حدّث البانر والرصيد على طول (و139) */
         try {
           window.dispatchEvent(new Event("mg-xp-bump"));
         } catch (eE) {
@@ -77,18 +171,18 @@ export function XpDailyChallenge() {
         await load();
       } else if (d && d.ok && !d.correct) {
         setWrong(choice);
-        toast.error(String(d.message || "الجواب غلط — جرّب تاني"));
+        toast.error("Wrong answer — try again, you still have today!");
         setTimeout(function() {
           setWrong(-1);
           setPicked(-1);
         }, 900);
       } else {
-        toast.error(String((d || {}).error || "مشكلة في التسجيل"));
+        toast.error(String((d || {}).error || "Something went wrong"));
         setPicked(-1);
         if ((d || {}).solvedToday) await load();
       }
     } catch (e) {
-      toast.error("مشكلة في الاتصال");
+      toast.error("Connection problem");
       setPicked(-1);
     } finally {
       setBusy(false);
@@ -101,38 +195,33 @@ export function XpDailyChallenge() {
   var pos = Number(st.pos || 1);
   var solvedToday = !!st.solvedToday;
   var completed = !!st.completed;
+  /* (و139) المحلول فعلًا = pos - 1 — حليت سؤال واحد = ماست واحدة */
+  var solvedCount = Math.max(0, Math.min(total, solvedToday ? pos - 1 : pos - 1));
+  var todayNo = solvedToday ? Math.min(total, pos - 1) : pos;
+  var xp = Number(st.xp) || 0;
+  var streak = Number(st.streak) || 0;
+  /* (و140) الجايزة بالإنجليزي في الكارت الإنجليزي */
+  var prizeEn = String(st.prize || "200 جنيه").replace("جنيه", "EGP");
 
-  function ProgressDots() {
-    var dots = [];
-    /* (و139) المترّس = المحلول فعلًا (pos - 1) — حليت سؤال واحد = نقطة واحدة
-       مش اتنين زي ما كان بيحصل — والمربع البرتقالي = سؤال النهاردة لو لسه ما حلّيتش */
-    for (var i = 1; i <= total; i++) {
-      var filled = i < pos;
-      var cls = "h-2.5 rounded-full transition-all ";
-      if (filled) cls += "bg-emerald-500 flex-1";
-      else if (i === pos && !solvedToday) cls += "bg-orange-500 flex-[1.6]";
-      else cls += "bg-muted flex-1";
-      dots.push(<div key={i} className={cls} title={"سؤال " + i} />);
-    }
-    return <div className="flex items-center gap-1" dir="ltr">{dots}</div>;
-  }
-
-  /* اللي خلّص الـ15 يوم — كسبان التحدي */
+  /* اللي خلّص الـ15 — كسبان التحدي (ماست كاملة) */
   if (completed) {
     return <div
-      className="rounded-xl border border-emerald-500/40 bg-gradient-to-l from-emerald-500/10 via-amber-500/10 to-transparent p-4"
-      dir="rtl"
+      className="rounded-2xl border border-amber-500/50 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black p-4 shadow-[0_0_30px_rgba(245,158,11,0.2)]"
+      dir="ltr"
       role="status"
     >
       <div className="flex items-start gap-3">
-        <Trophy className="h-6 w-6 text-amber-500 shrink-0 mt-0.5" />
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-black text-foreground">
-            خلّصت الـ{total} يوم — انت كسبان التحدي! 🎉
+        <Trophy className="h-6 w-6 shrink-0 mt-0.5 text-amber-400" />
+        <div className="min-w-0 flex-1">
+          <p className="text-base font-black text-amber-200">
+            {"\u{1F48E}"} You completed the Daily XP Challenge — 15/15! 🎉
           </p>
-          <p className="text-xs text-muted-foreground leading-relaxed mt-1 flex items-center gap-1.5">
-            <Gift className="h-3.5 w-3.5 text-amber-600" />
-            الجائزة: <span className="font-bold text-amber-700 dark:text-amber-400">{st.prize || "200 جنيه"}</span> — استنى كلام المستر عشان الاستلام
+          <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-amber-300/90">
+            <Gift className="h-3.5 w-3.5" />
+            Prize: {prizeEn} cash from Mr. Sherif — you are a winner!
+          </p>
+          <p className="mt-1 text-[11px] font-bold text-zinc-400">
+            Your points: <span className="text-amber-300">{"\u{1F48E}"} {xp}</span>
           </p>
         </div>
       </div>
@@ -140,61 +229,97 @@ export function XpDailyChallenge() {
   }
 
   return <div
-      className="rounded-xl border border-orange-500/30 bg-gradient-to-l from-orange-500/10 via-amber-500/10 to-transparent p-4 space-y-3"
-      dir="rtl"
-    >
-      <div className="flex items-center gap-2 flex-wrap">
-        <Flame className="h-5 w-5 text-orange-500 shrink-0" />
-        <p className="text-sm font-black text-foreground flex-1 min-w-0">
-          {solvedToday
-            ? <>التحدي الجديد — حلّيت <span dir="ltr" className="text-emerald-600 dark:text-emerald-400">{Math.max(0, pos - 1)}</span> من <span dir="ltr">{total}</span> ✓</>
-            : <>التحدي الجديد — سؤال اليوم رقم <span dir="ltr" className="text-orange-600 dark:text-orange-400">{pos}</span> من <span dir="ltr">{total}</span></>}
-        </p>
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">
-          <Zap className="h-3 w-3" /> رصيد نقاطك: <span dir="ltr">{Number(st.xp) || 0}</span>
+    className="rounded-2xl border border-amber-500/50 bg-gradient-to-br from-zinc-900 via-zinc-950 to-black p-4 shadow-[0_0_30px_rgba(245,158,11,0.15)] space-y-3"
+    dir="ltr"
+  >
+    {/* الترويسة — بالإنجليزي زي الكارت القديم بالحرف */}
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <span className="text-lg">{"\u{1F48E}"}</span>
+        <div>
+          <h3 className="bg-gradient-to-l from-amber-300 via-yellow-200 to-orange-400 bg-clip-text text-base font-black text-transparent">
+            Daily XP Challenge
+          </h3>
+          <p className="text-[10px] font-bold text-zinc-500">New challenge — one question per day × {total}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-300">
+          <Zap className="h-3 w-3" /> Your points: {xp} {"\u{1F48E}"}
         </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">
-          <Gift className="h-3 w-3" /> الجائزة: {st.prize || "200 جنيه"}
+        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-300">
+          <Gift className="h-3 w-3" /> Prize: {prizeEn}
         </span>
       </div>
+    </div>
 
-      <ProgressDots />
+    {/* الكرة + شرائح الأيام + السلسلة */}
+    <div className="flex items-center gap-3 rounded-2xl border border-amber-500/25 bg-amber-500/5 px-3 py-3">
+      <DayRing day={todayNo} days={total} />
+      <div className="min-w-0 flex-1 space-y-2">
+        <DayChips solvedCount={solvedCount} days={total} solvedToday={solvedToday} todayNo={todayNo} />
+        <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-amber-300">
+            <Flame className="h-3 w-3" /> Streak: {streak} day{streak === 1 ? "" : "s"}
+          </span>
+          <span className="rounded-full border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 text-zinc-300">
+            Solved: {solvedCount} / {total}
+          </span>
+        </div>
+      </div>
+    </div>
 
-      {solvedToday ? <div className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5">
-          <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600 shrink-0 mt-0.5" />
-          <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300 leading-relaxed">
-            حلّيت سؤال اليوم (سؤال رقم <span dir="ltr">{Math.max(0, pos - 1)}</span> من <span dir="ltr">{total}</span>) ✓ — استنى بكره، سؤال جديد هينزل ليك (سؤال رقم <span dir="ltr">{pos < total ? pos : total}</span>). كمل كل يوم من غير فوّت عشان تخوش على الجائزة!
+    {solvedToday
+      ? <div className="space-y-2">
+        <div className="flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5" dir="ltr">
+          <CheckCircle2 className="h-4.5 w-4.5 mt-0.5 shrink-0 text-emerald-400" />
+          <p className="text-xs font-bold leading-relaxed text-emerald-300">
+            Solved today (Question {todayNo} of {total}) ✓ {"\u{1F48E}"} +10 points added instantly to your balance.
+            Come back tomorrow for Question {Math.min(total, pos)}!
           </p>
         </div>
-        : q ? <div className="space-y-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="rounded-full bg-stone-900/90 text-white px-2.5 py-0.5 text-[10px] font-bold">{q.level || "سؤال"}</span>
-            <span className="text-[11px] text-muted-foreground">سؤال {q.day} من {total} — واحد بس كل يوم، والصح بياخد 10 نقاط فورًا</span>
-          </div>
-          <p className="text-sm font-bold text-foreground leading-relaxed">{q.question}</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {(q.options || []).map(function(opt, idx) {
-              var base = "rounded-xl border px-3 py-2.5 text-sm font-bold text-right transition-all min-h-[44px] ";
-              if (busy && picked === idx) base += "border-primary bg-primary/10 text-primary animate-pulse";
-              else if (wrong === idx) base += "border-red-500 bg-red-500/10 text-red-600";
-              else base += "border-border bg-background hover:border-orange-400 hover:bg-orange-500/10 active:scale-[0.98]";
-              return <button
-                key={idx}
-                onClick={function() {
-                  answer(idx);
-                }}
-                disabled={busy}
-                className={base}
-                dir="auto"
-              >
-                <span className="inline-flex items-center gap-2">
-                  {busy && picked === idx ? <Loader2 className="h-4 w-4 animate-spin" /> : wrong === idx ? <XCircle className="h-4 w-4" /> : null}
-                  <span dir="ltr">{opt}</span>
-                </span>
-              </button>;
-            })}
-          </div>
+        <div className="flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5" dir="ltr">
+          <Timer className="h-4 w-4 text-amber-300" />
+          <p className="text-xs font-extrabold text-amber-200">
+            Next question in <span className="font-black tabular-nums text-amber-300">{fmtCountdown(secondsLeft)}</span>
+          </p>
         </div>
-        : <p className="text-xs text-muted-foreground">سؤال اليوم في التحميل...</p>}
-    </div>;
+      </div>
+      : q ? <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/25 bg-zinc-900/80 p-3">
+          <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-extrabold text-amber-300">
+            {q.level || ("Day " + q.day)}
+          </span>
+          <span className="text-[10px] font-bold text-zinc-500">Correct = +10 points {"\u{1F48E}"} — wrong doesn't count, try again!</span>
+        </div>
+        <p dir="ltr" className="text-left text-base font-extrabold leading-relaxed text-white sm:text-lg">{q.question}</p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {(q.options || []).map(function(opt, idx) {
+            var cls =
+              busy && picked === idx
+                ? "animate-pulse border-amber-400 bg-amber-500/15 text-amber-200"
+                : wrong === idx
+                  ? "border-red-500 bg-red-500/15 text-red-300"
+                  : "border-zinc-700 bg-zinc-800/60 text-zinc-100 hover:border-amber-400/70 hover:bg-zinc-800 active:scale-[0.99]";
+            return <button
+              key={idx}
+              onClick={function() { answer(idx); }}
+              disabled={busy}
+              className={"flex min-h-[44px] w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all " + cls}
+              dir="ltr"
+            >
+              <span className={
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-black " +
+                (wrong === idx ? "border-red-400 bg-red-500 text-white" : "border-amber-500/40 bg-amber-500/10 text-amber-300")
+              }>
+                {CHOICE_LETTERS[idx]}
+              </span>
+              <span dir="ltr" className="min-w-0 flex-1 break-words text-sm font-bold">{opt}</span>
+              {busy && picked === idx ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : wrong === idx ? <XCircle className="h-4 w-4 shrink-0" /> : null}
+            </button>;
+          })}
+        </div>
+      </div>
+      : <p dir="ltr" className="text-xs font-bold text-zinc-500">Loading today's question...</p>}
+  </div>;
 }

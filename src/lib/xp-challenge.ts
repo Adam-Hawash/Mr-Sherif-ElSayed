@@ -42,13 +42,21 @@ import { awardXp, syncStudentXpBalance } from "@/lib/gamify";
 export var XP_CHALLENGE_TOTAL_DAYS = 15;
 export var XP_CHALLENGE_PRIZE_TEXT = "200 جنيه";
 export var XP_CHALLENGE_TITLE = "التحدي الجديد — 15 يوم";
-/* (و139) نقاط فورية بطلب المستر: «الطالب اللي كان معاه نقاط قديمة
-   تترحّل على التحدي الجديد ويجمع النقاط أكتر» — الحل الصح بياخد
-   نقاط على طول في نفس رصيد الـ XP (نفس رصيد المراهنات والتوقعات)،
-   ونقاط التحدي القديم والـ XP القديمة كلها في نفس الرصيد ما اتمسحتش
-   (الـ XpLedger محفوظ) — يعني القديم بيرحّل لوحده والجديد بيزيد فوقه */
+/* (و140) طلب المستر الحرفي: «هو مش كان بيجي في كارت أسود وأول ما الطالب
+   بيسجل دخول بيجي له كارت أسود وكان كله بالانجليزي؟ أنت ليه غيرته؟
+   خليته كله بالعربي والرموز مش رموز الماس اللي احنا متعودين عليها
+   وشكله وحش» — التحدي رجع بالكارت الأسود وبالإنجليزي وبرموز الماس 💎 */
 export var XP_CHALLENGE_POINTS_PER_DAY = 10;
 export var XP_CHALLENGE_COMPLETION_BONUS = 50;
+
+/* (و140) وصف مستوى اليوم بالإنجليزي — زي الكارت الأسود القديم بالحرف */
+export var XP_CHALLENGE_TIER_LABELS = [
+  "Day 1 · Warm Up", "Day 2 · Warm Up", "Day 3 · Arithmetic", "Day 4 · Fractions",
+  "Day 5 · Percentages", "Day 6 · Geometry", "Day 7 · Algebra", "Day 8 · Equations",
+  "Day 9 · Word Problems", "Day 10 · Algebra II", "Day 11 · Geometry II",
+  "Day 12 · Inequalities", "Day 13 · Trigonometry", "Day 14 · Logarithms",
+  "Day 15 · Champions"
+];
 
 /* علم الإقلاع الآلي — مرة واحدة في العمر، عمره ما يتكرر */
 var BOOT_FLAG = "xp_new_challenge_boot_2026_v3_done";
@@ -56,26 +64,27 @@ var booted = false;
 var bootPromise = null;
 
 /* ============================================================
-   بنك أسئلة التحدي — 15 سؤال بتدرّج من السهل للصعب
-   (بالترتيب: حساب → كسور → هندسة → معادلات → جبر → متباينات
-   → مثلثات → لوغاريتمات → تفاضل → متتابعات) — كل سؤال 4 اختيارات
+   بنك أسئلة التحدي — 15 سؤال إنجليزي بتدرّج من السهل للصعب
+   (و140) بالإنجليزي زي الكارت الأسود القديم بطلب المستر الحرفي —
+   حساب → كسور → نسب → هندسة → جبر → معادلات → مسائل → متباينات
+   → مثلثات → لوغاريتمات → تحدي النهائي — كل سؤال 4 اختيارات
    ============================================================ */
 export var XP_CHALLENGE_BANK = [
-  { day: 1, level: "سهل", question: "ناتج 25 × 4 ؟", options: ["80", "90", "100", "125"], correctIndex: 2 },
-  { day: 2, level: "سهل", question: "أبسط صورة للكسر 18/24 ؟", options: ["2/3", "3/4", "4/5", "6/8"], correctIndex: 1 },
-  { day: 3, level: "سهل", question: "مجموع قياسات الزوايا الداخلية للمثلث ؟", options: ["90°", "180°", "270°", "360°"], correctIndex: 1 },
-  { day: 4, level: "سهل", question: "إذا كان س + 7 = 12 فقيمة س ؟", options: ["4", "5", "6", "7"], correctIndex: 1 },
-  { day: 5, level: "متوسط", question: "ناتج 15% من 200 ؟", options: ["15", "20", "30", "35"], correctIndex: 2 },
-  { day: 6, level: "متوسط", question: "قيمة س في المعادلة 3س - 5 = 16 ؟", options: ["5", "6", "7", "8"], correctIndex: 2 },
-  { day: 7, level: "متوسط", question: "ميل المستقيم المار بالنقطتين (1، 2) و (3، 6) ؟", options: ["1", "2", "3", "4"], correctIndex: 1 },
-  { day: 8, level: "متوسط", question: "محيط الدائرة التي نصف قطرها 7 سم (π = 22/7) ؟", options: ["22 سم", "44 سم", "49 سم", "154 سم"], correctIndex: 1 },
-  { day: 9, level: "متوسط", question: "الوسط الحسابي للأعداد 4، 8، 12، 16 ؟", options: ["8", "9", "10", "12"], correctIndex: 2 },
-  { day: 10, level: "متوسط", question: "ناتج (2س)³ ؟", options: ["2س³", "6س³", "8س³", "8س"], correctIndex: 2 },
-  { day: 11, level: "صعب", question: "حل المتباينة 2س - 3 > 5 ؟", options: ["س > 2", "س > 4", "س < 4", "س > 7"], correctIndex: 1 },
-  { day: 12, level: "صعب", question: "قيمة sin 30° ؟", options: ["1/2", "√3/2", "√2/2", "1"], correctIndex: 0 },
-  { day: 13, level: "صعب", question: "إذا كان log₂(8) = س فقيمة س ؟", options: ["2", "3", "4", "8"], correctIndex: 1 },
-  { day: 14, level: "صعب", question: "مشتقة الدالة ص = س³ ؟", options: ["س²", "3س²", "3س", "س³/3"], correctIndex: 1 },
-  { day: 15, level: "تحدي النهائي", question: "مجموع أول 10 حدود للمتتابعة الحسابية 2، 5، 8، ... ؟", options: ["145", "155", "165", "175"], correctIndex: 1 }
+  { day: 1, level: "Day 1 · Warm Up", question: "What is 25 × 4 ?", options: ["80", "90", "100", "125"], correctIndex: 2 },
+  { day: 2, level: "Day 2 · Warm Up", question: "What is 144 ÷ 12 ?", options: ["10", "11", "12", "14"], correctIndex: 2 },
+  { day: 3, level: "Day 3 · Arithmetic", question: "Simplify the fraction 18/24 ?", options: ["2/3", "3/4", "4/5", "6/8"], correctIndex: 1 },
+  { day: 4, level: "Day 4 · Fractions", question: "What is 3/4 + 1/2 ?", options: ["4/6", "5/4", "1", "7/8"], correctIndex: 1 },
+  { day: 5, level: "Day 5 · Percentages", question: "What is 15% of 200 ?", options: ["15", "20", "30", "35"], correctIndex: 2 },
+  { day: 6, level: "Day 6 · Geometry", question: "The sum of the interior angles of a triangle is ?", options: ["90°", "180°", "270°", "360°"], correctIndex: 1 },
+  { day: 7, level: "Day 7 · Algebra", question: "If x + 7 = 12, then x = ?", options: ["4", "5", "6", "7"], correctIndex: 1 },
+  { day: 8, level: "Day 8 · Equations", question: "Solve: 3x − 5 = 16 ?", options: ["5", "6", "7", "8"], correctIndex: 2 },
+  { day: 9, level: "Day 9 · Word Problems", question: "If 6 workers finish a job in 10 days, how long do 12 workers need ?", options: ["4 days", "5 days", "6 days", "8 days"], correctIndex: 1 },
+  { day: 10, level: "Day 10 · Algebra II", question: "What is (2x)³ ?", options: ["2x³", "6x³", "8x³", "8x"], correctIndex: 2 },
+  { day: 11, level: "Day 11 · Geometry II", question: "The circumference of a circle with radius 7 (π = 22/7) ?", options: ["22", "44", "49", "154"], correctIndex: 1 },
+  { day: 12, level: "Day 12 · Inequalities", question: "Solve the inequality: 2x − 3 > 5 ?", options: ["x > 2", "x > 4", "x < 4", "x > 7"], correctIndex: 1 },
+  { day: 13, level: "Day 13 · Trigonometry", question: "What is sin 30° ?", options: ["1/2", "√3/2", "√2/2", "1"], correctIndex: 0 },
+  { day: 14, level: "Day 14 · Logarithms", question: "If log₂(8) = x, then x = ?", options: ["2", "3", "4", "8"], correctIndex: 1 },
+  { day: 15, level: "Day 15 · Champions", question: "The sum of the first 10 terms of the sequence 2, 5, 8, ... ?", options: ["145", "155", "165", "175"], correctIndex: 1 }
 ];
 
 /* ============================================================
@@ -194,6 +203,7 @@ async function ensureTables() {
 }
 
 /* الإقلاع — أول نداء بعد النشر بيشغّل كل حاجة، وبعدين مفيش حاجة تاني */
+var BANK_EN_FLAG = "xp_challenge_bank_en_2026_done";
 export async function ensureChallenge() {
   if (booted) return;
   if (bootPromise) return bootPromise;
@@ -212,6 +222,24 @@ export async function ensureChallenge() {
           var c = await db.$queryRawUnsafe("SELECT COUNT(*) AS n FROM XpChallengeQuestion");
           if (!c || !c.length || !(Number(c[0].n) >= XP_CHALLENGE_BANK.length)) await seedQuestions();
         } catch (eC) { }
+      }
+      /* (و140) البنك بالإنجليزي — مرة واحدة بس وبمن غير أي مسح للتقدم:
+         طلب المستر الحرفي «كان كله بالانجليزي والرموز مش رموز الماس…» —
+         بنستبدل نص الأسئلة بالإنجليزي INSERT OR REPLACE وبنسيب مواقع
+         الطلاب (XpChallengeProgress) وآرصيدهم زي ما هي بالحرف */
+      try {
+        var bf = null;
+        try {
+          var br = await db.$queryRawUnsafe("SELECT value FROM SiteConfig WHERE key = ? LIMIT 1", BANK_EN_FLAG);
+          bf = br && br.length ? String(br[0].value || "") : "";
+        } catch (eB) { }
+        if (bf !== "1") {
+          await seedQuestions();
+          await db.$executeRawUnsafe("INSERT OR REPLACE INTO SiteConfig (key, value, updatedAt) VALUES (?, ?, CURRENT_TIMESTAMP)", BANK_EN_FLAG, "1");
+          console.log("[xp-challenge] English question bank seeded (progress untouched)");
+        }
+      } catch (eBK) {
+        console.error("[xp-challenge] english bank seed failed (ignored):", String(eBK && eBK.message || eBK));
       }
     } catch (e) {
       console.error("[xp-challenge] ensure failed:", String(e && e.message || e));

@@ -55,9 +55,9 @@ import { StudentPushPrompt } from "@/components/student/StudentPushPrompt";
 import { useAntiCheat, AntiCheatModal, AntiCheatBadge } from "@/components/student/useAntiCheat";
 import { BattleArena } from "@/components/student/BattleArena";
 import { PracticeGenerator } from "@/components/student/PracticeGenerator";
-import { XpChallengeBanner } from "@/components/student/XpChallengeBanner";
 import { XpDailyChallenge } from "@/components/student/XpDailyChallenge";
 import { XpAnnouncementModal } from "@/components/student/XpAnnouncementModal";
+import { XpChallengeModal } from "@/components/student/XpChallengeModal";
 import { MindMapView } from "@/components/student/MindMapView";
 import { FractionText } from "@/components/FractionText";
 import BidiText from "@/components/BidiText";
@@ -552,15 +552,18 @@ function StudentPortalInner() {
       </div>
 
       {
-    /* (وN17) تحدي الإكس بي اليومي — بانر فوق محتوى التابات في كل صفحة الطالب */
+    /* (و140) طلب المستر الحرفي: «أول ما الطالب يخش صفحة الطالب يجي له
+       الكارت الأسود اللي احنا متعودين عليه، كله بالانجليزي وبرموز الماس» —
+       الكارت الأسود يفتح لوحده من المودال + الكارت الثابت مكان البانر
+       البرتقالي القديم اللي كان شكله وحش */
   }
       <div className="px-4 pt-4 space-y-3">
-        <XpChallengeBanner />
         {
-    /* (و138) التحدي الجديد — 15 سؤال من السهل للصعب + اشعار افتتاحي */
+    /* (و138) التحدي الجديد — كارت أسود إنجليزي 💎 — 15 سؤال من السهل للصعب */
   }
         <XpDailyChallenge />
       </div>
+      <XpChallengeModal studentName={currentStudent?.name?.split(" ")[0] || ""} />
       <XpAnnouncementModal />
 
       {
