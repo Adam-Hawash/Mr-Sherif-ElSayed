@@ -1,0 +1,67 @@
+// @ts-nocheck
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { verifyAdminRequest } from "@/lib/admin-session";
+/* (و144ج) تشخيص مباشر لقاعدة البيانات — سبب ضياع حفظات المحتوى بصمت:
+   بنجرب INSERT/UPDATE/CREATE على جدول SiteConfig من نفس الكود اللي
+   شغال في النشر ونبعت النتيجة الحقيقية لكل خطوة — للأدمن فقط */
+export var maxDuration = 15;
+export async function GET(request) {
+  try {
+    var admin = await verifyAdminRequest();
+    if (!admin) {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
+    }
+    var out = {};
+    try {
+      var ddl = await db.$queryRawUnsafe("SELECT sql, name FROM sqlite_master WHERE type='table' AND name IN ('SiteConfig','Student')");
+      out.tables = ddl;
+    } catch (eQ) {
+      out.tables_error = String(eQ && eQ.message || eQ);
+    }
+    try {
+      var cnt = await db.$queryRawUnsafe("SELECT COUNT(*) AS c FROM SiteConfig");
+      out.siteconfig_count = cnt;
+    } catch (eC) {
+      out.count_error = String(eC && eC.message || eC);
+    }
+    var testKey = "zdiag_" + Date.now();
+    /* محاولة 1: prisma create */
+    try {
+      var c1 = await db.siteConfig.create({ data: { key: testKey + "_prisma", value: "v1" } });
+      out.prisma_create = "OK id=" + String(c1 && c1.id || "?");
+    } catch (e1) {
+      out.prisma_create = "FAIL: " + String(e1 && e1.message || e1).slice(0, 200);
+    }
+    /* محاولة 2: raw insert بالـid */
+    try {
+      var nid = "zdiag" + Date.now().toString(36);
+      await db.$executeRawUnsafe("INSERT INTO SiteConfig (id, key, value, \"updatedAt\") VALUES (?, ?, ?, CURRENT_TIMESTAMP)", nid, testKey + "_rawid", "v2");
+      out.raw_insert_with_id = "OK id=" + nid;
+    } catch (e2) {
+      out.raw_insert_with_id = "FAIL: " + String(e2 && e2.message || e2).slice(0, 200);
+    }
+    /* محاولة 3: raw insert من غير الـid */
+    try {
+      await db.$executeRawUnsafe("INSERT INTO SiteConfig (key, value, \"updatedAt\") VALUES (?, ?, CURRENT_TIMESTAMP)", testKey + "_rawnoid", "v3");
+      out.raw_insert_no_id = "OK";
+    } catch (e3) {
+      out.raw_insert_no_id = "FAIL: " + String(e3 && e3.message || e3).slice(0, 200);
+    }
+    /* قراءة النتيجة */
+    try {
+      var rows = await db.$queryRawUnsafe("SELECT key, value FROM SiteConfig WHERE key LIKE ?", testKey + "%");
+      out.visible_rows = rows;
+    } catch (eR) {
+      out.read_error = String(eR && eR.message || eR);
+    }
+    /* تنظيف التجارب */
+    try {
+      await db.$executeRawUnsafe("DELETE FROM SiteConfig WHERE key LIKE ?", testKey + "%");
+    } catch (eD) {
+    }
+    return NextResponse.json(out, { headers: { "Cache-Control": "no-store" } });
+  } catch (e) {
+    return NextResponse.json({ error: String(e && e.message || e) }, { status: 500 });
+  }
+}
