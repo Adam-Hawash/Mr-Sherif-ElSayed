@@ -110,17 +110,19 @@ function ensureStudentSchema() {
         }
       } catch (eMig) {
       }
-      /* (و141) توحيد أسماء الصفوف في القاعدة — سبب شكوى المستر: «كان عندي
-         طلاب في رابعة وخامسة… حساباتهم اتقفلت… اتمسحوا من صفحة الأدمن».
-         الطلاب مش متمسحين — صفهم متخزن بالأسماء القديمة (رابعة ابتدائي /
-         خمسة ابتدائي + قيمة واحدة مشوّهة) ومش متطابقة مع الأسماء الموحدة
-         في قوائم الصفوف ففلتر الصف بيرجّع صفر. الهيل ده بيحوّل كل الأشكال
-         للاسم الموحد مرة واحدة بعلامة siteConfig — آيديمبوتنت وآمن:
-         أي قيمة مش متأكد منها بتفضل زي ما هي بدون أي تغيير */
+      /* (و141+و142) توحيد أسماء الصفوف في القاعدة — سبب شكوى المستر: «كان عندي
+         طلاب في رابعة وخامسة… حساباتهم اتقفلت… اتمسحوا من صفحة الأدمن» + «خليها
+         رابعة ابتدائي وخمسة ابتدائي عشان الفيديوهات والأدوات متسجلة كده —
+         بنجي نبحث للصف الرابع الابتدائي بيقول ما فيش».
+         الطلاب مش متمسحين — الصف كان متخزن بأشكال قديمة مش متطابقة مع قوائم
+         الصفوف. الهيل ده بيحوّل كل الأشكال للاسم الموحد القصير («رابعة
+         ابتدائي» / «خمسة ابتدائي») زي ما الفيديوهات والواجبات والكتب متسجلة
+         — بعلامة siteConfig مرة واحدة، آيديمبوتنت وآمن: أي قيمة مش متأكد
+         منها بتفضل زي ما هي بدون أي تغيير */
       try {
         var gFlag = null;
         try {
-          gFlag = await db.siteConfig.findUnique({ where: { key: "grade_canonicalize_v1" } });
+          gFlag = await db.siteConfig.findUnique({ where: { key: "grade_canonicalize_v2" } });
         } catch (eG0) {
         }
         if (!gFlag || gFlag.value !== "1") {
@@ -141,15 +143,33 @@ function ensureStudentSchema() {
             }
           } catch (eG2) {
           }
+          /* (و142) المحتوى برضه — لو أي فيديو/واجب/امتحان/كتاب اتسجل بالاسم
+             الطويل من نسخة قديمة بيرجع للاسم القصير عشان البحث يلاقيه */
           try {
-            await db.siteConfig.create({ data: { key: "grade_canonicalize_v1", value: "1" } });
+            var longG4 = "الصف الرابع الابتدائي";
+            var longG5 = "الصف الخامس الابتدائي";
+            var shortG4 = "رابعة ابتدائي";
+            var shortG5 = "خمسة ابتدائي";
+            var tables = [db.video, db.homework, db.exam, db.book];
+            for (var ti = 0; ti < tables.length; ti++) {
+              try {
+                var t = tables[ti];
+                await t.updateMany({ where: { grade: longG4 }, data: { grade: shortG4 } });
+                await t.updateMany({ where: { grade: longG5 }, data: { grade: shortG5 } });
+              } catch (eT1) {
+              }
+            }
+          } catch (eT0) {
+          }
+          try {
+            await db.siteConfig.create({ data: { key: "grade_canonicalize_v2", value: "1" } });
           } catch (eG3) {
             try {
-              await db.siteConfig.update({ where: { key: "grade_canonicalize_v1" }, data: { value: "1" } });
+              await db.siteConfig.update({ where: { key: "grade_canonicalize_v2" }, data: { value: "1" } });
             } catch (eG4) {
             }
           }
-          if (gFixed > 0) console.log("[grade-canonicalize-v1] تم توحيد صف " + gFixed + " طالب للأسماء الموحدة — حساباتهم رجعت تظهر في الأدمن والمحتوى بيتوجه لهم");
+          if (gFixed > 0) console.log("[grade-canonicalize-v2] تم توحيد صف " + gFixed + " طالب للأسماء القصيرة زي الفيديوهات والأدوات — حساباتهم والمحتوى بقوا متطابقين");
         }
       } catch (eG) {
       }
