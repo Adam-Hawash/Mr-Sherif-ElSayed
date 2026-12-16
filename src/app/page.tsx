@@ -32,9 +32,6 @@ const GradesSection = dynamic(() => import("@/components/landing/GradesSection")
 const TipsSection = dynamic(() => import("@/components/landing/TipsSection"), {
   loading: () => <div className="h-20" />
 });
-const GallerySection = dynamic(() => import("@/components/landing/GallerySection"), {
-  loading: () => <div className="h-20" />
-});
 const LessonsSection = dynamic(() => import("@/components/landing/LessonsSection"), {
   loading: () => <div className="h-20" />,
   ssr: false
@@ -79,8 +76,6 @@ var MAX_LOADING_MS = 3e3;
 export default function HomePage() {
   var store = useAppStore();
   var currentView = store.currentView || "landing";
-  var setGalleryImages = store.setGalleryImages || function() {
-  };
   var siteConfig = store.siteConfig || {};
   var configLoaded = store.configLoaded;
   var setSiteConfig = store.setSiteConfig;
@@ -139,11 +134,6 @@ export default function HomePage() {
       }).catch(function() {
         return {};
       }),
-      fetch("/api/gallery").then(function(r) {
-        return r.json();
-      }).catch(function() {
-        return {};
-      }),
       fetch("/api/stats").then(function(r) {
         return r.json();
       }).catch(function() {
@@ -151,8 +141,7 @@ export default function HomePage() {
       })
     ]).then(function(results) {
       var cfg = results[0];
-      var gal = results[1];
-      var sta = results[2];
+      var sta = results[1];
       if (cfg && cfg.error && cfg.defaults) {
         cfg = cfg.defaults;
       }
@@ -163,9 +152,6 @@ export default function HomePage() {
       try {
         preloadPhoto(cfg.instructor_photo);
       } catch (ePc) {
-      }
-      if (gal && gal.images) {
-        setGalleryImages(gal.images);
       }
       if (sta && sta.totalStudents !== void 0) {
         setStats(sta);
@@ -223,11 +209,7 @@ export default function HomePage() {
   }
           <Reveal><LessonsSection /></Reveal>
           <Reveal><TipsSection /></Reveal>
-          {
-    /* (ص119) فيديو تعريف المستر — قبل قسم المعرض بالظبط (نفس زيكولا) */
-  }
           <Reveal><TeacherVideoSection /></Reveal>
-          <Reveal><GallerySection /></Reveal>
         </main>}
 
       {currentView === "auth-login" && <main className="flex-1">

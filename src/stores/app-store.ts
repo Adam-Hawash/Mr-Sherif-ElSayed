@@ -185,8 +185,6 @@ export const useAppStore = create((set) => ({
   setSocialLinks: (links) => set({ socialLinks: links }),
   stats: null,
   setStats: (stats) => set({ stats }),
-  galleryImages: [],
-  setGalleryImages: (images) => set({ galleryImages: images }),
   pendingPaymentVideo: null,
   setPendingPaymentVideo: (v) => set({ pendingPaymentVideo: v }),
   logout: () => set({

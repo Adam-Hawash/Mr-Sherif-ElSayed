@@ -140,16 +140,7 @@ var TEXT_SECTIONS = [
       { key: "guide_card6_desc", label: "\u062E\u0637\u0648\u0629 6 - \u0627\u0644\u0648\u0635\u0641", type: "textarea" }
     ]
   },
-  {
-    id: "gallery",
-    title: "\u0645\u0639\u0631\u0636 \u0627\u0644\u0635\u0648\u0631",
-    titleEn: "Gallery Section",
-    icon: ImageIcon,
-    fields: [
-      { key: "gallery_title", label: "\u0639\u0646\u0648\u0627\u0646 \u0645\u0639\u0631\u0636 \u0627\u0644\u0635\u0648\u0631", type: "text" },
-      { key: "gallery_subtitle", label: "\u0648\u0635\u0641 \u0645\u0639\u0631\u0636 \u0627\u0644\u0635\u0648\u0631", type: "textarea" }
-    ]
-  },
+
   {
     id: "contact",
     title: "\u0627\u0644\u062A\u0648\u0627\u0635\u0644 \u0648\u0627\u0644\u0641\u0648\u062A\u0631",
