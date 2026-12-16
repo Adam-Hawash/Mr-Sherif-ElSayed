@@ -129,31 +129,47 @@ function isSecretKey(key) {
   return SECRET_KEY_PATTERN.test(String(key || ""));
 }
 export async function GET(request) {
+  /* (و144ج3) القراءة الخام أولًا — درس التشخيص اللاتيفي (/api/db-diag): القراءة
+     الخام بتمشي على قاعدة البيانات الحقيقية (128 صف) بينما findMany كان
+     بيرجّع صفر صفوف على النشر فالمنصة كانت بتعرض الافتراضيات بس — يعني
+     الكونتنت المحفوظ ما كانش بيوصل لوحة الأدمن ولا الصفحات */
+  var map = Object.assign({}, DEFAULTS);
   try {
-    var configs = await db.siteConfig.findMany();
-    var map = Object.assign({}, DEFAULTS);
+    var rawRows = await db.$queryRawUnsafe("SELECT key, value FROM SiteConfig");
+    var configs = (rawRows || []).map(function(r) {
+      return { key: String(r.key || ""), value: r.value == null ? "" : String(r.value) };
+    });
     for (var i = 0; i < configs.length; i++) {
       var c = configs[i];
-      if (c.key === "favicon_reset_v1") continue;
+      if (!c.key || c.key === "favicon_reset_v1") continue;
       /* التحصين v2: مفاتيح الأسرار (سر جلسة الأدمن، مفاتيح API...) عمرها ما تخرج
-         في response عام — كان ممكن يفتح باب تزوير جلسة الأدمن */
+         في response عام — كان ممكن يفتح باب تزوير جلسة أدمن كاملة */
       if (isSecretKey(c.key)) continue;
       map[c.key] = c.value;
     }
-    var res = NextResponse.json(map);
-    var isFresh = false;
-    try {
-      isFresh = new URL(request.url).searchParams.has("fresh");
-    } catch (eU) {
-    }
-    res.headers.set("Cache-Control", isFresh ? "private, no-store" : "public, s-maxage=60, stale-while-revalidate=300");
-    return res;
   } catch (error) {
-    console.error("Config fetch error:", error);
-    var errRes = NextResponse.json(Object.assign({}, DEFAULTS));
-    errRes.headers.set("Cache-Control", "private, no-store");
-    return errRes;
+    console.error("Config fetch raw error:", error);
+    try {
+      var configs2 = await db.siteConfig.findMany();
+      for (var j = 0; j < configs2.length; j++) {
+        var c2 = configs2[j];
+        if (!c2.key || c2.key === "favicon_reset_v1") continue;
+        if (isSecretKey(c2.key)) continue;
+        map[c2.key] = c2.value;
+      }
+    } catch (error2) {
+      console.error("Config fetch model error:", error2);
+    }
   }
+  var res = NextResponse.json(map);
+  var isFresh = false;
+  try {
+    isFresh = new URL(request.url).searchParams.has("fresh");
+  } catch (eU) {
+  }
+  res.headers.set("Cache-Control", "private, no-store");
+  res.headers.set("x-cfg-v", "2");
+  return res;
 }
 export async function PUT(request) {
   try {
