@@ -75,3 +75,31 @@ export async function GET(request) {
     return NextResponse.json({ error: String(e && e.message || e) }, { status: 500 });
   }
 }
+
+/* (و144ج4) تنظيف مفاتيح الاختبار اللي اتحفظت أثناء التشخيص — للأدمن فقط
+   وقايمة مفاتيح ثابتة بالحرف (مش مدخلة من العميل) */
+var DIAG_TEST_KEYS = ["zver_144b", "znow_1", "zctrl_1797453649", "ztest_1797452552", "zv144b_1797453371", "video_sequence_lock"];
+export async function POST(request) {
+  try {
+    var admin = await verifyAdminRequest();
+    if (!admin) {
+      return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
+    }
+    var deleted = 0;
+    for (var i = 0; i < DIAG_TEST_KEYS.length; i++) {
+      try {
+        var n = await db.$executeRawUnsafe("DELETE FROM SiteConfig WHERE key = ?", DIAG_TEST_KEYS[i]);
+        deleted += (n && n.count) || (n === 1 ? 1 : 0) || 0;
+      } catch (eD1) {
+      }
+    }
+    var rest = [];
+    try {
+      rest = await db.$queryRawUnsafe("SELECT key FROM SiteConfig ORDER BY key ASC");
+    } catch (eD2) {
+    }
+    return NextResponse.json({ ok: true, deleted: deleted, remaining: (rest || []).length, keys: (rest || []).map(function(r) { return r.key; }) }, { headers: { "Cache-Control": "no-store" } });
+  } catch (e) {
+    return NextResponse.json({ error: String(e && e.message || e) }, { status: 500 });
+  }
+}
