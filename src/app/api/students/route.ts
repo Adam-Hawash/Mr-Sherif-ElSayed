@@ -4,6 +4,7 @@ import { makeLibsqlClient, ensureSchema } from "@/lib/ensure-schema";
 import { verifyAdminRequest } from "@/lib/admin-session";
 import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 import { passwordMatches, hashPassword, looksHashed } from "@/lib/student-auth";
+import { canonicalGrade } from "@/lib/grade-canonical";
 var schemaReady = null;
 function ensureStudentSchema() {
   if (!schemaReady) {
@@ -108,6 +109,49 @@ function ensureStudentSchema() {
           if (migrated > 0) console.log("[status-migration-v1] \u062A\u0645 \u062A\u062D\u0648\u064A\u0644 " + migrated + " \u0637\u0627\u0644\u0628 \u0645\u0646 active \u0625\u0644\u0649 approved \u2014 \u0643\u0644\u0647\u0645 \u0645\u0642\u0628\u0648\u0644\u064A\u0646 \u0632\u064A \u0645\u0627 \u0627\u0644\u0645\u0633\u062A\u0631 \u0639\u0627\u064A\u0632");
         }
       } catch (eMig) {
+      }
+      /* (و141) توحيد أسماء الصفوف في القاعدة — سبب شكوى المستر: «كان عندي
+         طلاب في رابعة وخامسة… حساباتهم اتقفلت… اتمسحوا من صفحة الأدمن».
+         الطلاب مش متمسحين — صفهم متخزن بالأسماء القديمة (رابعة ابتدائي /
+         خمسة ابتدائي + قيمة واحدة مشوّهة) ومش متطابقة مع الأسماء الموحدة
+         في قوائم الصفوف ففلتر الصف بيرجّع صفر. الهيل ده بيحوّل كل الأشكال
+         للاسم الموحد مرة واحدة بعلامة siteConfig — آيديمبوتنت وآمن:
+         أي قيمة مش متأكد منها بتفضل زي ما هي بدون أي تغيير */
+      try {
+        var gFlag = null;
+        try {
+          gFlag = await db.siteConfig.findUnique({ where: { key: "grade_canonicalize_v1" } });
+        } catch (eG0) {
+        }
+        if (!gFlag || gFlag.value !== "1") {
+          var gFixed = 0;
+          try {
+            var grouped = await db.student.groupBy({ by: ["grade"] });
+            for (var gi = 0; gi < grouped.length; gi++) {
+              var rawGrade = String(grouped[gi].grade || "");
+              if (!rawGrade.trim()) continue;
+              var canon = canonicalGrade(rawGrade);
+              if (canon && canon !== rawGrade) {
+                try {
+                  var upd = await db.student.updateMany({ where: { grade: rawGrade }, data: { grade: canon } });
+                  gFixed += (upd && upd.count) || 0;
+                } catch (eG1) {
+                }
+              }
+            }
+          } catch (eG2) {
+          }
+          try {
+            await db.siteConfig.create({ data: { key: "grade_canonicalize_v1", value: "1" } });
+          } catch (eG3) {
+            try {
+              await db.siteConfig.update({ where: { key: "grade_canonicalize_v1" }, data: { value: "1" } });
+            } catch (eG4) {
+            }
+          }
+          if (gFixed > 0) console.log("[grade-canonicalize-v1] تم توحيد صف " + gFixed + " طالب للأسماء الموحدة — حساباتهم رجعت تظهر في الأدمن والمحتوى بيتوجه لهم");
+        }
+      } catch (eG) {
       }
     })();
   }
@@ -463,7 +507,8 @@ export async function GET(request) {
       );
     }
     var where = {};
-    if (grade) where.grade = grade;
+    /* (و141) الفلتر بيتوحّد برضه — أي شكل مكتوب بيتحوّل للاسم الموحد قبل المطابقة */
+    if (grade) where.grade = canonicalGrade(grade);
     if (status) where.status = status;
     else where.status = { notIn: ["rejected", "refused"] };
     if (keyword) {
@@ -530,7 +575,8 @@ export async function POST(request) {
     var body = await request.json();
     var name = body.name || "";
     var phone = body.phone || "";
-    var grade = body.grade || "";
+    /* (و141) صف الطالب بيتوحّد للاسم الموحد من أول لحظة تسجيله */
+    var grade = canonicalGrade(String(body.grade || "").trim());
     /* التحصين v3 (mass-assignment): الحالة بتتقرر من إعدادات المنصة على
        السيرفر بس — أي status مجايي من العميل بيتاهمل تمامًا، عشان
        مفيش حد يقدر يعمل حساب معتمد من عنده */

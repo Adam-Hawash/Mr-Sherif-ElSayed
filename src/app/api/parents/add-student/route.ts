@@ -4,6 +4,7 @@ import { db, safeWrite } from "@/lib/db";
 import { linkParentStudent, listParentStudents, normPhone, normName, normPwd } from "@/lib/parent-students";
 import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 import { passwordMatches, hashPassword } from "@/lib/student-auth";
+import { canonicalGrade } from "@/lib/grade-canonical";
 var parentDdlDone = null;
 function ensureParentTable() {
   if (!parentDdlDone) {
@@ -97,7 +98,8 @@ export async function POST(request) {
       var newName = String(body.studentName || "").trim().slice(0, 80);
       var newPhone = normPhone(body.studentPhone);
       var newPwd = String(body.studentPassword || "");
-      var newGrade = String(body.grade || "").trim();
+      /* (و141) الصف بيتوحّد للاسم الموحد من أول لحظة إنشاء الحساب */
+      var newGrade = canonicalGrade(String(body.grade || "").trim());
       if (!newName || !newPhone || !newPwd) {
         return NextResponse.json({ error: "\u0627\u0643\u062A\u0628 \u0627\u0633\u0645 \u0627\u0628\u0646\u0643 \u0648\u0631\u0642\u0645 \u062A\u0644\u064A\u0641\u0648\u0646\u0647 \u0648\u0627\u0644\u0628\u0627\u0633\u0648\u0631\u062F" }, { status: 400 });
       }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { cascadeDeleteStudent } from "@/lib/student-cascade";
 import { verifyAdminRequest } from "@/lib/admin-session";
+import { canonicalGrade } from "@/lib/grade-canonical";
 async function guardAdmin() {
   var adminId = await verifyAdminRequest();
   return !!adminId;
@@ -68,7 +69,8 @@ export async function PUT(request, { params }) {
     const updateData = {};
     if (name) updateData.name = name;
     if (phone) updateData.phone = phone;
-    if (grade) updateData.grade = grade;
+    /* (و141) تعديل الصف من الأدمن بيتوحّد للاسم الموحد برضه */
+    if (grade) updateData.grade = canonicalGrade(String(grade).trim());
     if (status) updateData.status = status;
     if (typeof isPaidAccess === "boolean") updateData.isPaidAccess = isPaidAccess;
     if (typeof body.allowAllDevices === "boolean") updateData.allowAllDevices = body.allowAllDevices;
