@@ -122,21 +122,25 @@ function ensureStudentSchema() {
       try {
         var gFlag = null;
         try {
-          gFlag = await db.siteConfig.findUnique({ where: { key: "grade_canonicalize_v2" } });
+          gFlag = await db.siteConfig.findUnique({ where: { key: "grade_canonicalize_v3" } });
         } catch (eG0) {
         }
         if (!gFlag || gFlag.value !== "1") {
           var gFixed = 0;
+          /* (و142) التحديث بالـID مش بالقيمة — درس v2: الطالب اللي قيمة صفه
+             بايتات UTF-8 بايظة القراءة بترجّعها U+FFFD لكن المطابقة WHERE
+             على البايتات الأصلية بتفشل وصفر صفوف بتتحدث — بالـID مفيش
+             أي مطابقة نصية فأي قيمة بايظة بتتصحح برضه */
           try {
-            var grouped = await db.student.groupBy({ by: ["grade"] });
-            for (var gi = 0; gi < grouped.length; gi++) {
-              var rawGrade = String(grouped[gi].grade || "");
+            var allStudents = await db.student.findMany({ select: { id: true, grade: true } });
+            for (var gi = 0; gi < allStudents.length; gi++) {
+              var rawGrade = String(allStudents[gi].grade || "");
               if (!rawGrade.trim()) continue;
               var canon = canonicalGrade(rawGrade);
               if (canon && canon !== rawGrade) {
                 try {
-                  var upd = await db.student.updateMany({ where: { grade: rawGrade }, data: { grade: canon } });
-                  gFixed += (upd && upd.count) || 0;
+                  await db.student.update({ where: { id: allStudents[gi].id }, data: { grade: canon } });
+                  gFixed++;
                 } catch (eG1) {
                 }
               }
@@ -162,14 +166,14 @@ function ensureStudentSchema() {
           } catch (eT0) {
           }
           try {
-            await db.siteConfig.create({ data: { key: "grade_canonicalize_v2", value: "1" } });
+            await db.siteConfig.create({ data: { key: "grade_canonicalize_v3", value: "1" } });
           } catch (eG3) {
             try {
-              await db.siteConfig.update({ where: { key: "grade_canonicalize_v2" }, data: { value: "1" } });
+              await db.siteConfig.update({ where: { key: "grade_canonicalize_v3" }, data: { value: "1" } });
             } catch (eG4) {
             }
           }
-          if (gFixed > 0) console.log("[grade-canonicalize-v2] تم توحيد صف " + gFixed + " طالب للأسماء القصيرة زي الفيديوهات والأدوات — حساباتهم والمحتوى بقوا متطابقين");
+          if (gFixed > 0) console.log("[grade-canonicalize-v3] تم توحيد صف " + gFixed + " طالب للأسماء القصيرة زي الفيديوهات والأدوات — حساباتهم والمحتوى بقوا متطابقين");
         }
       } catch (eG) {
       }
