@@ -13,6 +13,16 @@ export async function GET(request) {
       return NextResponse.json({ error: "غير مصرح" }, { status: 401 });
     }
     var out = {};
+    /* (و144ج) مقارنة القراءة بالنموذج (Prisma) مع القراءة الخام في نفس الطلب */
+    try {
+      out.prisma_count = await db.siteConfig.count();
+      var pm = await db.siteConfig.findMany({ select: { key: true }, orderBy: { key: "asc" } });
+      out.prisma_first_keys = pm.slice(0, 12).map(function(r) { return r.key; });
+      out.prisma_has_tips_title = pm.some(function(r) { return r.key === "tips_title"; });
+      out.prisma_has_wm_interval = pm.some(function(r) { return r.key === "wm_interval"; });
+    } catch (eP) {
+      out.prisma_read_error = String(eP && eP.message || eP).slice(0, 250);
+    }
     try {
       var ddl = await db.$queryRawUnsafe("SELECT sql, name FROM sqlite_master WHERE type='table' AND name IN ('SiteConfig','Student')");
       out.tables = ddl;
