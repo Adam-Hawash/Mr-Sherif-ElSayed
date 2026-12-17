@@ -33,7 +33,7 @@ self.addEventListener('activate', function (event) {
 /* ===== (و106) PWA — التنقلات: شبكة أولاً وصفحة أوفلاين كاحتياط ===== */
 self.addEventListener('fetch', function (event) {
   var req = event.request
-  if (req.mode === 'navigate') {
+  if (req.mode === 'navigate' && !new URL(req.url).pathname.startsWith('/api/')) {
     /* (ر23) فشل الشبكة اللحظي مش معناه مفيش نت — ٣ محاولات إعادة متدرجة
        (٧٠٠ ثم ١٣٠٠ ثم ٢٢٠٠ms) قبل ما نطوع صفحة الأوفلاين — عشان رسالة
        «مفيش اتصال» ما تظهرش والمنصة شغالة (المستر: بتقول مفيش نت وبعدين تشتغل) */
