@@ -17,6 +17,8 @@ import { Bell, BellOff, Loader2, Rocket, Trophy, CalendarDays } from "lucide-rea
 import { toast } from "sonner";
 import { getMyPhone } from "@/lib/my-identity";
 import { enableStudentPush, isStudentPushEnabled } from "@/lib/student-push-client";
+/* (و148) تحدي الـ XP في منصة مستر شريف السيد بس — ماث جينيس وذكولا من غيره */
+import { isXpChallengePlatform } from "@/lib/xp-challenge-platform";
 
 export function XpAnnouncementModal() {
   var [open, setOpen] = useState(false);
@@ -26,6 +28,9 @@ export function XpAnnouncementModal() {
   var [pushBusy, setPushBusy] = useState(false);
 
   useEffect(function() {
+    /* (و148) منصة مستر شريف السيد بس — على ماث جينيس وذكولا مفيش
+       إشعار تحدي جديد ولا كارت تفعيل البوش بتاعه */
+    if (!isXpChallengePlatform()) return;
     var phone = getMyPhone();
     if (!phone) return;
     (async function() {

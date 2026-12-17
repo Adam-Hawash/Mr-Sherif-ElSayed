@@ -43,6 +43,8 @@ import {
   AlertDialogTitle
 } from "@/components/ui/alert-dialog";
 import { GRADES } from "@/stores/app-store";
+/* (و148) تحدي الـ XP في منصة مستر شريف السيد بس — ماث جينيس وذكولا من غيره */
+import { isXpChallengePlatform } from "@/lib/xp-challenge-platform";
 const LETTERS = ["\u0623", "\u0628", "\u062C", "\u062F"];
 const MEDALS = ["\u{1F947}", "\u{1F948}", "\u{1F949}"];
 const DIFFICULTIES = [
@@ -91,6 +93,11 @@ export function GamifyPanel({ adminId = "" }) {
   const adminQAppend = function(path) {
     return path + (path.indexOf("?") >= 0 ? "&" : "?") + "adminId=" + encodeURIComponent(adminId);
   };
+  /* (و148) تاب تحدي الـXP بيظهر في منصة مستر شريف السيد بس */
+  const [xpPlat, setXpPlat] = useState(false);
+  useEffect(function() {
+    setXpPlat(isXpChallengePlatform());
+  }, []);
   const [tab, setTab] = useState("series");
   const [series, setSeries] = useState([]);
   const [defaultPrize, setDefaultPrize] = useState("");
@@ -895,7 +902,7 @@ export function GamifyPanel({ adminId = "" }) {
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
         <TabsList className="flex flex-wrap h-auto gap-1 bg-muted/50 p-1">
           <TabsTrigger value="series" className="text-xs sm:text-sm gap-1 text-amber-600 dark:text-amber-400"><Zap className="h-4 w-4" />التحدي اليومي</TabsTrigger>
-          <TabsTrigger value="xp-challenge" className="text-xs sm:text-sm gap-1 text-amber-600 dark:text-amber-400"><Crown className="h-4 w-4" />تحدي الـXP</TabsTrigger>
+          {xpPlat && <TabsTrigger value="xp-challenge" className="text-xs sm:text-sm gap-1 text-amber-600 dark:text-amber-400"><Crown className="h-4 w-4" />تحدي الـXP</TabsTrigger>}
           <TabsTrigger value="daily-info" className="text-xs sm:text-sm gap-1 text-sky-600 dark:text-sky-400"><Lightbulb className="h-4 w-4" />معلومة اليوم</TabsTrigger>
           <TabsTrigger value="badges" className="text-xs sm:text-sm gap-1 text-amber-600 dark:text-amber-400"><Medal className="h-4 w-4" />الشارات</TabsTrigger>
           <TabsTrigger value="board" className="text-xs sm:text-sm gap-1 text-amber-600 dark:text-amber-400"><Trophy className="h-4 w-4" />لوحة الترتيب</TabsTrigger>
@@ -1326,9 +1333,10 @@ export function GamifyPanel({ adminId = "" }) {
     /* ============ تاب معلومة اليوم (ت4) ============ */
   }
         {
-    /* ============ (ر24) تاب تحدي نقاط الـXP — الجايزة الكبرى ============ */
+    /* ============ (ر24) تاب تحدي نقاط الـXP — الجايزة الكبرى
+       (و148) في منصة مستر شريف السيد بس ============ */
   }
-        <TabsContent value="xp-challenge" className="space-y-4">
+        {xpPlat && <TabsContent value="xp-challenge" className="space-y-4">
           <div className="grid gap-4 lg:grid-cols-2">
             {
     /* إعدادات التحدي */
@@ -1447,7 +1455,7 @@ export function GamifyPanel({ adminId = "" }) {
               </CardContent>
             </Card>
           </div>
-        </TabsContent>
+        </TabsContent>}
 
         <TabsContent value="daily-info" className="space-y-4">
           <DailyInfoAdmin adminId={adminId} />

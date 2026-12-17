@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+/* (و148) تحدي الـ XP في منصة مستر شريف السيد بس — ماث جينيس وذكولا من غيره */
+import { isXpChallengePlatform } from "@/lib/xp-challenge-platform";
 const AR_MONTHS = ["\u064A\u0646\u0627\u064A\u0631", "\u0641\u0628\u0631\u0627\u064A\u0631", "\u0645\u0627\u0631\u0633", "\u0623\u0628\u0631\u064A\u0644", "\u0645\u0627\u064A\u0648", "\u064A\u0648\u0646\u064A\u0648", "\u064A\u0648\u0644\u064A\u0648", "\u0623\u063A\u0633\u0637\u0633", "\u0633\u0628\u062A\u0645\u0628\u0631", "\u0623\u0643\u062A\u0648\u0628\u0631", "\u0646\u0648\u0641\u0645\u0628\u0631", "\u062F\u064A\u0633\u0645\u0628\u0631"];
 function fmtEnd(v) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ""));
@@ -22,7 +24,14 @@ function daysLeft(v) {
 export function XpChallengeCard({ studentId }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  /* (و148) منصة مستر شريف السيد بس — البداية مخفي على السيرفر والعميل
+     عشان مفيش hydration mismatch ولا سكيليتون وميض على المنصات التانية */
+  const [allowed, setAllowed] = useState(false);
   useEffect(function() {
+    setAllowed(isXpChallengePlatform());
+  }, []);
+  useEffect(function() {
+    if (!allowed) return;
     let alive = true;
     const fetchIt = async function() {
       try {
@@ -51,7 +60,8 @@ export function XpChallengeCard({ studentId }) {
       } catch (e) {
       }
     };
-  }, [studentId]);
+  }, [allowed, studentId]);
+  if (!allowed) return null;
   if (loading) return <Skeleton className="h-44 w-full rounded-2xl bg-zinc-800/80" />;
   if (!data || !data.challenge || !data.challenge.active) return null;
   const ch = data.challenge;

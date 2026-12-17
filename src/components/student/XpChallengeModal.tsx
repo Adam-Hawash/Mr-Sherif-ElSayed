@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { getMyPhone } from "@/lib/my-identity";
 import { FractionText } from "@/components/FractionText";
+/* (و148) تحدي الـ XP في منصة مستر شريف السيد بس — ماث جينيس وذكولا من غيره */
+import { isXpChallengePlatform } from "@/lib/xp-challenge-platform";
 
 var CHOICE_LETTERS = ["A", "B", "C", "D"];
 
@@ -149,6 +151,9 @@ export function XpChallengeModal({ studentName, onSettled }) {
   }, [fireSettled]);
 
   useEffect(function() {
+    /* (و148) منصة مستر شريف السيد بس — على ماث جينيس وذكولا المودال
+       والكرة العائمة مش بيتولدوا خالص (مفيش نداء للـ API ولا فتح تلقائي) */
+    if (!isXpChallengePlatform()) return;
     /* (و145) فورًا — من غير مهلة 1200ms: الكارت الأسود أول ما صفحة
        الطالب تفتح يظهر على طول (طلب المستر الحرفي) */
     load();

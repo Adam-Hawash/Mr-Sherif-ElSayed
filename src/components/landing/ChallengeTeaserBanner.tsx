@@ -21,6 +21,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { X, Zap, Trophy, Gem } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAppStore } from "@/stores/app-store";
+/* (و148) تحدي الـ XP في منصة مستر شريف السيد بس — ماث جينيس وذكولا من غيره */
+import { isXpChallengePlatform } from "@/lib/xp-challenge-platform";
 
 function cairoTodayKey() {
   try {
@@ -42,6 +44,12 @@ export function ChallengeTeaserBanner() {
   const [show, setShow] = useState(false);
 
   useEffect(function() {
+    /* (و148) منصة مستر شريف السيد بس — على ماث جينيس وذكولا الكارت
+       مش بيتولد خالص بطلب المستر: «خليه موجود بس في منصة مستر شريف السيد» */
+    if (!isXpChallengePlatform()) {
+      setMounted(true);
+      return;
+    }
     try {
       /* (و145) أي جهاز يفتح المنصة — الكارت بيجي في وقت التحدي،
          وبيتقفل لليوم بس لما المستخدم يقفله بنفسه */

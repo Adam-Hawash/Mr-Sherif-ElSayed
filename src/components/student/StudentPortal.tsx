@@ -82,6 +82,8 @@ function mcqChoiceList(q) {
 }
 import { BooksTab } from "@/components/student/BooksTab";
 import { GamifyHub } from "@/components/student/gamify/GamifyHub";
+/* (و148) تحدي الـ XP في منصة مستر شريف السيد بس — ماث جينيس وذكولا من غيره */
+import { isXpChallengePlatform } from "@/lib/xp-challenge-platform";
 import { PagePhotoCapture } from "@/components/student/PagePhotoCapture";
 import { useT } from "@/lib/i18n";
 import {
@@ -155,6 +157,11 @@ function StudentPortalInner() {
   const grade = currentStudent?.grade || "";
   const studentId = currentStudent?.id || "";
   const [communityNewCount, setCommunityNewCount] = useState(0);
+  /* (و148) منصة مستر شريف السيد بس — كارت التحدي الثابت والغلاف بتاعه مش بيتولدوا على المنصات التانية */
+  const [xpPlat, setXpPlat] = useState(false);
+  useEffect(function() {
+    setXpPlat(isXpChallengePlatform());
+  }, []);
   const communitySeenKey = "mg_lastSeenCommunity_" + (grade || "all");
   useEffect(function() {
     if (!grade || !studentId) return;
@@ -564,12 +571,13 @@ function StudentPortalInner() {
        الكارت الأسود يفتح لوحده من المودال + الكارت الثابت مكان البانر
        البرتقالي القديم اللي كان شكله وحش */
   }
-      <div className="px-4 pt-4 space-y-3">
+      {xpPlat && <div className="px-4 pt-4 space-y-3">
         {
-    /* (و138) التحدي الجديد — كارت أسود إنجليزي 💎 — 15 سؤال من السهل للصعب */
+    /* (و138) التحدي الجديد — كارت أسود إنجليزي 💎 — 15 سؤال من السهل للصعب
+       (و148) منصة مستر شريف السيد بس بطلب المستر الحرفي */
   }
         <XpDailyChallenge />
-      </div>
+      </div>}
       <XpChallengeModal studentName={currentStudent?.name?.split(" ")[0] || ""} />
       <XpAnnouncementModal />
 

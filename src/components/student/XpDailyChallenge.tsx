@@ -21,6 +21,8 @@ import { Trophy, CheckCircle2, XCircle, Loader2, Gift, Zap, Timer, Flame } from 
 import { toast } from "sonner";
 import { getMyPhone } from "@/lib/my-identity";
 import { FractionText } from "@/components/FractionText";
+/* (و148) تحدي الـ XP في منصة مستر شريف السيد بس — ماث جينيس وذكولا من غيره */
+import { isXpChallengePlatform } from "@/lib/xp-challenge-platform";
 
 var CHOICE_LETTERS = ["A", "B", "C", "D"];
 
@@ -118,6 +120,9 @@ export function XpDailyChallenge() {
   }, []);
 
   useEffect(function() {
+    /* (و148) منصة مستر شريف السيد بس — على ماث جينيس وذكولا الكارت
+       مش بيتحمل خالص (مفيش نداء للـ API ولا مؤقتات) */
+    if (!isXpChallengePlatform()) return;
     var kick = setTimeout(load, 0);
     var onXp = function() {
       setTimeout(load, 600);
