@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 export async function POST(request) {
+  /* (و149 التحصين) حد معدل ضد السبام — 5 طلب/دقيقة لكل IP */
+  var _spamBlocked = rateLimitRequest(request, { key: "spam:" + clientIp(request), limit: 5, message: "طلبات كتيرة — استنى دقيقة وجرّب تاني" });
+  if (_spamBlocked) return _spamBlocked;
+
   try {
     const body = await request.json();
     const { studentName, studentPhone, studentGrade, parentName, parentPhone } = body;

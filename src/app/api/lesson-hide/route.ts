@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { verifyAdminRequest } from "@/lib/admin-session";
 export const runtime = "nodejs";
 export const maxDuration = 30;
 var _lessonHideReady = null;
@@ -69,6 +70,14 @@ export async function GET(request) {
   }
 }
 export async function POST(request) {
+  /* (و149 التحصين) بوابة الأدمن — العملية دي إدارية: من غير جلسة أدمن حقيقية (كوكي موقّع) مرفوضة فورًا. كانت مفتوحة لحد ما المستر بلّغ إن صاحبه فتح لوحة الأدمن من الكونسول */
+  try {
+    var _aidAdmin = await verifyAdminRequest();
+    if (!_aidAdmin) return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  } catch (_eGate) {
+    return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  }
+
   try {
     await ensureTable();
     var body = await request.json();

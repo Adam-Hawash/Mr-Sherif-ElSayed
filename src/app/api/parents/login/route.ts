@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
 import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
-import { passwordMatches, hashPassword, looksHashed } from "@/lib/student-auth";
+import { passwordMatches } from "@/lib/student-auth";
 var parentDdlDone = null;
 function ensureParentTable() {
   if (!parentDdlDone) {
@@ -79,17 +79,11 @@ export async function POST(request) {
       } catch (e2) {
       }
     }
-    /* التحصين v2: مقارنة bcrypt-aware + ترقية فورية بعد أول نجاح */
+    /* التحصين v2: مقارنة bcrypt-aware — الحاشات القديمة بتتنفّع زي ما هي.
+       (و149 التحصين) اتشالت «الترقية للتشفير بعد أول دخول» — كانت بتحوّل
+       كلمة السر لحاش مش مقروء في لوحة الأدمن */
     if (!parent || !passwordMatches(parent.password, password)) {
       return NextResponse.json({ error: "\u0627\u0644\u0628\u0627\u0633\u0648\u0631\u062F \u0623\u0648 \u0627\u0644\u0631\u0642\u0645 \u0628\u062A\u0627\u0639\u0643 \u063A\u0644\u0637" }, { status: 401 });
-    }
-    try {
-      if (!looksHashed(String(parent.password || ""))) {
-        await safeWrite(function() {
-          return db.$executeRawUnsafe("UPDATE Parent SET password = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?", hashPassword(password), String(parent.id));
-        });
-      }
-    } catch (ePwUp) {
     }
     var student = null;
     try {

@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { pruneStudentActivity } from "@/lib/auto-clean";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 export async function POST(request) {
+  /* (و149 التحصين) حد معدل ضد السبام — 30 طلب/دقيقة لكل IP */
+  var _spamBlocked = rateLimitRequest(request, { key: "spam:" + clientIp(request), limit: 30, message: "طلبات كتيرة — استنى دقيقة وجرّب تاني" });
+  if (_spamBlocked) return _spamBlocked;
+
   try {
     const body = await request.json();
     const { studentId } = body;

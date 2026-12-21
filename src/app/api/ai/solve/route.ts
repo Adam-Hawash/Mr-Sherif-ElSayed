@@ -5,6 +5,7 @@ import { callGemini, GEMINI_MODELS, GEMINI_GRADING_MODELS } from "@/lib/gemini";
 import { zaiGradeText, zaiGradeVision } from "@/lib/zai-grader";
 import { sanitizeMathText, NOTATION_RULES, ENGLISH_TERMS_RULE } from "@/lib/math-sanitize";
 import { repairCorruptMath } from "@/lib/math-text";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 var MAX_IMAGES = 3;
@@ -104,6 +105,10 @@ function sanitizeSolution(text) {
   return sanitizeMathText(String(text || "")).trim();
 }
 export async function GET(request) {
+  /* (و149 التحصين) حد معدل — مسارات الـAI مكلفة (كوتا Gemini) ومن غير حد أي حد يقدر يستنزفها */
+  var _rlBlocked = rateLimitRequest(request, { key: "ai:" + clientIp(request), limit: 20, message: "طلبات الـAI كتيرة — استنى دقيقة وجرّب تاني" });
+  if (_rlBlocked) return _rlBlocked;
+
   try {
     var url = new URL(request.url);
     var studentId = String(url.searchParams.get("studentId") || "").trim();
@@ -132,6 +137,10 @@ export async function GET(request) {
   }
 }
 export async function POST(request) {
+  /* (و149 التحصين) حد معدل — مسارات الـAI مكلفة (كوتا Gemini) ومن غير حد أي حد يقدر يستنزفها */
+  var _rlBlocked = rateLimitRequest(request, { key: "ai:" + clientIp(request), limit: 20, message: "طلبات الـAI كتيرة — استنى دقيقة وجرّب تاني" });
+  if (_rlBlocked) return _rlBlocked;
+
   try {
     var body = await request.json();
     var questionText = String(body.text || "").trim().slice(0, MAX_TEXT);

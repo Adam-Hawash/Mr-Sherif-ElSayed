@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import ZAI from "z-ai-web-dev-sdk";
 import { callGemini, hasGeminiKey, parseGeminiJson } from "@/lib/gemini";
 import { generatePracticeSet, sanitizeAiPractice, matchTopicKey } from "@/lib/question-gen";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 function buildSystemPrompt(count) {
@@ -102,6 +103,10 @@ async function geminiGenerate(topic, grade, imageDataUrl, count) {
   }
 }
 export async function POST(request) {
+  /* (و149 التحصين) حد معدل — مسارات الـAI مكلفة (كوتا Gemini) ومن غير حد أي حد يقدر يستنزفها */
+  var _rlBlocked = rateLimitRequest(request, { key: "ai:" + clientIp(request), limit: 20, message: "طلبات الـAI كتيرة — استنى دقيقة وجرّب تاني" });
+  if (_rlBlocked) return _rlBlocked;
+
   var started = Date.now();
   var body = {};
   try {

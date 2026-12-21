@@ -1,8 +1,13 @@
 // @ts-nocheck
 import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export async function POST(request) {
+  /* (و149 التحصين) حد معدل — مسارات الـAI مكلفة (كوتا Gemini) ومن غير حد أي حد يقدر يستنزفها */
+  var _rlBlocked = rateLimitRequest(request, { key: "ai:" + clientIp(request), limit: 20, message: "طلبات الـAI كتيرة — استنى دقيقة وجرّب تاني" });
+  if (_rlBlocked) return _rlBlocked;
+
   try {
     let serverHasVisualOptions = function(q) {
       if (!q || typeof q !== "object" || !Array.isArray(q.optionFigures)) return false;

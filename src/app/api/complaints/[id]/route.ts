@@ -3,11 +3,20 @@ import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
 import { notifyStudent } from "@/lib/notify";
 import { insertDeviceMessage } from "@/lib/device-messages";
+import { verifyAdminRequest } from "@/lib/admin-session";
 export var maxDuration = 10;
 function cleanText(v, max) {
   return String(v == null ? "" : v).trim().slice(0, max);
 }
 export async function PATCH(request, ctx) {
+  /* (و149 التحصين) بوابة الأدمن — العملية دي إدارية: من غير جلسة أدمن حقيقية (كوكي موقّع) مرفوضة فورًا. كانت مفتوحة لحد ما المستر بلّغ إن صاحبه فتح لوحة الأدمن من الكونسول */
+  try {
+    var _aidAdmin = await verifyAdminRequest();
+    if (!_aidAdmin) return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  } catch (_eGate) {
+    return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  }
+
   try {
     var id = "";
     try {

@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { normalizeWaPhone } from "@/lib/parent-message";
+import { verifyAdminRequest } from "@/lib/admin-session";
 export const dynamic = "force-dynamic";
 var KEY = "msg_channel";
 var ADMIN_PHONE_EGYPT = "201111111111";
@@ -80,6 +81,14 @@ async function readError(res) {
   }
 }
 export async function POST(request) {
+  /* (و149 التحصين) بوابة الأدمن — العملية دي إدارية: من غير جلسة أدمن حقيقية (كوكي موقّع) مرفوضة فورًا. كانت مفتوحة لحد ما المستر بلّغ إن صاحبه فتح لوحة الأدمن من الكونسول */
+  try {
+    var _aidAdmin = await verifyAdminRequest();
+    if (!_aidAdmin) return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  } catch (_eGate) {
+    return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  }
+
   try {
     var body = await request.json();
     var message = String(body && body.message || "").trim();

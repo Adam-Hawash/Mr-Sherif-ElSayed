@@ -4,6 +4,7 @@ import { db, safeWrite } from "@/lib/db";
 import { ensureDeviceMessageTables } from "@/lib/device-messages";
 import { verifyAdminRequest } from "@/lib/admin-session";
 import { isOwnedStudent } from "@/lib/ownership";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 export var maxDuration = 10;
 var tableEnsured = false;
 async function ensureComplaintTable() {
@@ -33,6 +34,10 @@ function cleanText(v, max) {
   return String(v == null ? "" : v).trim().slice(0, max);
 }
 export async function POST(request) {
+  /* (و149 التحصين) حد معدل ضد السبام — 5 طلب/دقيقة لكل IP */
+  var _spamBlocked = rateLimitRequest(request, { key: "spam:" + clientIp(request), limit: 5, message: "طلبات كتيرة — استنى دقيقة وجرّب تاني" });
+  if (_spamBlocked) return _spamBlocked;
+
   try {
     await ensureComplaintTable();
     var body = {};

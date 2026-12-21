@@ -3,7 +3,7 @@ import { db, safeWrite } from "@/lib/db";
 import { makeLibsqlClient, ensureSchema } from "@/lib/ensure-schema";
 import { verifyAdminRequest } from "@/lib/admin-session";
 import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
-import { passwordMatches, hashPassword, looksHashed } from "@/lib/student-auth";
+import { passwordMatches, storePassword } from "@/lib/student-auth";
 import { canonicalGrade } from "@/lib/grade-canonical";
 var schemaReady = null;
 function ensureStudentSchema() {
@@ -371,12 +371,10 @@ export async function GET(request) {
         if (!password || !pwOk) {
           return NextResponse.json({ students: [], total: 0, page: 1, pageSize: 1, totalPages: 0, reason: "wrong_password" }, { status: 403, headers: noStore });
         }
-        try {
-          if (!looksHashed(storedPw)) {
-            await db.student.update({ where: { id: student.id }, data: { password: hashPassword(password) } });
-          }
-        } catch (ePwUp) {
-        }
+        /* (و149 التحصين) اتشالت «الترقية لبكريبت بعد أول دخول» — هي كانت اللي
+           بتحوّل كلمات سر الطلاب لحاشات bcrypt بتظهر كده في لوحة التحكم
+           (الصورة اللي بعتها المستر) وتخلي كلمة السر مش مقروءة. الدخول
+           نفسه بيفضل bcrypt-aware للحاشات القديمة الموجودة أصلًا. */
         var st = student.status;
         if (st === "rejected" || st === "refused") {
           return NextResponse.json(
@@ -666,9 +664,9 @@ export async function POST(request) {
           status,
           parentName,
           parentPhone,
-          /* التحصين v3: كلمة السر بتتخزن متشفرة (bcrypt) من أول تسجيل —
-             مش نص صريح مستنى أول دخول */
-          password: hashPassword(password),
+          /* (و149 التحصين) كلمة السر بتتخزن نص صريح منسّق — بتظهر للمستر
+             زي ما الطالب كتبها — المقارنة عند الدخول تطبيعية */
+          password: storePassword(password),
           deviceId,
           deviceFp,
           deviceTraits,

@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { verifyAdminRequest } from "@/lib/admin-session";
 export const runtime = "nodejs";
+/* (و149 التحصين) المسار ده كان أخطر ثغرة حجب حسابات: أي حد يعرف رقم
+   طالب مرفوط أجهزته (أو أصلاً من غير ربط) كان يقدر يرفض حسابه نهائيًا
+   بطلب واحد من أي مكان — والحارس القديم اتلغى (قرار 2026-12) فمفيش
+   أي عميل شرعي بيناديه أصلًا. بقى إداري صافي: جلسة أدمن حقيقية أو 401. */
 export async function POST(request) {
   try {
+    var _aidReject = await verifyAdminRequest();
+    if (!_aidReject) {
+      return NextResponse.json({ ok: false, error: "غير مصرح — المسار ده للأدمن بس" }, { status: 401 });
+    }
     var body = {};
     try {
       body = await request.json();

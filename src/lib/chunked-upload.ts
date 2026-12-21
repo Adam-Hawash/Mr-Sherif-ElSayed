@@ -1,6 +1,18 @@
+import { getMyPhone } from "@/lib/my-identity";
+
 const CHUNK_SIZE = 3 * 1024 * 1024;
 const UPLOAD_TIMEOUT = 3e5;
 const PARALLEL_UPLOADS = 3;
+/* (و149 التحصين) هوية الطالب المسجل بتمشي مع كل نداء رفع — السيرفر
+   بيرفض رفع حل الواجبات من غير رقم طالب مسجل في الداتا */
+function myUploadHeaders() {
+  try {
+    var ph = getMyPhone();
+    return ph ? { "X-My-Phone": String(ph) } : {};
+  } catch (e) {
+    return {};
+  }
+}
 function uploadWithTimeout(url, options) {
   return Promise.race([
     fetch(url, options),
@@ -71,7 +83,7 @@ async function uploadOneChunk(file, uploadId, index, totalChunks, category) {
   fd.append("totalChunks", String(totalChunks));
   fd.append("fileName", file.name);
   fd.append("category", category);
-  const res = await uploadChunkWithRetry("/api/upload/chunk", { method: "POST", body: fd });
+  const res = await uploadChunkWithRetry("/api/upload/chunk", { method: "POST", body: fd, headers: myUploadHeaders() });
   if (!res.ok) throw new Error(await readUploadError(res));
   const data = await res.json();
   return Number(data.received ?? end - start);
@@ -84,7 +96,7 @@ async function finalizeUpload(file, uploadId, totalChunks, category) {
   fd.append("fileType", file.type || "application/octet-stream");
   fd.append("category", category);
   fd.append("finalize", "1");
-  const res = await uploadChunkWithRetry("/api/upload/chunk", { method: "POST", body: fd });
+  const res = await uploadChunkWithRetry("/api/upload/chunk", { method: "POST", body: fd, headers: myUploadHeaders() });
   if (!res.ok) throw new Error(await readUploadError(res));
   const data = await res.json();
   return data;
@@ -101,7 +113,7 @@ async function uploadOnce(file, category, onProgress, statusMsg) {
     fd.append("totalChunks", "1");
     fd.append("fileName", file.name);
     fd.append("category", category);
-    const res = await uploadChunkWithRetry("/api/upload/chunk", { method: "POST", body: fd });
+    const res = await uploadChunkWithRetry("/api/upload/chunk", { method: "POST", body: fd, headers: myUploadHeaders() });
     if (!res.ok) throw new Error(await readUploadError(res));
     const data = await res.json();
     verifySize(data, file.size);

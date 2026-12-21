@@ -7,6 +7,7 @@ import { callGemini as callGeminiCentral, hasGeminiKey } from "@/lib/gemini";
 import { repairCorruptMath } from "@/lib/math-text";
 import { parseAIJsonArrayRobust } from "@/lib/ai-json";
 import { isWritingQuestion } from "@/lib/question-figures";
+import { verifyAdminRequest } from "@/lib/admin-session";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 var MAX_IMAGES = 30;
@@ -82,6 +83,14 @@ function finalizeQuestion(q) {
   };
 }
 export async function POST(request) {
+  /* (و149 التحصين) بوابة الأدمن — العملية دي إدارية: من غير جلسة أدمن حقيقية (كوكي موقّع) مرفوضة فورًا. كانت مفتوحة لحد ما المستر بلّغ إن صاحبه فتح لوحة الأدمن من الكونسول */
+  try {
+    var _aidAdmin = await verifyAdminRequest();
+    if (!_aidAdmin) return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  } catch (_eGate) {
+    return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  }
+
   try {
     if (!hasGeminiKey()) {
       return NextResponse.json({ error: "\u0645\u0641\u062A\u0627\u062D Gemini \u0645\u0634 \u0645\u062A\u0638\u0628\u0637 \u2014 \u0636\u064A\u0641\u0647 \u0641\u064A Environment Variables" }, { status: 500 });

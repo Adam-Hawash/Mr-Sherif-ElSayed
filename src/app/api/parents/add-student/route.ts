@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
 import { linkParentStudent, listParentStudents, normPhone, normName, normPwd } from "@/lib/parent-students";
 import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
-import { passwordMatches, hashPassword } from "@/lib/student-auth";
+import { passwordMatches, storePassword } from "@/lib/student-auth";
 import { canonicalGrade } from "@/lib/grade-canonical";
 var parentDdlDone = null;
 function ensureParentTable() {
@@ -121,7 +121,7 @@ export async function POST(request) {
           pid,
           newName,
           newPhone,
-          hashPassword(newPwd),
+          storePassword(newPwd),
           newGrade || "",
           String(parent.name || ""),
           parentPhoneNorm

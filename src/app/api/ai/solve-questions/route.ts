@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { callGemini, hasGeminiKey } from "@/lib/gemini";
 import { repairModelJson } from "@/lib/math-text";
 import { ensureEnglishText, containsArabic } from "@/lib/english-only";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 var FILE_URL_RE = /\/api\/files\/([A-Za-z0-9_-]{4,80})/;
@@ -55,6 +56,10 @@ function questionBrief(q) {
   return lines.join("\n");
 }
 export async function POST(request) {
+  /* (و149 التحصين) حد معدل — مسارات الـAI مكلفة (كوتا Gemini) ومن غير حد أي حد يقدر يستنزفها */
+  var _rlBlocked = rateLimitRequest(request, { key: "ai:" + clientIp(request), limit: 20, message: "طلبات الـAI كتيرة — استنى دقيقة وجرّب تاني" });
+  if (_rlBlocked) return _rlBlocked;
+
   try {
     if (!hasGeminiKey()) {
       return NextResponse.json({ error: "\u0645\u0641\u0627\u062A\u064A\u062D \u0627\u0644\u0630\u0643\u0627\u0621 \u0627\u0644\u0627\u0635\u0637\u0646\u0627\u0639\u064A \u0645\u0634 \u0645\u0648\u062C\u0648\u062F\u0629 (GEMINI_API_KEYS)" }, { status: 500 });

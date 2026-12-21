@@ -1090,7 +1090,28 @@ function StudentsManager({ onStatsRefresh, onViewImage }) {
     /* (2026-و29) طلب المستر الحرفي: الرقم والباسورد اللي الطالب دخل بيه
        ظاهرين في اللوحة عشان نساعده لما ينسى — زرار نسخ جنب كل واحد */
   }
-                    {s.password ? <button
+                    {s.password ? (String(s.password || "").match(/^\$2[aby]\$|^\$argon2/) ? <button
+    type="button"
+    className="text-[10px] font-mono bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/40 rounded px-1.5 py-0.5 text-amber-600 dark:text-amber-400 transition-colors cursor-pointer"
+    title="كلمة السر متخزنة مشفّرة من نسخة قديمة — اضغط تكتب كلمة سر جديدة تظهر وتتنسخ هنا عادي"
+    onClick={async function() {
+      var np = "";
+      try { np = window.prompt("كلمة السر الجديدة للطالب «" + (s.name || "") + "» — اكتبها وهي هتتخزن وتظهر هنا زي أي كلمة سر عادي:", "") || ""; } catch (eP) { np = ""; }
+      np = String(np).trim();
+      if (!np) return;
+      try {
+        const rr = await fetch("/api/students/" + s.id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: np }) });
+        if (rr.ok) {
+          toast.success("تم تحديث كلمة السر — دلوقتي ظاهرة عادي");
+          loadStudents(false);
+        } else {
+          toast.error("فشل تحديث كلمة السر — جرّب تاني");
+        }
+      } catch (eR) {
+        toast.error("حصل خطأ في الاتصال — جرّب تاني");
+      }
+    }}
+  >🔒 مشفّرة — اضغط تحطّ جديدة</button> : <button
     type="button"
     className="text-[10px] font-mono bg-muted hover:bg-muted/70 border border-border rounded px-1.5 py-0.5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
     title="اضغط لنسخ كلمة السر"
@@ -1102,7 +1123,7 @@ function StudentsManager({ onStatsRefresh, onViewImage }) {
         toast.error("\u0627\u0646\u0633\u062E\u0647\u0627 \u064A\u062F\u0648\u064A\u064B\u0627: " + s.password);
       }
     }}
-  >🔑 {s.password}</button> : <span className="text-[10px] text-muted-foreground">🔑 —</span>}
+  >🔑 {s.password}</button>) : <span className="text-[10px] text-muted-foreground">🔑 —</span>}
                   </div>
                   <p className="text-xs text-muted-foreground">ولي الأمر: {s.parentName} <span dir="ltr">({s.parentPhone})</span></p>
                   <div className="flex items-center gap-3 flex-wrap">

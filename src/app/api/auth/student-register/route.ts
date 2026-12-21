@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 import { cleanStr, normPhone, cleanPassword } from "@/lib/validate";
-import { hashPassword } from "@/lib/student-auth";
+import { storePassword } from "@/lib/student-auth";
 export const dynamic = "force-dynamic";
 export async function POST(req) {
   try {
@@ -40,7 +40,9 @@ export async function POST(req) {
       data: {
         name: String(name).trim(),
         phone: cleanPhone,
-        password: hashPassword(password),
+        /* (و149 التحصين) تخزين صريح منسّق — كلمة السر بتظهر للمستر زي ما
+           الطالب كتبها (المقارنة عند الدخول تطبيعية فأي شكل بيدخل) */
+        password: storePassword(password),
         grade: grade || "\u062A\u0627\u0644\u062A\u0629 \u0625\u0639\u062F\u0627\u062F\u064A",
         parentName: parentName ? String(parentName).trim() : "",
         parentPhone: parentPhone ? String(parentPhone).trim() : "",

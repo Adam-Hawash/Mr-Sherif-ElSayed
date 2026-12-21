@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { sweepAssignmentNotifications } from "@/lib/assignment-notify";
 import { db } from "@/lib/db";
+import { verifyAdminRequest } from "@/lib/admin-session";
 async function diag() {
   function mask(s) {
     var t = String(s || "");
@@ -76,6 +77,14 @@ async function diag() {
   return NextResponse.json(out);
 }
 export async function GET(request) {
+  /* (و149 التحصين) بوابة الأدمن — العملية دي إدارية: من غير جلسة أدمن حقيقية (كوكي موقّع) مرفوضة فورًا. كانت مفتوحة لحد ما المستر بلّغ إن صاحبه فتح لوحة الأدمن من الكونسول */
+  try {
+    var _aidAdmin = await verifyAdminRequest();
+    if (!_aidAdmin) return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  } catch (_eGate) {
+    return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  }
+
   try {
     var url = new URL(request.url);
     if (url.searchParams.get("diag") === "1") return diag();
@@ -88,5 +97,13 @@ export async function GET(request) {
   }
 }
 export async function POST(request) {
+  /* (و149 التحصين) بوابة الأدمن — العملية دي إدارية: من غير جلسة أدمن حقيقية (كوكي موقّع) مرفوضة فورًا. كانت مفتوحة لحد ما المستر بلّغ إن صاحبه فتح لوحة الأدمن من الكونسول */
+  try {
+    var _aidAdmin = await verifyAdminRequest();
+    if (!_aidAdmin) return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  } catch (_eGate) {
+    return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  }
+
   return GET(request);
 }

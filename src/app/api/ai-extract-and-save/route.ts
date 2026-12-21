@@ -4,9 +4,18 @@ import { db, safeWrite } from "@/lib/db";
 import { ensureEnglishQuestions } from "@/lib/english-only";
 import { repairModelJson } from "@/lib/math-text";
 import { callGemini as callGeminiCentral, hasGeminiKey } from "@/lib/gemini";
+import { verifyAdminRequest } from "@/lib/admin-session";
 export const runtime = "nodejs";
 export const maxDuration = 120;
 export async function POST(request) {
+  /* (و149 التحصين) بوابة الأدمن — العملية دي إدارية: من غير جلسة أدمن حقيقية (كوكي موقّع) مرفوضة فورًا. كانت مفتوحة لحد ما المستر بلّغ إن صاحبه فتح لوحة الأدمن من الكونسول */
+  try {
+    var _aidAdmin = await verifyAdminRequest();
+    if (!_aidAdmin) return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  } catch (_eGate) {
+    return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+  }
+
   try {
     var formData = await request.formData();
     var file = formData.get("file");

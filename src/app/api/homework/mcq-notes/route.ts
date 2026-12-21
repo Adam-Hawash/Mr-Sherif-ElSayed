@@ -2,9 +2,14 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { generateMcqNotes, mcqNoteKey } from "@/lib/mcq-notes";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 export async function POST(request) {
+  /* (و149 التحصين) حد معدل — مسارات الـAI مكلفة (كوتا Gemini) ومن غير حد أي حد يقدر يستنزفها */
+  var _rlBlocked = rateLimitRequest(request, { key: "ai:" + clientIp(request), limit: 20, message: "طلبات الـAI كتيرة — استنى دقيقة وجرّب تاني" });
+  if (_rlBlocked) return _rlBlocked;
+
   try {
     var body = await request.json();
     var resultId = String(body.resultId || "");

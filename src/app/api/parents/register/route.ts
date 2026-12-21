@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
 import { ensureParentStudentTable, linkParentStudent } from "@/lib/parent-students";
 import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
-import { passwordMatches, hashPassword } from "@/lib/student-auth";
+import { passwordMatches, storePassword } from "@/lib/student-auth";
 var parentDdlDone = null;
 function ensureParentTable() {
   if (!parentDdlDone) {
@@ -307,7 +307,8 @@ export async function POST(request) {
           data: {
             name: parentNameDefault,
             phone: parentPhoneNorm,
-            password: hashPassword(parentPassword),
+            /* (و149 التحصين) تخزين صريح منسّق لكلمة سر ولي الأمر */
+            password: storePassword(parentPassword),
             studentId: student.id
           }
         });

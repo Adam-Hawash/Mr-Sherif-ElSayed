@@ -2,9 +2,14 @@
 import { NextResponse } from "next/server";
 import { callGemini as callGeminiCentral, hasGeminiKey } from "@/lib/gemini";
 import { repairModelJson } from "@/lib/math-text";
+import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export const maxDuration = 120;
 export async function POST(request) {
+  /* (و149 التحصين) حد معدل — مسارات الـAI مكلفة (كوتا Gemini) ومن غير حد أي حد يقدر يستنزفها */
+  var _rlBlocked = rateLimitRequest(request, { key: "ai:" + clientIp(request), limit: 20, message: "طلبات الـAI كتيرة — استنى دقيقة وجرّب تاني" });
+  if (_rlBlocked) return _rlBlocked;
+
   try {
     var formData = await request.formData();
     var file = formData.get("file");

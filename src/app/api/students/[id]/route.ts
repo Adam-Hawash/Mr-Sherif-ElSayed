@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { cascadeDeleteStudent } from "@/lib/student-cascade";
 import { verifyAdminRequest } from "@/lib/admin-session";
+import { storePassword } from "@/lib/student-auth";
 import { canonicalGrade } from "@/lib/grade-canonical";
 async function guardAdmin() {
   var adminId = await verifyAdminRequest();
@@ -69,6 +70,12 @@ export async function PUT(request, { params }) {
     const updateData = {};
     if (name) updateData.name = name;
     if (phone) updateData.phone = phone;
+    /* (و149 التحصين) المستر يقدر يظبط كلمة سر الطالب من لوحة التحكم —
+       بتتخزن نص صريح منسّق زي ما كتبها (بتصلّح الحسابات القديمة اللي
+       كانت متخزنة hash مش مقروء — الصورة اللي بعتها المستر) */
+    if (typeof body.password === "string" && body.password.trim()) {
+      updateData.password = storePassword(body.password);
+    }
     /* (و141) تعديل الصف من الأدمن بيتوحّد للاسم الموحد برضه */
     if (grade) updateData.grade = canonicalGrade(String(grade).trim());
     if (status) updateData.status = status;
