@@ -187,6 +187,8 @@ export function ParentRegisterView() {
         <div className="relative rounded-2xl p-[2px] bg-gradient-to-br from-gold-400 via-gold-600 to-gold-400">
           <Card className="rounded-2xl border-0 shadow-lg">
             <CardContent className="p-5">
+              {/* (و150 التحصين) حقول ولي الأمر داخل فورم صحيح */}
+              <form noValidate autoComplete="on" onSubmit={function(e) { e.preventDefault(); }}>
               <div className="space-y-4">
                 <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
                   <p className="text-[13px] leading-relaxed text-foreground">
@@ -269,11 +271,12 @@ export function ParentRegisterView() {
                     </div>
                   </div>
                 </div>
-                <Button className="w-full min-h-[44px] font-semibold" onClick={handleRegister} disabled={loading}>{loading ? <><Loader2 className="h-4 w-4 ml-2 animate-spin" />جاري التسجيل...</> : "\u0627\u0639\u0645\u0644 \u062D\u0633\u0627\u0628 \u0648\u0644\u064A \u0623\u0645\u0631"}</Button>
-                <p className="text-center text-sm text-muted-foreground">مسجل قبل كده؟ <button onClick={function() {
+                <Button type="button" className="w-full min-h-[44px] font-semibold" onClick={handleRegister} disabled={loading}>{loading ? <><Loader2 className="h-4 w-4 ml-2 animate-spin" />جاري التسجيل...</> : "\u0627\u0639\u0645\u0644 \u062D\u0633\u0627\u0628 \u0648\u0644\u064A \u0623\u0645\u0631"}</Button>
+                <p className="text-center text-sm text-muted-foreground">مسجل قبل كده؟ <button type="button" onClick={function() {
     setView("parent-login");
   }} className="text-primary font-medium hover:underline cursor-pointer">سجل دخولك</button></p>
               </div>
+              </form>
             </CardContent>
           </Card>
         </div>
@@ -336,6 +339,8 @@ export function ParentLoginView() {
         <div className="relative rounded-2xl p-[2px] bg-gradient-to-br from-gold-400 via-gold-600 to-gold-400">
           <Card className="rounded-2xl border-0 shadow-lg">
             <CardContent className="p-6">
+              {/* (و150 التحصين) دخول ولي الأمر داخل فورم صحيح */}
+              <form noValidate autoComplete="on" onSubmit={function(e) { e.preventDefault(); }}>
               <div className="space-y-4">
                 <ParentPhoneField value={phone} onChange={setPhone} placeholder="رقم تليفونك الشخصي" id="pl-phone" />
                 <ParentPasswordField value={password} onChange={setPassword} placeholder="باسوردك الشخصي" id="pl-password" />
@@ -348,13 +353,14 @@ export function ParentLoginView() {
   >
                   {loading ? <><Loader2 className="h-4 w-4 ml-2 animate-spin" />استنى شوية...</> : "\u0627\u062F\u062E\u0644 \u062D\u0633\u0627\u0628\u0643"}
                 </button>
-                <p className="text-center text-sm text-muted-foreground">لسه مش عامل حساب؟ <button onClick={function() {
+                <p className="text-center text-sm text-muted-foreground">لسه مش عامل حساب؟ <button type="button" onClick={function() {
     setView("parent-register");
   }} className="text-primary font-medium hover:underline cursor-pointer">اعمل حساب ولي أمر</button></p>
-                <p className="text-center text-sm text-muted-foreground">انت طالب؟ <button onClick={function() {
+                <p className="text-center text-sm text-muted-foreground">انت طالب؟ <button type="button" onClick={function() {
     setView("auth-login");
   }} className="text-primary font-medium hover:underline cursor-pointer">سجل دخولك من هنا</button></p>
               </div>
+              </form>
             </CardContent>
           </Card>
         </div>

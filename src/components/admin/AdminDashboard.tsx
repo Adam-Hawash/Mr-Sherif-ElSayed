@@ -272,7 +272,7 @@ export function AdminDashboard() {
     };
   }, []);
   const [newCommunityCount, setNewCommunityCount] = useState(0);
-  const adminCommunitySeenKey = "mg_admin_community_seen";
+  const adminCommunitySeenKey = "mg_notice_community";
   useEffect(function() {
     var alive = true;
     var check = async function() {
@@ -598,13 +598,13 @@ export function AdminDashboard() {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs">كلمة المرور الجديدة (اختياري)</Label>
-                    <Input value={settingsNewPass} onChange={(e) => setSettingsNewPass(e.target.value)} placeholder="6 حروف على الأقل" type="password" />
+                    <form className="contents" noValidate autoComplete="new-password" onSubmit={(e) => e.preventDefault()}><Input value={settingsNewPass} onChange={(e) => setSettingsNewPass(e.target.value)} placeholder="6 حروف على الأقل" type="password" name="new-password" /></form>
                   </div>
                   <div className="border-t pt-4">
                     <p className="text-[10px] text-muted-foreground mb-2">لكي تحفظ التغييرات، أدخل كلمة المرور الحالية:</p>
                     <div className="space-y-1.5">
                       <Label className="text-xs">كلمة المرور الحالية *</Label>
-                      <Input value={settingsOldPass} onChange={(e) => setSettingsOldPass(e.target.value)} placeholder="أدخل كلمة المرور الحالية" type="password" className="border-destructive/30 focus-visible:ring-destructive/30" />
+                      <form className="contents" noValidate autoComplete="current-password" onSubmit={(e) => e.preventDefault()}><Input value={settingsOldPass} onChange={(e) => setSettingsOldPass(e.target.value)} placeholder="أدخل كلمة المرور الحالية" type="password" className="border-destructive/30 focus-visible:ring-destructive/30" name="current-password" /></form>
                     </div>
                   </div>
                   {
@@ -626,7 +626,7 @@ export function AdminDashboard() {
                         {resendSaving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
                       </Button>
                     </div>
-                    <Input value={resendApiKey} onChange={(e) => setResendApiKey(e.target.value)} placeholder="re_xxxxxxxxxxxx" dir="ltr" type="password" className="font-mono text-xs" />
+                    <form className="contents" noValidate onSubmit={(e) => e.preventDefault()}><Input value={resendApiKey} onChange={(e) => setResendApiKey(e.target.value)} placeholder="re_xxxxxxxxxxxx" dir="ltr" type="password" className="font-mono text-xs" name="resend-api-key" autoComplete="off" /></form>
                     <p className="text-[10px] text-muted-foreground">يُستخدم لإرسال إشعارات بالبريد للطلاب. احصل عليه من resend.com</p>
                   </div>
                   {

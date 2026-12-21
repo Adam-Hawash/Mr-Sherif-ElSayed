@@ -587,7 +587,7 @@ export function PlayerSettingsPanel() {
               <div className="space-y-1"><Label className="text-xs">اسم المرسل (Sender Name)</Label><Input value={sender} onChange={(e) => setSender(e.target.value)} placeholder="MathGenius" dir="ltr" /></div>
               {channel === "sms" && provider.toLowerCase() === "twilio" && <>
                   <div className="space-y-1"><Label className="text-xs">Account SID</Label><Input value={username} onChange={(e) => setUsername(e.target.value)} dir="ltr" /></div>
-                  <div className="space-y-1"><Label className="text-xs">Auth Token</Label><Input value={password} onChange={(e) => setPassword(e.target.value)} type="password" dir="ltr" /></div>
+                  <div className="space-y-1"><Label className="text-xs">Auth Token</Label><form className="contents" noValidate autoComplete="off" onSubmit={(e) => e.preventDefault()}><Input value={password} onChange={(e) => setPassword(e.target.value)} type="password" dir="ltr" name="auth-token" /></form></div>
                 </>}
             </div>}
           <div className="flex gap-2 flex-wrap">

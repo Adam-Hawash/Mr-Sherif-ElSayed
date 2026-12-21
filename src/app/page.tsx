@@ -89,6 +89,7 @@ function AdminGate() {
         setGateDone(true);
         try {
           localStorage.removeItem("mg_admin");
+          localStorage.removeItem("mg_admin_community_seen");
         } catch (e0) {}
         try {
           useAppStore.getState().logout();

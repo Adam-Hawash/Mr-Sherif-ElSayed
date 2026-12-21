@@ -7,6 +7,8 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "postinstall": "prisma generate",
+    "test:security": "playwright test security-audit.spec.ts",
+    "audit:api": "node api-security-check.js",
     "build:cf": "prisma generate && node scripts/patch-cf-glues.mjs && NEXT_PRIVATE_STANDALONE=true FF_CF_BUILD=1 next build --webpack && FF_CF_BUILD=1 opennextjs-cloudflare build --skipNextBuild",
     "preview:cf": "opennextjs-cloudflare preview",
     "deploy:cf": "opennextjs-cloudflare deploy"
@@ -62,6 +64,7 @@
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "1.20.18",
+    "@playwright/test": "^1.49.1",
     "@types/katex": "^0.16.8",
     "@types/web-push": "^3.6.4"
   }

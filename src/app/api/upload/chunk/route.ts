@@ -117,6 +117,14 @@ export async function POST(req) {
     });
     if (ipBlocked) return ipBlocked;
 
+    /* (و150 التحصين) الراوت ده بيقبل multipart/form-data بس — أي حاجة
+       تانية (JSON/نص) مرفوضة 400 فورًا من غير ما نحلل بايتات المُرسل،
+       والتصريح الحقيقي (جلسة أدمن/هوية طالب) بيتم بعد قراءة التصنيف تحت */
+    var ctHeader = String(req.headers.get("content-type") || "");
+    if (ctHeader.indexOf("multipart/form-data") !== 0) {
+      return NextResponse.json({ error: "طلب غير صالح — الرفع لازم multipart/form-data" }, { status: 400 });
+    }
+
     var formData = await req.formData();
     var file = formData.get("file");
     var uploadId = String(formData.get("uploadId") || "").replace(/[^a-zA-Z0-9\-]/g, "");

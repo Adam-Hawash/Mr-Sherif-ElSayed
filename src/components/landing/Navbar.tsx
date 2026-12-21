@@ -459,6 +459,7 @@ function AdminLoginDialog() {
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-4 pt-2">
+          <form noValidate autoComplete="on" onSubmit={function(e) { e.preventDefault(); }}>
           <div className="space-y-2">
             <Label htmlFor="admin-dialog-email" className="text-foreground">
               {T("\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u0623\u0648 \u0631\u0642\u0645 \u0627\u0644\u062A\u0644\u064A\u0641\u0648\u0646", "Email or Phone")}
@@ -504,6 +505,7 @@ function AdminLoginDialog() {
                 {T("\u062C\u0627\u0631\u064A \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062F\u062E\u0648\u0644...", "Logging in...")}
               </> : T("\u062F\u062E\u0648\u0644 \u0644\u0648\u062D\u0629 \u0627\u0644\u062A\u062D\u0643\u0645", "Login to Dashboard")}
           </Button>
+          </form>
         </div>
       </DialogContent>
     </Dialog>;

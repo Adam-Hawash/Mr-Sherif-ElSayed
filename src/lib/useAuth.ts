@@ -7,12 +7,12 @@ export function useAuth() {
   useEffect(() => {
     try {
       const storedStudent = localStorage.getItem("mg_student");
-      const storedAdmin = localStorage.getItem("mg_admin");
+      /* (و150 التحصين): بيانات الأدمن عمرها ما بتتخزن في localStorage —
+         الجلسة بتتأكد من السيرفر بالكوكي الموقّع /api/admin/whoami،
+         ولو فيه بيانات أدمن قديمة متخزنة من نسخ قديمة بتتشال هنا */
+      localStorage.removeItem("mg_admin");
       if (storedStudent) {
         setStudent(JSON.parse(storedStudent));
-      }
-      if (storedAdmin) {
-        setAdmin(JSON.parse(storedAdmin));
       }
     } catch (e) {
       console.error("Failed to parse auth", e);
@@ -27,7 +27,8 @@ export function useAuth() {
     setAdmin(null);
   };
   const loginAdmin = (data) => {
-    localStorage.setItem("mg_admin", JSON.stringify(data));
+    /* (و150 التحصين) الأدمن في الذاكرة بس — مفيش localStorage خالص */
+    localStorage.removeItem("mg_admin");
     localStorage.removeItem("mg_student");
     setAdmin(data);
     setStudent(null);

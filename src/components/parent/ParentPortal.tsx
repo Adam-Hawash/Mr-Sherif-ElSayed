@@ -476,9 +476,9 @@ export function ParentPortal() {
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">{addMode === "link" ? "\u0628\u0627\u0633\u0648\u0631\u062F \u0627\u0644\u0637\u0627\u0644\u0628 \u0641\u064A \u0627\u0644\u0645\u0646\u0635\u0629" : "\u0628\u0627\u0633\u0648\u0631\u062F \u062C\u062F\u064A\u062F \u0644\u0644\u0637\u0627\u0644\u0628"}</Label>
-                <Input value={fPwd} onChange={function(e) {
+                <form className="contents" noValidate autoComplete="current-password" onSubmit={function(e) { e.preventDefault(); }}><Input value={fPwd} onChange={function(e) {
     setFPwd(e.target.value);
-  }} type="password" dir="ltr" />
+  }} type="password" dir="ltr" name="password" /></form>
               </div>
               {addMode === "create" && <div className="space-y-1">
                   <Label className="text-xs">الصف الدراسي</Label>
