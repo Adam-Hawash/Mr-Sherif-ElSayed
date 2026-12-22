@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { cascadeDeleteStudent } from "@/lib/student-cascade";
 import { verifyAdminRequest } from "@/lib/admin-session";
-import { storePassword } from "@/lib/student-auth";
+import { storePassword, hashPassword } from "@/lib/student-auth";
+import { adminPasswordOut, encPw } from "@/lib/password-vault";
 import { canonicalGrade } from "@/lib/grade-canonical";
 async function guardAdmin() {
   var adminId = await verifyAdminRequest();
@@ -49,7 +50,12 @@ export async function GET(_request, { params }) {
     if (!isAdminReq) {
       return NextResponse.json({ student: safeStudentOutPublic(student) });
     }
-    return NextResponse.json({ student });
+    /* (و156 خزنة كلمات السر) تفاصيل الطالب في اللوحة — كلمة السر بتتعرض مفكوكة
+       سيرفريًا بعد تأكيد جلسة الأدمن، والعمود المشفّر مش بيطلع في الرد */
+    var pwOutDetail = await adminPasswordOut(student);
+    var studentDetail = { ...student, password: pwOutDetail.password, passwordIsHashed: pwOutDetail.passwordIsHashed };
+    delete studentDetail.passwordEnc;
+    return NextResponse.json({ student: studentDetail });
   } catch (error) {
     console.error("Student detail error:", error);
     return NextResponse.json({ error: "Failed to fetch student" }, { status: 500 });
@@ -71,10 +77,11 @@ export async function PUT(request, { params }) {
     if (name) updateData.name = name;
     if (phone) updateData.phone = phone;
     /* (و149 التحصين) المستر يقدر يظبط كلمة سر الطالب من لوحة التحكم —
-       بتتخزن نص صريح منسّق زي ما كتبها (بتصلّح الحسابات القديمة اللي
-       كانت متخزنة hash مش مقروء — الصورة اللي بعتها المستر) */
+       (و156 خزنة كلمات السر) بتتخزن حاش bcrypt للمقارنة + نسخة AES
+       للعرض في اللوحة زي ما كتبها بالظبط — مفيش نص صريح في القاعدة */
     if (typeof body.password === "string" && body.password.trim()) {
-      updateData.password = storePassword(body.password);
+      updateData.password = hashPassword(body.password);
+      updateData.passwordEnc = await encPw(storePassword(body.password));
     }
     /* (و141) تعديل الصف من الأدمن بيتوحّد للاسم الموحد برضه */
     if (grade) updateData.grade = canonicalGrade(String(grade).trim());

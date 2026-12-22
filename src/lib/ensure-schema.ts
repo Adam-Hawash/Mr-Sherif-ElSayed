@@ -126,6 +126,8 @@ var SCHEMA_COLUMNS = [
   ["Payment", "reviewedBy", "TEXT", "DEFAULT ''"],
   // (2026-و29) نظام المجموعات — عمود مجموعة الطالب + استهداف المجموعات للامتحانات والواجبات
   ["Student", "groupId", "TEXT", "DEFAULT ''"],
+  // (2026-و156) خزنة كلمات السر — نسخة AES من النص الصريح للعرض للأدمن بس
+  ["Student", "passwordEnc", "TEXT", "DEFAULT ''"],
   ["Exam", "targetGroupIds", "TEXT", "DEFAULT ''"],
   ["Homework", "targetGroupIds", "TEXT", "DEFAULT ''"],
   // (و43) الكتب بلينك خارجي — عمود جديد على Book للقواعد الموجودة

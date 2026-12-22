@@ -21,6 +21,9 @@ model Student {
   name         String
   phone        String            @unique
   password     String            @default("")
+  /* (2026-و156) خزنة كلمات السر: نسخة AES-256-GCM من النص الصريح —
+     بتظهر للأدمن بس بعد فك سيرفري، ومش بتظهر لأي حد يسرق القاعدة */
+  passwordEnc  String            @default("")
   grade        String
   status       String            @default("pending")
   parentName   String            @default("")
