@@ -95,7 +95,7 @@ jobs:
         env:
           BASE_URL: ${{ steps.url.outputs.url }}
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report
-        run: npx playwright test security-audit.spec.ts --reporter=html --retries=1
+        run: npx playwright test security-audit.spec.ts --reporter=html --retries=2 --workers=1
 
       - name: Upload HTML report (even on failure)
         if: always() && steps.url.outputs.url != ''
