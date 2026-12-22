@@ -39,6 +39,7 @@ jobs:
           - { id: ZICOLA, name: "Zicola In Math" }
           - { id: GENIUS, name: "Maths Genius" }
           - { id: SABRY, name: "Mr Mohamed Sabry" }
+          - { id: ALQAID, name: "Mensat Al Qaid (Mr Amr Rushdy)" }
     steps:
       - uses: actions/checkout@v4
 
@@ -69,6 +70,7 @@ jobs:
           - { id: ZICOLA, name: "Zicola In Math" }
           - { id: GENIUS, name: "Maths Genius" }
           - { id: SABRY, name: "Mr Mohamed Sabry" }
+          - { id: ALQAID, name: "Mensat Al Qaid (Mr Amr Rushdy)" }
     steps:
       - uses: actions/checkout@v4
 
