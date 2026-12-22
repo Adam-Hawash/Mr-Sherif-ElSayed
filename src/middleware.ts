@@ -32,6 +32,15 @@ function secure(res) {
   res.headers.set("Referrer-Policy", "no-referrer");
   res.headers.set("X-Frame-Options", "SAMEORIGIN");
   res.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  /* (و154) مسح إعلان HTTP/3 الميت — قياسات حية من 10 دول: UDP/443 مقفول
+     تماماً على السيرفر مع إن البروكسي معلن h3 بكاش 30 يوم في المتصفحات
+     (alt-svc: h3=":443"; ma=2592000) — كروم بيجرب QUIC الميت فيقع في
+     «This page couldn't load». alt-svc: clear بيمسح الكاش القديم من كل
+     متصفح مرة واحدة فبترجع TCP فورًا — RFC 7838 §4.1. لو البروكسي
+     فوقنا بيكتب هيدر alt-svc بتاعه فده harm-free احتياط. */
+  try {
+    res.headers.set("Alt-Svc", "clear");
+  } catch (eA) {}
   return res;
 }
 function forbidden() {
