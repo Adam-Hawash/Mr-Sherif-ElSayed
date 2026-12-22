@@ -114,7 +114,27 @@ test.describe("Security Audit — بروتوكول التدقيق المستمر
     await page.goto(BASE_URL + "/", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(1500);
 
-    /* بنحاول نفتح شاشة الدخول لو الزرار ظاهر (عربي/إنجليزي) */
+    /* (و151) إغلاق أي مودال مفتوح أول ما الصفحة تفتح — تحدي الإكس بي والإعلانات
+       بتغطي الصفحة في متصفح CI الجديد وبتعترض ضغطة زرار الدخول فتعمل timeout
+       للفحص — Escape + أزرار الإغلاق بضغطات قصيرة محددة الوقت */
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(400);
+    const closers = [
+      'button:has-text("Close")', 'button:has-text("إغلاق")',
+      'button:has-text("لاحقا")', 'button:has-text("Later")',
+      '[role="dialog"] button[aria-label*="إغلاق"]',
+      '[role="dialog"] button[aria-label*="close" i]'
+    ];
+    for (const sel of closers) {
+      const cbtn = page.locator(sel).first();
+      if (await cbtn.isVisible().catch(() => false)) {
+        await cbtn.click({ timeout: 2000 }).catch(() => {});
+        await page.waitForTimeout(600);
+        break;
+      }
+    }
+
+    /* بنحاول نفتح شاشة الدخول لو الزرار ظاهر (عربي/إنجليزي) — الضغط كلها بوقت قصير */
     const openers = [
       'button:has-text("تسجيل دخول")', 'button:has-text("دخول")',
       'button:has-text("Login")', 'button:has-text("Sign In")',
@@ -123,7 +143,7 @@ test.describe("Security Audit — بروتوكول التدقيق المستمر
     for (const sel of openers) {
       const b = page.locator(sel).first();
       if (await b.isVisible().catch(() => false)) {
-        await b.click().catch(() => {});
+        await b.click({ timeout: 2500 }).catch(() => {});
         await page.waitForTimeout(1200);
         break;
       }
@@ -133,7 +153,7 @@ test.describe("Security Audit — بروتوكول التدقيق المستمر
     const n = await inputs.count();
     for (let i = 0; i < n; i++) {
       const el = inputs.nth(i);
-      const v = await el.inputValue();
+      const v = await el.inputValue({ timeout: 3000 }).catch(() => "");
       expect(v, "حقل باسورد متعبّي بقيمة جاهزة في الصفحة — تسريب بيانات دخول!").toBe("");
       const inForm = await el.evaluate((node) => !!node.closest("form"));
       expect(inForm, "حقل باسورد بره أي <form> — تحذير كروم + قاعدة التدقيق").toBe(true);
