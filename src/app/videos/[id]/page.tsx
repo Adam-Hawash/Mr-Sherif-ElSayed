@@ -30,7 +30,9 @@ export default function VideoDetailPage({ params }) {
           const data = await res.json();
           setVideo(data);
           if (data.isUnlocked && !data.isLocked) {
-            const tRes = await fetch(`/api/video-ticket?videoId=${videoId}&studentId=${encodeURIComponent(sId)}`);
+            /* (و152) الرقم بيتبعت مع التذكرة — من غيره فحص الملكية بيرفض الطالب المسجل
+               (ده كان سبب «غير مصرح — تأكد إنك بتفتح بياناتك بنفسك» على لينكات الفيديو) */
+            const tRes = await fetch(`/api/video-ticket?videoId=${videoId}&studentId=${encodeURIComponent(sId)}&phone=${encodeURIComponent(currentStudent?.phone || "")}`);
             const tData = await tRes.json();
             if (tRes.ok && tData.ok && tData.ticket) setTicket(tData.ticket);
             else setTicketErr(tData.error || "\u0627\u0644\u0641\u064A\u062F\u064A\u0648 \u0645\u0634 \u0645\u062A\u0627\u062D \u2014 \u0644\u0648 \u062F\u0641\u0639\u062A \u062A\u0648\u0627\u0635\u0644 \u0645\u0639 \u0627\u0644\u0625\u062F\u0627\u0631\u0629");
@@ -108,7 +110,7 @@ export default function VideoDetailPage({ params }) {
     onClick={function() {
       setTicketErr("");
       const sId = student?.id || "";
-      fetch(`/api/video-ticket?videoId=${videoId}&studentId=${encodeURIComponent(sId)}`).then(function(r) {
+      fetch(`/api/video-ticket?videoId=${videoId}&studentId=${encodeURIComponent(sId)}&phone=${encodeURIComponent(student?.phone || "")}`).then(function(r) {
         return r.json();
       }).then(function(d) {
         if (d && d.ok && d.ticket) setTicket(d.ticket);

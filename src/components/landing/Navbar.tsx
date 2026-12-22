@@ -54,6 +54,10 @@ export function Navbar() {
   const isAuthenticated = !!currentStudent || isAdminLoggedIn;
   const isAuthPage = currentView === "auth-login" || currentView === "auth-register";
   const handleLogout = () => {
+    /* (و152) مسح كوكي جلسة الطالب الموقعة مع الخروج — الأجهزة المشتركة ما تفضلش شايفة الجلسة */
+    try {
+      fetch("/api/student-session/logout", { method: "POST" }).catch(function() {});
+    } catch (eSess) {}
     logout();
     setMobileMenu(false);
     toast.success("\u062A\u0645 \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062E\u0631\u0648\u062C \u0628\u0646\u062C\u0627\u062D");

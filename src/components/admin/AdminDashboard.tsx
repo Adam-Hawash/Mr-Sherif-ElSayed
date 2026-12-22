@@ -342,11 +342,18 @@ export function AdminDashboard() {
     whoamiRanRef.current = true;
     fetch("/api/admin/whoami", { cache: "no-store" }).then(function(r) {
       if (!r.ok) {
+        /* (و152) من غير Reload للصفحة كلها — الجلسة خلصت = خروج SPA هادي
+           ورسالة واضحة للمستر إن الكوكي لازم دخول جديد (بعد تدوير السر
+           الكوكي القديمة بتتبطل والدخول من جديد بيصلحها فورًا) */
         try {
           localStorage.removeItem("mg_admin");
         } catch (e) {
         }
-        window.location.href = "/";
+        toast.error("انتهت جلسة الأدمن — سجّل دخول من جديد", { duration: 6000 });
+        try {
+          useAppStore.getState().logout();
+        } catch (e2) {
+        }
       }
     }).catch(function() {
     });

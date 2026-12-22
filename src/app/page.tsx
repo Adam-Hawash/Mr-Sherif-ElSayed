@@ -9,6 +9,7 @@ import { Reveal } from "@/components/landing/Reveal";
 import { DailyInfoToast } from "@/components/student/DailyInfoToast";
 import dynamic from "next/dynamic";
 import { useEffect, useState, useRef } from "react";
+import { toast } from "sonner";
 import { PlatformLoader } from "@/components/PlatformLoader";
 /* (و139) تحدي الستريك القديم (سؤال اليوم × 10 أيام) اتمسح خالص
    بطلب المستر الحرفي: «امسح التحدي القديم خالص ال 10 أيام، خليه ال 15 يوم» —
@@ -94,6 +95,11 @@ function AdminGate() {
         try {
           useAppStore.getState().logout();
         } catch (e1) {}
+        /* (و152) رسالة واضحة بدل الهدوء المبهم — الجلسة القديمة اتبطلت
+           بعد تدوير السر، والدخول من جديد بيفتح اللوحة فورًا */
+        try {
+          toast.error("انتهت جلسة الأدمن — سجّل دخول من جديد", { duration: 6000 });
+        } catch (eT) {}
       }
     }).catch(function() {
       if (!dead) setGateDone(true);

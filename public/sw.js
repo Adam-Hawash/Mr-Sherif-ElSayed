@@ -48,8 +48,22 @@ self.addEventListener('fetch', function (event) {
             return await fetch(req)
           } catch (e) { /* خدعة شبكة لحظية — محاولة تانية */ }
         }
-        var hit = await caches.match(OFFLINE_URL)
-        return hit || Response.error()
+        /* (و152) عمرها ما بترجّع Response.error() — الرد الفاضي ده هو اللي
+           بيولّد صفحة كروم «This page couldn't load / Reload to try again»
+           لما الكاش يبقى فاضي وقت نشر/ريستارت للسيرفر. بدلها: صفحة أوفلاين
+           من الكاش، ولو مش موجودة نكوّنها لحظيًا كـ 503 HTML بتنعرض عادي */
+        var hit = await caches.match(OFFLINE_URL).catch(function () { return null })
+        if (hit) return hit
+        try {
+          var c = await caches.open(PWA_CACHE)
+          await c.add(OFFLINE_URL)
+          var hit2 = await c.match(OFFLINE_URL)
+          if (hit2) return hit2
+        } catch (eC) { }
+        return new Response(
+          '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>منصة مستر شريف</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0F0D0A;color:#F5EFE0;font-family:system-ui,sans-serif;text-align:center"><div><h1 style="font-size:20px;color:#E5BE5A">المنصة بتقفل وتفتح لحظة — نشر جديد</h1><p style="color:#B9AF97">اعمل إعادة محاولة بعد ثواني</p><button onclick="location.reload()" style="background:#C49A38;color:#0F0D0A;font-weight:700;border:0;border-radius:12px;padding:12px 28px;font-size:15px;cursor:pointer">إعادة المحاولة</button></div></body></html>',
+          { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
+        )
       })()
     )
   }

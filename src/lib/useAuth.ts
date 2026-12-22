@@ -34,6 +34,10 @@ export function useAuth() {
     setStudent(null);
   };
   const logout = () => {
+    /* (و152) مسح كوكي جلسة الطالب الموقعة مع الخروج */
+    try {
+      fetch("/api/student-session/logout", { method: "POST" }).catch(function() {});
+    } catch (eSess) {}
     localStorage.removeItem("mg_student");
     localStorage.removeItem("mg_admin");
     setStudent(null);
