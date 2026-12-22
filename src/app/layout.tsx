@@ -52,7 +52,22 @@ export default async function RootLayout({
         }, 3e3);
       })
     ]);
+    /* (و151) التحصين الأمني الحرج: منع أي أسرار من الوصول للمتصفح إطلاقًا —
+       نفس فحص الفاحص في المنصات التانية: admin_session_secret وكل مفاتيح
+       الأسرار ما بتخرجش من السيرفر في window.__INITIAL_CONFIG__ أبدًا */
+    var SECRET_CONFIG_KEYS_L = ["admin_session_secret", "msg_channel", "session_secret"];
+    var SECRET_KEY_PATTERN_L = /apikey|secret|token|password|webhook|private|bearer|credential|vapidprivate|pwd|device/i;
+    var SYSTEM_KEYS_L = ["adminsessionsecret", "sessionsecretv1", "pwdsecurev1", "pwdforcereset", "deviceresetv5", "adminsecretrotatedv1", "adminsecretrotatedv2", "msgchannel"];
+    var JUNK_KEYS_L = ["id", "isadmin", "role", "name", "totalpoints", "testcheckonly"];
+    var layoutIsSecretKeyL = function(key) {
+      var k = String(key || "").toLowerCase().replace(/[\s_-]+/g, "");
+      if (SECRET_CONFIG_KEYS_L.indexOf(String(key || "")) !== -1) return true;
+      if (SYSTEM_KEYS_L.indexOf(k) !== -1) return true;
+      if (JUNK_KEYS_L.indexOf(k) !== -1) return true;
+      return SECRET_KEY_PATTERN_L.test(k);
+    };
     for (var i = 0; i < configs.length; i++) {
+      if (layoutIsSecretKeyL(configs[i].key)) continue;
       initialConfig[configs[i].key] = configs[i].value;
     }
   } catch (e) {
