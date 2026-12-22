@@ -851,7 +851,7 @@ function VideosTab({ videos, watchedIds, approvedVideoIds, studentId, grade, vid
     }
     return String(h) + ":" + text.length;
   };
-  const requestTicket = (video) => {
+  const requestTicket = (video, isRetry) => {
     fetch("/api/video-ticket?videoId=" + video.id + "&studentId=" + encodeURIComponent(studentId || "") + "&phone=" + encodeURIComponent(getMyPhone())).then(function(r) {
       return r.json().then(function(d) {
         return { status: r.status, ok: r.ok, d };
@@ -863,6 +863,28 @@ function VideosTab({ videos, watchedIds, approvedVideoIds, studentId, grade, vid
       } else if (res.status === 402) {
         setPendingPaymentVideo({ id: video.id, title: video.title, price: video.price || 0, grade });
         setView("student-payment");
+      } else if (!isRetry && (studentId || "").length > 0) {
+        /* (و154) إصلاح ذاتي: فشل الملكية؟ حدّث الهوية من الجلسة الموقعة
+           على السيرفر (الإثبات الرسمي) وجرّب مرة واحدة بحساب طازة —
+           بيقفل حالة الطالب المسجل اللي بياخد «غير مصرح» غلط */
+        fetch("/api/student-session/refresh", { method: "POST" }).then(function(rr) {
+          return rr.json().then(function(rd) {
+            return { ok: rr.ok, rd };
+          });
+        }).then(function(rr) {
+          if (rr.ok && rr.rd && rr.rd.ok && rr.rd.student && rr.rd.student.id) {
+            try {
+              useAppStore.getState().setCurrentStudent(rr.rd.student);
+            } catch (eSet) {}
+            setTimeout(function() { requestTicket(video, true); }, 120);
+          } else if (rr.rd && rr.rd.error === "no_session") {
+            toast.error("الجلسة اتبلغت — اعمل خروج ودخول بحسابك مرة واحدة وهتظبط نهائيًا", { duration: 6e3 });
+          } else {
+            toast.error((res.d && res.d.error) || "\u0627\u0644\u0641\u064A\u062F\u064A\u0648 \u0645\u0634 \u0645\u062A\u0627\u062D \u2014 \u0644\u0648 \u062F\u0641\u0639\u062A \u062A\u0648\u0627\u0635\u0644 \u0645\u0639 \u0627\u0644\u0625\u062F\u0627\u0631\u0629", { duration: 6e3 });
+          }
+        }).catch(function() {
+          toast.error((res.d && res.d.error) || "\u0627\u0644\u0641\u064A\u062F\u064A\u0648 \u0645\u0634 \u0645\u062A\u0627\u062D \u2014 \u0644\u0648 \u062F\u0641\u0639\u062A \u062A\u0648\u0627\u0635\u0644 \u0645\u0639 \u0627\u0644\u0625\u062F\u0627\u0631\u0629", { duration: 6e3 });
+        });
       } else {
         toast.error(res.d.error || "\u0627\u0644\u0641\u064A\u062F\u064A\u0648 \u0645\u0634 \u0645\u062A\u0627\u062D \u2014 \u0644\u0648 \u062F\u0641\u0639\u062A \u062A\u0648\u0627\u0635\u0644 \u0645\u0639 \u0627\u0644\u0625\u062F\u0627\u0631\u0629", { duration: 6e3 });
       }

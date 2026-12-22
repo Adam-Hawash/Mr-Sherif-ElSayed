@@ -22,6 +22,12 @@ export default function VideoDetailPage({ params }) {
       }
     } catch (e) {
     }
+    async function askTicket(sObj) {
+      const tRes = await fetch(`/api/video-ticket?videoId=${videoId}&studentId=${encodeURIComponent((sObj && sObj.id) || "")}&phone=${encodeURIComponent((sObj && sObj.phone) || "")}`);
+      let tData = null;
+      try { tData = await tRes.json(); } catch (eJ) { tData = {}; }
+      return { tRes, tData };
+    }
     async function load() {
       try {
         const sId = currentStudent?.id || "";
@@ -32,10 +38,26 @@ export default function VideoDetailPage({ params }) {
           if (data.isUnlocked && !data.isLocked) {
             /* (و152) الرقم بيتبعت مع التذكرة — من غيره فحص الملكية بيرفض الطالب المسجل
                (ده كان سبب «غير مصرح — تأكد إنك بتفتح بياناتك بنفسك» على لينكات الفيديو) */
-            const tRes = await fetch(`/api/video-ticket?videoId=${videoId}&studentId=${encodeURIComponent(sId)}&phone=${encodeURIComponent(currentStudent?.phone || "")}`);
-            const tData = await tRes.json();
-            if (tRes.ok && tData.ok && tData.ticket) setTicket(tData.ticket);
-            else setTicketErr(tData.error || "\u0627\u0644\u0641\u064A\u062F\u064A\u0648 \u0645\u0634 \u0645\u062A\u0627\u062D \u2014 \u0644\u0648 \u062F\u0641\u0639\u062A \u062A\u0648\u0627\u0635\u0644 \u0645\u0639 \u0627\u0644\u0625\u062F\u0627\u0631\u0629");
+            let tk = await askTicket(currentStudent);
+            /* (و154) إصلاح ذاتي: فشل الملكية؟ حدّث الهوية من الجلسة الموقعة
+               على السيرفر وجرّب مرة واحدة بالحساب الطازة — يقفل حالة
+               الطالب المسجل اللي بياخد «غير مصرح» غلط */
+            if (!(tk.tRes.ok && tk.tData && tk.tData.ok && tk.tData.ticket)) {
+              try {
+                const rr = await fetch("/api/student-session/refresh", { method: "POST" });
+                if (rr.ok) {
+                  const rd = await rr.json();
+                  if (rd && rd.ok && rd.student && rd.student.id) {
+                    currentStudent = rd.student;
+                    try { localStorage.setItem("mg_student", JSON.stringify(rd.student)); } catch (eLs) {}
+                    setStudent(rd.student);
+                    tk = await askTicket(currentStudent);
+                  }
+                }
+              } catch (eR) {}
+            }
+            if (tk.tRes.ok && tk.tData && tk.tData.ok && tk.tData.ticket) setTicket(tk.tData.ticket);
+            else setTicketErr((tk.tData && tk.tData.error) || "\u0627\u0644\u0641\u064A\u062F\u064A\u0648 \u0645\u0634 \u0645\u062A\u0627\u062D \u2014 \u0644\u0648 \u062F\u0641\u0639\u062A \u062A\u0648\u0627\u0635\u0644 \u0645\u0639 \u0627\u0644\u0625\u062F\u0627\u0631\u0629");
           }
         }
       } catch (e) {
