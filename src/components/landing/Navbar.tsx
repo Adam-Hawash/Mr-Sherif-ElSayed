@@ -470,6 +470,7 @@ function AdminLoginDialog() {
             </Label>
             <Input
     id="admin-dialog-email"
+    name="admin_email"
     type="text"
     placeholder={T("\u0627\u0644\u0628\u0631\u064A\u062F \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A \u0623\u0648 \u0631\u0642\u0645 \u0627\u0644\u062A\u0644\u064A\u0641\u0648\u0646", "Email or Phone")}
     value={email}
@@ -487,6 +488,7 @@ function AdminLoginDialog() {
             </Label>
             <Input
     id="admin-dialog-password"
+    name="admin_password"
     type="password"
     placeholder={T("\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631", "Password")}
     value={password}

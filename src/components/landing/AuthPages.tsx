@@ -56,7 +56,7 @@ function PhoneField(props) {
       <Label htmlFor={id} className="text-foreground">{placeholder} <span className="text-destructive">*</span></Label>
       <div className="relative">
         <Phone className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input id={id} placeholder={placeholder} value={value} onChange={function(e) {
+        <Input id={id} name={id} autoComplete="tel" placeholder={placeholder} value={value} onChange={function(e) {
     var v = e.target.value.replace(/[^\d]/g, "");
     if (v.length <= 11) onChange(v);
   }} dir="ltr" className={"pr-10 min-h-[44px]" + (error ? " border-destructive focus-visible:ring-destructive" : "")} maxLength={11} />
@@ -72,7 +72,7 @@ function NameField(props) {
   var error = props.error;
   return <div className="space-y-1.5">
       <Label htmlFor={id} className="text-foreground text-xs">{placeholder} <span className="text-destructive">*</span></Label>
-      <Input id={id} placeholder={placeholder} value={value} onChange={function(e) {
+      <Input id={id} name={id} autoComplete="off" placeholder={placeholder} value={value} onChange={function(e) {
     onChange(e.target.value);
   }} className={"min-h-[44px]" + (error ? " border-destructive focus-visible:ring-destructive" : "")} />
       {error && <p className="text-[10px] text-destructive flex items-center gap-1"><AlertCircle className="h-3 w-3" />{error}</p>}

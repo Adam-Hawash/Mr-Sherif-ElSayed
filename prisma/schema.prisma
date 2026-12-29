@@ -61,11 +61,25 @@ model Parent {
   name      String   @default("")
   phone     String   @unique
   password  String   @default("")
+  // (و140) خزنة كلمات السر: AES-256-GCM قابل للفك للأدمن فقط (الكود الزمني)
+  passwordEnc String @default("")
   studentId String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([studentId])
+}
+
+// (و140) قفل محاولات الدخول التصاعدي — في القاعدة مش الذاكرة
+model LoginThrottle {
+  id             String   @id @default(cuid())
+  subject        String   @unique
+  failCount      Int      @default(0)
+  lockStage      Int      @default(0)
+  lockedUntilSec Int      @default(0)
+  totalFails     Int      @default(0)
+  lastFailAtSec  Int      @default(0)
+  updatedAt      DateTime @updatedAt
 }
 
 model StudentActivity {

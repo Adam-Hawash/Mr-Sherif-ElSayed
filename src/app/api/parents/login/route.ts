@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { db, safeWrite } from "@/lib/db";
 import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 import { passwordMatches } from "@/lib/student-auth";
+import { checkLock, recordLoginFail, recordLoginSuccess, lockMessage } from "@/lib/login-lockout";
+import { encPw } from "@/lib/password-vault";
 var parentDdlDone = null;
 function ensureParentTable() {
   if (!parentDdlDone) {
@@ -79,11 +81,44 @@ export async function POST(request) {
       } catch (e2) {
       }
     }
+    /* (و140) قفل تصاعدي لولي الأمر — 5 غلطات = 5 دقايق ثم 20 ثم 80... */
+    try {
+      var lockPar = await checkLock(phoneNorm);
+      if (lockPar.locked) {
+        return NextResponse.json({ error: lockMessage(lockPar) }, { status: 429 });
+      }
+    } catch (eLP) {
+    }
+    /* التحصين v2: مقارنة bcrypt-aware + ترقية فورية بعد أول نجاح */
     /* التحصين v2: مقارنة bcrypt-aware — الحاشات القديمة بتتنفّع زي ما هي.
        (و149 التحصين) اتشالت «الترقية للتشفير بعد أول دخول» — كانت بتحوّل
        كلمة السر لحاش مش مقروء في لوحة الأدمن */
     if (!parent || !passwordMatches(parent.password, password)) {
+      try {
+        var fPar = await recordLoginFail(phoneNorm);
+        if (fPar.lockedNow) {
+          return NextResponse.json({ error: fPar.message }, { status: 429 });
+        }
+      } catch (eLF) {
+      }
       return NextResponse.json({ error: "\u0627\u0644\u0628\u0627\u0633\u0648\u0631\u062F \u0623\u0648 \u0627\u0644\u0631\u0642\u0645 \u0628\u062A\u0627\u0639\u0643 \u063A\u0644\u0637" }, { status: 401 });
+    }
+    try {
+      recordLoginSuccess(phoneNorm);
+    } catch (eLS) {
+    }
+    /* (و140) ضمان نسخة الخزنة المشفّرة لولي الأمر — بكلمة السر الصريحة
+       اللي دخل بيها لو الحاش قديم نص صريح (زي فلسفة و156) */
+    try {
+      if (!/^[^.]\$2[aby]\$/.test(String(parent.password || "")) && !/^\$2[aby]\$/.test(String(parent.password || ""))) {
+        var pwEncPar = await encPw(password);
+        if (pwEncPar && !String(parent.passwordEnc || "")) {
+          await safeWrite(function() {
+            return db.parent.update({ where: { id: parent.id }, data: { passwordEnc: pwEncPar } });
+          });
+        }
+      }
+    } catch (eVE) {
     }
     var student = null;
     try {

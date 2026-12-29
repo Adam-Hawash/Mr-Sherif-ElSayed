@@ -57,7 +57,13 @@ export var SCHEMA_TABLES = [
   /* (و70-ج) كروت الفلاش بتاعة المستر — «تحدي على الـ flash cards والحاجات
      اللي احنا بنحطها» — الأمام سؤال والظهر إجابة (بالإنجليزي) والطالب
      بيتحدي عليها بنفس مؤقت الفلاش كاردز ولوحة الشرف */
-  "CREATE TABLE IF NOT EXISTS FlashcardCard (id TEXT PRIMARY KEY, fileName TEXT DEFAULT '', front TEXT NOT NULL, back TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+  "CREATE TABLE IF NOT EXISTS FlashcardCard (id TEXT PRIMARY KEY, fileName TEXT DEFAULT '', front TEXT NOT NULL, back TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+  /* (و140) قفل محاولات الدخول التصاعدي — في القاعدة مش الذاكرة — الأوقات بالثواني */
+  "CREATE TABLE IF NOT EXISTS LoginThrottle (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, failCount INTEGER NOT NULL DEFAULT 0, lockStage INTEGER NOT NULL DEFAULT 0, lockedUntilSec INTEGER NOT NULL DEFAULT 0, totalFails INTEGER NOT NULL DEFAULT 0, lastFailAtSec INTEGER NOT NULL DEFAULT 0, updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+  "CREATE INDEX IF NOT EXISTS idx_lt_subject ON LoginThrottle(subject)",
+  /* (و140) قفل محاولات الدخول التصاعدي — في القاعدة مش الذاكرة — الأوقات بالثواني */
+  "CREATE TABLE IF NOT EXISTS LoginThrottle (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, failCount INTEGER NOT NULL DEFAULT 0, lockStage INTEGER NOT NULL DEFAULT 0, lockedUntilSec INTEGER NOT NULL DEFAULT 0, totalFails INTEGER NOT NULL DEFAULT 0, lastFailAtSec INTEGER NOT NULL DEFAULT 0, updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+  "CREATE INDEX IF NOT EXISTS idx_lt_subject ON LoginThrottle(subject)"
 ];
 var SCHEMA_COLUMNS = [
   /* (2026-و38) ميعاد المجموعة — طلب المستر: كل مجموعة لازم ليها وقت */
@@ -128,6 +134,8 @@ var SCHEMA_COLUMNS = [
   ["Student", "groupId", "TEXT", "DEFAULT ''"],
   // (2026-و156) خزنة كلمات السر — نسخة AES من النص الصريح للعرض للأدمن بس
   ["Student", "passwordEnc", "TEXT", "DEFAULT ''"],
+  /* (و140) نسخة الخزنة لولي الأمر */
+  ["Parent", "passwordEnc", "TEXT", "NOT NULL DEFAULT ''"],
   ["Exam", "targetGroupIds", "TEXT", "DEFAULT ''"],
   ["Homework", "targetGroupIds", "TEXT", "DEFAULT ''"],
   // (و43) الكتب بلينك خارجي — عمود جديد على Book للقواعد الموجودة

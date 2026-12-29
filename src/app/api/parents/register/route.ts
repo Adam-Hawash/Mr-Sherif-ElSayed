@@ -3,6 +3,7 @@ import { db, safeWrite } from "@/lib/db";
 import { ensureParentStudentTable, linkParentStudent } from "@/lib/parent-students";
 import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 import { passwordMatches, storePassword } from "@/lib/student-auth";
+import { encPw } from "@/lib/password-vault";
 var parentDdlDone = null;
 function ensureParentTable() {
   if (!parentDdlDone) {
@@ -302,6 +303,7 @@ export async function POST(request) {
     var parentNameDefault = String(student.parentName || "").trim() || "\u0648\u0644\u064A \u0623\u0645\u0631 " + String(student.name || "").split(" ")[0];
     var created = null;
     try {
+      var pwEncPar = await encPw(parentPassword);
       created = await safeWrite(function() {
         return db.parent.create({
           data: {
@@ -309,6 +311,8 @@ export async function POST(request) {
             phone: parentPhoneNorm,
             /* (و149 التحصين) تخزين صريح منسّق لكلمة سر ولي الأمر */
             password: storePassword(parentPassword),
+            /* (و140) نسخة الخزنة — AES-256-GCM قابلة للعرض للأدمن بس */
+            ...(pwEncPar ? { passwordEnc: pwEncPar } : {}),
             studentId: student.id
           }
         });

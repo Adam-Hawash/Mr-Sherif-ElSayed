@@ -31,6 +31,7 @@ import {
   Loader2,
   Wrench,
   Flame,
+  KeyRound,
   BarChart3,
   RefreshCw,
   Settings,
@@ -101,6 +102,7 @@ import { MindMapStudio } from "./MindMapStudio";
 import { TeacherChallengePanel } from "./TeacherChallengePanel";
 import { GamifyPanel } from "./GamifyPanel";
 import { XpAdminTool } from "./XpAdminTool";
+import { SecurityVaultPanel } from "./SecurityVaultPanel";
 import { InstallPwaButton } from "@/components/InstallPwaButton";
 import { useState, useEffect, useRef, useMemo, Fragment } from "react";
 import Image from "next/image";
@@ -499,6 +501,7 @@ export function AdminDashboard() {
   }
             <TabsTrigger value="teacher-challenge" className="text-xs sm:text-sm gap-1 text-amber-600 dark:text-amber-400"><Swords className="h-4 w-4" /><span className="hidden sm:inline">{T("\u062A\u062D\u062F\u064A \u0627\u0644\u0645\u0633\u062A\u0631", "Challenge")}</span></TabsTrigger>
             <TabsTrigger value="xp-tool" className="text-xs sm:text-sm gap-1 text-orange-600 dark:text-orange-400"><Flame className="h-4 w-4" /><span className="hidden sm:inline">{T("\u0623\u062F\u0627\u0629 XP", "XP Tool")}</span></TabsTrigger>
+            <TabsTrigger value="security-vault" className="text-xs sm:text-sm gap-1 text-emerald-600 dark:text-emerald-400"><KeyRound className="h-4 w-4" /><span className="hidden sm:inline">{T("\u0627\u0644\u0623\u0645\u0627\u0646", "Security")}</span></TabsTrigger>
             {
     /* تاب الجوائز والتحدي — سلاسل + أوسمة + لوحة الترتيب */
   }
@@ -561,6 +564,7 @@ export function AdminDashboard() {
   }
           <TabsContent value="teacher-challenge"><TeacherChallengePanel /></TabsContent>
           <TabsContent value="xp-tool"><XpAdminTool /></TabsContent>
+          <TabsContent value="security-vault"><SecurityVaultPanel /></TabsContent>
           {
     /* تاب الجوائز والتحدي — GamifyPanel */
   }

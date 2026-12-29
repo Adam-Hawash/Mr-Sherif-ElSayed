@@ -7,6 +7,7 @@ import { passwordMatches, storePassword, looksHashed, hashPassword } from "@/lib
 import { encPw, decPw, adminPasswordOut, kickPasswordVaultBackfill } from "@/lib/password-vault";
 import { createStudentToken, getStudentSessionSecret, STUDENT_COOKIE, studentCookieOptions } from "@/lib/student-session";
 import { canonicalGrade } from "@/lib/grade-canonical";
+import { checkLock, recordLoginFail, recordLoginSuccess, lockMessage } from "@/lib/login-lockout";
 var schemaReady = null;
 function ensureStudentSchema() {
   if (!schemaReady) {
@@ -355,6 +356,18 @@ export async function GET(request) {
           }
         }
         if (!student) {
+          /* (و140) قفل تصاعدي — الرقم الغلط كمان بيعدّ ضمن المحاولات */
+          try {
+            var lockNF = await checkLock(phoneNorm);
+            if (lockNF.locked) {
+              return NextResponse.json({ students: [], total: 0, page: 1, pageSize: 1, totalPages: 0, reason: "wrong_password", error: lockMessage(lockNF) }, { status: 429, headers: noStore });
+            }
+            var nf = await recordLoginFail(phoneNorm);
+            if (nf.lockedNow) {
+              return NextResponse.json({ students: [], total: 0, page: 1, pageSize: 1, totalPages: 0, reason: "wrong_password", error: nf.message }, { status: 429, headers: noStore });
+            }
+          } catch (eLNF) {
+          }
           /* التحصين v2: الرد بقى 403 Forbidden — مفيش أي بيانات،
              ومن غير حقل error عشان بوابة ولي الأمر في الواجهة تشتغل زي ما هي */
           return NextResponse.json({ students: [], total: 0, page: 1, pageSize: 1, totalPages: 0, reason: "not_found" }, { status: 403, headers: noStore });
@@ -365,6 +378,14 @@ export async function GET(request) {
           message: "محاولات دخول كتير أوي على الرقم ده — استنى دقيقة وجرّب تاني"
         });
         if (loginBlockedAcc) return loginBlockedAcc;
+        /* (و140) قفل تصاعدي للرقم ده — 5 غلطات = 5 دقايق ثم 20 ثم 80... */
+        try {
+          var lockAcc = await checkLock(phoneNorm);
+          if (lockAcc.locked) {
+            return NextResponse.json({ students: [], total: 0, page: 1, pageSize: 1, totalPages: 0, reason: "wrong_password", error: lockMessage(lockAcc) }, { status: 429, headers: noStore });
+          }
+        } catch (eLA) {
+        }
         var normPwd = function(v) {
           var t = String(v || "");
           t = t.replace(/[٠-٩]/g, function(d) {
@@ -380,6 +401,14 @@ export async function GET(request) {
         var storedPw = String(student.password || "");
         var pwOk = passwordMatches(storedPw, password);
         if (!password || !pwOk) {
+          /* (و140) غلطة الكلمة بتتعدّ في القفل التصاعدي */
+          try {
+            var fAcc = await recordLoginFail(phoneNorm);
+            if (fAcc.lockedNow) {
+              return NextResponse.json({ students: [], total: 0, page: 1, pageSize: 1, totalPages: 0, reason: "wrong_password", error: fAcc.message }, { status: 429, headers: noStore });
+            }
+          } catch (eLF) {
+          }
           return NextResponse.json({ students: [], total: 0, page: 1, pageSize: 1, totalPages: 0, reason: "wrong_password" }, { status: 403, headers: noStore });
         }
         /* (و149 التحصين) اتشالت «الترقية لبكريبت بعد أول دخول» — هي كانت اللي
@@ -403,6 +432,11 @@ export async function GET(request) {
             }
           }
         } catch (eVault) {
+        }
+        /* (و140) الدخول الصح بيمسح القفل — والخزنة و156 بتمسك النص الصريح فوق */
+        try {
+          recordLoginSuccess(phoneNorm);
+        } catch (eLS) {
         }
         var st = student.status;
         if (st === "rejected" || st === "refused") {
