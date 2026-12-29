@@ -135,7 +135,14 @@ export default async function RootLayout({
         {
     /* Inject config server-side for instant client access */
   }
+                /* (و157) حارس الكونسول — اللي بيستر أي رقم تليفون في أي رسالة/كائن
+           بيتطبع في أدوات المطوّر (الرسالة الصفراء اللي كانت بتكشف تليفون الأدمن) */
         <script
+    dangerouslySetInnerHTML={{
+      __html: "(function(){try{var rx=/(?:\\+?20|0)?1[0125][0-9]{8}/g;var clean=function(s){try{return String(s).replace(rx,'01**** ****')}catch(e){return s}};var wrap=function(fn){if(typeof fn!=='function')return fn;return function(){try{var a=Array.prototype.slice.call(arguments||[]);for(var i=0;i<a.length;i++){if(typeof a[i]==='string')a[i]=clean(a[i]);else if(a[i]&&typeof a[i]==='object'){try{a[i]=JSON.parse(clean(JSON.stringify(a[i])))}catch(e2){}}}return fn.apply(console,a)}catch(e3){try{return fn.apply(console,arguments)}catch(e4){}}}};try{console.log=wrap(console.log);console.warn=wrap(console.warn);console.error=wrap(console.error);console.info=wrap(console.info);console.debug=wrap(console.debug)}catch(e5){}}catch(e){}});"
+    }}
+  />
+<script
     dangerouslySetInnerHTML={{
       __html: "window.__INITIAL_CONFIG__=" + JSON.stringify(initialConfig)
     }}

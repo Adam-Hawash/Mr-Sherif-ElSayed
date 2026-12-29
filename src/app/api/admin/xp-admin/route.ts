@@ -90,6 +90,7 @@ export async function GET(request) {
     await ensureTablesAdmin();
     var url = new URL(request.url);
     var q = String(url.searchParams.get("q") || "").trim();
+    var gradeParam = String(url.searchParams.get("grade") || "").trim();
     var today = cairoToday(0);
     var yesterday = cairoToday(-1);
 
@@ -203,20 +204,67 @@ export async function GET(request) {
     }
 
     /* (و138) بيانات التحدي الجديد الحالي — الجيل ويوم البداية */
-    var newChallengeMeta = { totalDays: XP_CHALLENGE_TOTAL_DAYS, prize: XP_CHALLENGE_PRIZE_TEXT, generation: "", startDay: "" };
+    var newChallengeMeta = { totalDays: XP_CHALLENGE_TOTAL_DAYS, prize: XP_CHALLENGE_PRIZE_TEXT, generation: "", startDay: "", dayNow: 0, daysLeft: 0, participantsCount: 0 };
     try {
       var cfgRows = await db.$queryRawUnsafe("SELECT key, value FROM SiteConfig WHERE key IN ('xp_challenge_generation', 'xp_challenge_start_day')");
       for (var ci = 0; ci < (cfgRows || []).length; ci++) {
         if (String(cfgRows[ci].key) === "xp_challenge_generation") newChallengeMeta.generation = String(cfgRows[ci].value || "");
         if (String(cfgRows[ci].key) === "xp_challenge_start_day") newChallengeMeta.startDay = String(cfgRows[ci].value || "");
       }
+      /* (و157) اليوم الفعلي في التحدي + المتبقي — بالحرف بطلب المستر:
+         «عايز اعرف التحدي اللي انا فيه ده احنا في اليوم الكام فعليا وفاضل له كام يوم» */
+      if (newChallengeMeta.startDay) {
+        var diffMs = new Date(today + "T00:00:00Z").getTime() - new Date(newChallengeMeta.startDay + "T00:00:00Z").getTime();
+        var diffDays = Math.floor(diffMs / 86400000);
+        newChallengeMeta.dayNow = Math.max(1, Math.min(XP_CHALLENGE_TOTAL_DAYS, diffDays + 1));
+        newChallengeMeta.daysLeft = Math.max(0, XP_CHALLENGE_TOTAL_DAYS - newChallengeMeta.dayNow);
+      }
     } catch (eM) {
     }
 
-    return NextResponse.json({ ok: true, today, yesterday, search: searchOut, challenge: challengeRows, bets, attempts, flashcards: flashs, todayPoints, repairStatus, newChallenge: newChallengeMeta }, { headers: { "Cache-Control": "no-store" } });
+    /* (و157) المشاركون في تحدي XP اليومي — كل طالب + موقعه + نقاطه + فلترة الصف */
+    var participants = [];
+    try {
+      var pSql = "SELECT p.studentId, p.pos, p.lastSolvedDay, s.name, s.phone, s.grade, g.xp AS xpBalance FROM XpChallengeProgress p LEFT JOIN Student s ON s.id = p.studentId LEFT JOIN GamifyProfile g ON g.studentId = p.studentId" + (gradeParam ? " WHERE s.grade = ?" : "") + " ORDER BY p.pos DESC LIMIT 500";
+      var pRows = await db.$queryRawUnsafe(pSql, ...(gradeParam ? [gradeParam] : []));
+      var chMap = {};
+      try {
+        var cSum = await db.$queryRawUnsafe("SELECT studentId, COALESCE(SUM(amount),0) AS pts FROM XpLedger WHERE source IN ('xp_challenge','xp_challenge_bonus') GROUP BY studentId");
+        for (var smi = 0; smi < (cSum || []).length; smi++) chMap[String(cSum[smi].studentId)] = Math.round(Number(cSum[smi].pts) || 0);
+      } catch (eS2) { }
+      participants = (pRows || []).map(function(r) {
+        return {
+          studentId: String(r.studentId || ""),
+          name: String(r.name || "طالب"),
+          phone: String(r.phone || ""),
+          grade: String(r.grade || ""),
+          pos: Math.max(1, Number(r.pos) || 1),
+          lastSolvedDay: String(r.lastSolvedDay || ""),
+          challengePoints: chMap[String(r.studentId)] || 0,
+          xpBalance: Math.round(Number(r.xpBalance) || 0),
+          solvedToday: String(r.lastSolvedDay || "") === today
+        };
+      });
+      newChallengeMeta.participantsCount = participants.length;
+    } catch (ePart) {
+    }
+
+    return NextResponse.json({ ok: true, today, yesterday, search: searchOut, challenge: challengeRows, bets, attempts, flashcards: flashs, todayPoints, repairStatus, newChallenge: newChallengeMeta, participants, grades: await listGradesSafe() }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("[xp-admin GET] failed:", String(e && e.message || e));
     return NextResponse.json({ ok: false, error: "مشكلة في تحميل الأداة" }, { status: 500 });
+  }
+}
+
+/* (و157) قايمة الصفوف الموجودة فعلًا — للفلتر في الأداة */
+async function listGradesSafe() {
+  try {
+    var rows = await db.$queryRawUnsafe("SELECT DISTINCT grade FROM Student WHERE grade IS NOT NULL AND grade != '' ORDER BY grade LIMIT 30") || [];
+    return rows.map(function(r) {
+      return String(r.grade || "");
+    });
+  } catch (e) {
+    return [];
   }
 }
 
@@ -243,6 +291,50 @@ export async function POST(request) {
     if (action === "new_challenge") {
       var boot = await startNewChallengeNow();
       return NextResponse.json({ ok: true, boot });
+    }
+
+    /* (و157) زوّد/خصم يوم للطالب في التحدي — «هو في يوم ما حضرهوش
+       فانا ممكن اعديه له عادي ازود له يوم» — بتزحزح pos ±1 */
+    if (action === "challenge_day_shift") {
+      if (!sid) return NextResponse.json({ ok: false, error: "محددش الطالب" }, { status: 400 });
+      var shift = Math.round(Number(body.shift) || 0);
+      if (!shift) return NextResponse.json({ ok: false, error: "حدد الاتجاه" }, { status: 400 });
+      try {
+        await ensureChallenge();
+      } catch (eCh) { }
+      var rShift = await db.$queryRawUnsafe("SELECT pos, lastSolvedDay FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", sid);
+      if (!rShift || !rShift.length) {
+        await safeWrite(function() {
+          return db.$executeRawUnsafe("INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, updatedAt) VALUES (?, ?, '', CURRENT_TIMESTAMP)", sid, shift > 0 ? Math.min(2, XP_CHALLENGE_TOTAL_DAYS) : 1);
+        });
+        return NextResponse.json({ ok: true, pos: shift > 0 ? Math.min(2, XP_CHALLENGE_TOTAL_DAYS) : 1 });
+      }
+      var curPos = Math.max(1, Number(rShift[0].pos) || 1);
+      var newPos = Math.min(XP_CHALLENGE_TOTAL_DAYS, Math.max(1, curPos + shift));
+      if (shift > 0) {
+        /* عدّي يوم فات — آخر حل بقى امبارح عشان يحل الجاية عادي */
+        await safeWrite(function() {
+          return db.$executeRawUnsafe("UPDATE XpChallengeProgress SET pos = ?, lastSolvedDay = ?, updatedAt = CURRENT_TIMESTAMP WHERE studentId = ?", newPos, yesterday, sid);
+        });
+      } else {
+        await safeWrite(function() {
+          return db.$executeRawUnsafe("UPDATE XpChallengeProgress SET pos = ?, lastSolvedDay = '', updatedAt = CURRENT_TIMESTAMP WHERE studentId = ?", newPos, sid);
+        });
+      }
+      return NextResponse.json({ ok: true, pos: newPos });
+    }
+
+    /* (و157) إعادة التحدي للطالب ده من الأول — مسح تقدمه في تحدي XP
+       اليومي بس (السلاسل والرصيد القديم مش بيتلمس) */
+    if (action === "reset_student_challenge") {
+      if (!sid) return NextResponse.json({ ok: false, error: "محددش الطالب" }, { status: 400 });
+      await safeWrite(function() {
+        return db.$executeRawUnsafe("DELETE FROM XpChallengeProgress WHERE studentId = ?", sid);
+      });
+      await safeWrite(function() {
+        return db.$executeRawUnsafe("DELETE FROM XpChallengeAnswer WHERE studentId = ?", sid);
+      });
+      return NextResponse.json({ ok: true, reset: true });
     }
 
     /* 1) ترميم ضحايا العطل فورًا — متاح في أي وقت مهما اتعمل قبل كده */
