@@ -73,9 +73,12 @@ export async function POST(request) {
     }
   } catch (eT) {
   }
-  var deny = function(msg) {
+  var deny = async function(msg) {
     try {
-      recordLoginFail(cleanEmail).catch(function() {});
+      var f140 = await recordLoginFail(cleanEmail);
+      if (f140.lockedNow) {
+        return NextResponse.json({ error: f140.message }, { status: 429 });
+      }
       var now = Date.now();
       var r = failLog[ip];
       if (!r || now - r.firstAt > FAIL_WINDOW) {
@@ -97,7 +100,7 @@ export async function POST(request) {
     if (useEnv) {
       var envOk = cleanEmail === squash(envEmail) && cleanPassword === squash(envPass);
       if (!envOk) {
-        return deny();
+        return await deny();
       }
       if (!admin) {
         admin = await safeWrite(function() {
@@ -131,7 +134,7 @@ export async function POST(request) {
         (!!envPhone && cleanEmail === squash(envPhone));
       var envPwOk = envPass.length >= 4 && cleanPassword === squash(envPass);
       if (!idOk || (!pwOk && !envPwOk)) {
-        return deny();
+        return await deny();
       }
       try {
         if (!looksHashed(storedPw) || (!pwOk && envPwOk)) {
@@ -148,7 +151,7 @@ export async function POST(request) {
       loggedIn = true;
     }
     if (!loggedIn || !admin || !admin.id) {
-      return deny();
+      return await deny();
     }
     try {
       recordLoginSuccess(cleanEmail);
