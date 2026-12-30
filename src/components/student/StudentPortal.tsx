@@ -58,6 +58,7 @@ import { PracticeGenerator } from "@/components/student/PracticeGenerator";
 import { XpDailyChallenge } from "@/components/student/XpDailyChallenge";
 import { XpAnnouncementModal } from "@/components/student/XpAnnouncementModal";
 import { XpChallengeModal } from "@/components/student/XpChallengeModal";
+import { XpEntryBanner } from "@/components/student/XpEntryBanner";
 import { MindMapView } from "@/components/student/MindMapView";
 import { FractionText } from "@/components/FractionText";
 import BidiText from "@/components/BidiText";
@@ -340,6 +341,12 @@ function StudentPortalInner() {
          تمام لو حله خلاص» */
     }
           <XpChallengeModal studentName={currentStudent?.name?.split(" ")[0] || ""} />
+          {
+      /* (و160) بانر إشعار تحدي الـ XP الدائم — في نفس مستوى البانر العلوي
+         بطلب المستر: «الاشعار عايزه يجي في نفس مستوى البانر — مفيش اي افعال»
+         — بيظهر في كل دخول للمنصة ويوضح حالة التحدي + التجديد التلقائي */
+    }
+          <XpEntryBanner />
           {
       /* (وN11) معلومة/حكمة اليوم انتقلت لمستوى الصفحة (page.tsx) — تفضل ثابتة جوه البورتال كمان */
     }

@@ -381,6 +381,25 @@ export async function getChallengeForStudent(studentId) {
     var phaseTotal = phase === 2 ? XP_CHALLENGE2_TOTAL_DAYS : XP_CHALLENGE_TOTAL_DAYS;
     var pos = row ? Math.max(1, Number(row.pos) || 1) : 1;
     var lastSolved = row ? String(row.lastSolvedDay || "") : "";
+    /* (و160) التجديد التلقائي — بالحرف بطلب المستر: «التحدي اللي بعده يتجدد
+       تلقائيا للناس اللي خلصت التحدي الاول — نزله في المنصتين واللي خلص
+       يخش يشوف» — اللي خلص 15/15 التحدي التاني والأخير (20 يوم) بيبدأ
+       لوحده من غير أي زرار: أول ما يفتح المنصة بيلاقي سؤال يومه الأول جاهز */
+    if (phase === 1 && pos > XP_CHALLENGE_TOTAL_DAYS) {
+      try {
+        await safeWrite(function() {
+          return db.$executeRawUnsafe(
+            "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, phase, updatedAt) VALUES (?, 1, '', 2, CURRENT_TIMESTAMP)",
+            String(studentId || "")
+          );
+        });
+        phase = 2;
+        pos = 1;
+        lastSolved = "";
+        row = null;
+        out.challenge2AutoStarted = true;
+      } catch (eA2) { }
+    }
     /* قاعدة المستر: سلسلة اتقطعت = التحدي الحالي بيرجع من الأول (من غير تغيير التحدي) */
     if ((st.broken || st.effectiveReset) && row) {
       pos = 1;
@@ -537,6 +556,22 @@ export async function answerChallengeQuestion(studentId, day, choice) {
     var completed = newPos > phaseTotal;
     var allDone = completed && phase === 2;
     var c2Ready = completed && phase === 1;
+    /* (و160) التجديد التلقائي في نفس اللحظة — اللي جاوب سؤال 15 صح
+       بيدخل التحدي التاني والأخير (20 يوم) لوحده فورًا وسؤال يومه
+       الأول (101) بيفتح على طول حتى في نفس اليوم — بطلب المستر:
+       «التحدي اللي بعده يتجدد تلقائيا للناس اللي خلصت التحدي الاول» */
+    var c2AutoStarted = false;
+    if (completed && phase === 1) {
+      try {
+        await safeWrite(function() {
+          return db.$executeRawUnsafe(
+            "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, phase, updatedAt) VALUES (?, 1, '', 2, CURRENT_TIMESTAMP)",
+            sid
+          );
+        });
+        c2AutoStarted = true;
+      } catch (eC2) { }
+    }
     /* (و139) نقاط فورية — الحل الصح بياخد نقاط على طول في رصيد الـ XP
        نفسه (نفس رصيد المراهنات) — القديم محفوظ والجديد بيزيد فوقه */
     try {
@@ -562,12 +597,13 @@ export async function answerChallengeQuestion(studentId, day, choice) {
       completed: completed,
       allDone: allDone,
       challenge2Ready: c2Ready,
+      challenge2AutoStarted: c2AutoStarted,
       awarded: gained,
       xp: newXp,
       message: completed
         ? (phase === 2
           ? "مبروك! خلّصت التحدي التاني والأخير 20/20 🎉 (+" + gained + " نقاط مكافأة) — انت من أبطال المنصة!"
-          : "مبروك! خلّصت التحدي الأول 15/15 والجائزة " + XP_CHALLENGE_PRIZE_TEXT + " 🎉 — ادخل على التحدي التاني والأخير، بتاع عشرين يوم")
+          : "مبروك! خلّصت التحدي الأول 15/15 والجائزة " + XP_CHALLENGE_PRIZE_TEXT + " 🎉 — والتحدي التاني والأخير (20 يوم) بدأ تلقائيًا — سؤال يومك الأول جاهز دلوقتي 🚀")
         : "صح! +" + gained + " نقاط — خلّصت سؤال اليوم (" + pos + " من " + phaseTotal + ") — استنى بكره للسؤال اللي بعده"
     };
   } catch (e) {

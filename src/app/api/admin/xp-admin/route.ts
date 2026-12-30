@@ -285,6 +285,16 @@ export async function GET(request) {
       newChallengeMeta.allStudentsCount = participants.length;
       newChallengeMeta.challenge2Count = participants.filter(function(r) { return r.phase === 2 && r.pos > 0; }).length;
       newChallengeMeta.challenge2Days = XP_CHALLENGE2_TOTAL_DAYS;
+      /* (و160) تقدّم التحدي التاني والأخير — أعلى يوم واصل له طالب + اللي خلصوا 20/20
+         بالحرف بطلب المستر: «انا اعرف التحدي ده اليوم كام من ساعه ما نزل؟» */
+      var c2Rows = participants.filter(function(r) { return r.phase === 2 && r.pos > 0; });
+      var topC2 = null;
+      for (var c2i = 0; c2i < c2Rows.length; c2i++) {
+        if (!topC2 || c2Rows[c2i].pos > topC2.pos) topC2 = c2Rows[c2i];
+      }
+      newChallengeMeta.challenge2MaxPos = topC2 ? Math.min(XP_CHALLENGE2_TOTAL_DAYS, Number(topC2.pos) || 1) : 0;
+      newChallengeMeta.challenge2TopName = topC2 ? String(topC2.name || "") : "";
+      newChallengeMeta.challenge2Done = c2Rows.filter(function(r) { return r.pos > XP_CHALLENGE2_TOTAL_DAYS; }).length;
     } catch (ePart) {
     }
 

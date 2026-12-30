@@ -298,10 +298,13 @@ export function XpChallengeModal({ studentName, onSettled }) {
   var solvedCount = Math.max(0, pos - 1);
   var todayNo = solvedToday ? Math.min(total, pos - 1) : pos;
   var xp = Number(state.xp) || 0;
+  var phase = state.phase === 2 ? 2 : 1;
   /* (و146) الجايزة بالعربي — بالحرف بطلب المستر: «ال 200 جنيه دي اللي هي
      حل واكسب 200 جنيه كاش كاتبها بالانجليزي انا عايزها بالعربي» —
      وباقي الكارت كله بالإنجليزي زي ما هو */
   var prizeAr = String(state.prize || "200 جنيه");
+  /* (و160) التجديد التلقائي — مبروك فوق سؤال يوم التحدي التاني الأول */
+  var c2AutoStrip = phase === 2 && !completed && (state.challenge2AutoStarted || (pos === 1 && !solvedToday && !exhausted));
 
   return <>
     {/* الكرة العائمة — لو الطالب قفل الكارت من غير حل (مستحيل ينسى — درس فيفا)
@@ -387,6 +390,14 @@ export function XpChallengeModal({ studentName, onSettled }) {
               الجائزة: <span className="animate-pulse text-base font-black text-amber-300">{prizeAr} كاش</span> من مستر شريف 💰 — اللي يجمع أكبر عدد نقاط يكسبها!
             </p>
           </div>
+
+          {/* (و160) مبروك التجديد التلقائي — التحدي التاني والأخير بدأ لوحده */}
+          {c2AutoStrip ? <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="mb-3 flex items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2" dir="rtl">
+            <span className="text-xl">{"\u{1F389}"}</span>
+            <p className="text-[12px] font-extrabold leading-snug text-emerald-200">
+              مبروك! خلصت التحدي الأول 15/15 — التحدي التاني والأخير (20 يوم) بدأ تلقائيًا 🚀 — ده سؤال يومك الأول!
+            </p>
+          </motion.div> : null}
 
           {completed ? (
             /* خلّص الـ15 — كسبان */
