@@ -189,7 +189,12 @@ export async function PUT(request) {
       return NextResponse.json({ error: "طلب غير صالح" }, { status: 400 });
     }
     var keys = Object.keys(body);
-    if (keys.length > 80) {
+    /* (و158) إصلاح «خطأ في الحفظ: 400 طلب كبير أوي» بطلب المستر: لوحة
+       الإعدادات بتضغط حفظ فبتنبعت بيها كل مفاتيح الكونفج المقروءة —
+       ومع كثرة المفاتيح المحفوظة في القاعدة العدد بيعدي 80 فالطلب بيرفض
+       غلط. السقف بقى 300 مفتاح — لسه محدود ضد أي تلاعب وبياخد كل مفاتيح
+       المنصة الفعلية */
+    if (keys.length > 300) {
       return NextResponse.json({ error: "طلب كبير أوي" }, { status: 400 });
     }
     var upserts = [];

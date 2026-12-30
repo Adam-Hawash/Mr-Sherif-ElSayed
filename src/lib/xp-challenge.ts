@@ -56,6 +56,15 @@ export var XP_CHALLENGE_SECOND_TRY_POINTS = 10;
 export var XP_CHALLENGE_MAX_ATTEMPTS = 2;
 export var XP_CHALLENGE_POINTS_PER_DAY = XP_CHALLENGE_SECOND_TRY_POINTS;
 export var XP_CHALLENGE_COMPLETION_BONUS = 50;
+/* (و158) التحدي التاني والأخير — بالحرف بطلب المستر: «اول ما التحدي الاكس بي
+   يخلص بالنسبة لطالب — الطالب خلص النهاردة 15 من 15 — يقول له مبروك خلصت
+   التحدي الاول، ادخل على التحدي التاني والاخير، بتاع عشرين يوم — بس ده
+   للطلاب اللي خلصوا ال 15». سؤال واحد كل يوم × 20 بنفس قواعد النقاط
+   (أول محاولة صح = 20، تاني محاولة صح = 10) — وبيتفتح بس للي خلص 15/15 */
+export var XP_CHALLENGE2_TOTAL_DAYS = 20;
+export var XP_CHALLENGE2_TITLE = "The Final Challenge — 20 Days";
+export var XP_CHALLENGE2_COMPLETION_BONUS = 50;
+export var XP_CHALLENGE2_BANK_DAY_OFFSET = 100;
 
 /* (و140) وصف مستوى اليوم بالإنجليزي — زي الكارت الأسود القديم بالحرف */
 export var XP_CHALLENGE_TIER_LABELS = [
@@ -93,6 +102,31 @@ export var XP_CHALLENGE_BANK = [
   { day: 13, level: "Day 13 · Trigonometry", question: "What is sin 30° ?", options: ["1/2", "√3/2", "√2/2", "1"], correctIndex: 0 },
   { day: 14, level: "Day 14 · Logarithms", question: "If log₂(8) = x, then x = ?", options: ["2", "3", "4", "8"], correctIndex: 1 },
   { day: 15, level: "Day 15 · Champions", question: "The sum of the first 10 terms of the sequence 2, 5, 8, ... ?", options: ["145", "155", "165", "175"], correctIndex: 1 }
+];
+
+/* (و158) بنك التحدي التاني والأخير — 20 سؤال إنجليزي بتدرّج من السهل للصعب
+   (الأيام 101..120 في نفس جدول البنك عشان ما نلمسش أي جدول تاني) */
+export var XP_CHALLENGE2_BANK = [
+  { day: 101, level: "Finals Day 1 · Warm Up", question: "What is 7 × 8 ?", options: ["49", "54", "56", "64"], correctIndex: 2 },
+  { day: 102, level: "Finals Day 2 · Arithmetic", question: "What is 100 − 37 ?", options: ["53", "63", "67", "73"], correctIndex: 1 },
+  { day: 103, level: "Finals Day 3 · Division", question: "What is 45 ÷ 9 ?", options: ["4", "5", "6", "9"], correctIndex: 1 },
+  { day: 104, level: "Finals Day 4 · Fractions", question: "Simplify the fraction 12/18 ?", options: ["1/2", "2/3", "3/4", "2/9"], correctIndex: 1 },
+  { day: 105, level: "Finals Day 5 · Decimals", question: "What is 0.25 as a fraction ?", options: ["1/2", "1/4", "2/5", "1/5"], correctIndex: 1 },
+  { day: 106, level: "Finals Day 6 · Percentages", question: "What is 20% of 150 ?", options: ["20", "25", "30", "35"], correctIndex: 2 },
+  { day: 107, level: "Finals Day 7 · Geometry", question: "The area of a rectangle with length 8 and width 5 ?", options: ["13", "26", "40", "45"], correctIndex: 2 },
+  { day: 108, level: "Finals Day 8 · Algebra", question: "If 2x = 18, then x = ?", options: ["6", "8", "9", "12"], correctIndex: 2 },
+  { day: 109, level: "Finals Day 9 · Geometry II", question: "The perimeter of a square with side 9 ?", options: ["18", "27", "36", "81"], correctIndex: 2 },
+  { day: 110, level: "Finals Day 10 · Fractions II", question: "What is 3/5 of 45 ?", options: ["15", "21", "27", "33"], correctIndex: 2 },
+  { day: 111, level: "Finals Day 11 · Equations", question: "Solve: 4x − 7 = 21 ?", options: ["5", "6", "7", "8"], correctIndex: 2 },
+  { day: 112, level: "Finals Day 12 · Geometry III", question: "The sum of the interior angles of a quadrilateral ?", options: ["180°", "270°", "360°", "540°"], correctIndex: 2 },
+  { day: 113, level: "Finals Day 13 · Percentages II", question: "What is 15% of 340 ?", options: ["45", "48", "51", "54"], correctIndex: 2 },
+  { day: 114, level: "Finals Day 14 · Functions", question: "If y = 3x − 2 and x = 4, then y = ?", options: ["8", "10", "12", "14"], correctIndex: 1 },
+  { day: 115, level: "Finals Day 15 · Numbers", question: "The LCM of 6 and 8 ?", options: ["12", "18", "24", "48"], correctIndex: 2 },
+  { day: 116, level: "Finals Day 16 · Equations II", question: "Solve: x/4 = 12 ?", options: ["3", "16", "24", "48"], correctIndex: 3 },
+  { day: 117, level: "Finals Day 17 · Pythagoras", question: "The hypotenuse of a right triangle with legs 6 and 8 ?", options: ["9", "10", "12", "14"], correctIndex: 1 },
+  { day: 118, level: "Finals Day 18 · Powers", question: "What is 2⁵ ?", options: ["16", "25", "32", "64"], correctIndex: 2 },
+  { day: 119, level: "Finals Day 19 · Inequalities", question: "Solve the inequality: −3x > 12 ?", options: ["x < −4", "x > −4", "x < 4", "x > 4"], correctIndex: 0 },
+  { day: 120, level: "Finals Day 20 · Legend", question: "What is log₅(125) ?", options: ["2", "3", "4", "5"], correctIndex: 1 }
 ];
 
 /* ============================================================
@@ -191,6 +225,11 @@ async function seedQuestions() {
   for (var i = 0; i < XP_CHALLENGE_BANK.length; i++) {
     await seedOneQuestion(XP_CHALLENGE_BANK[i]);
   }
+  /* (و158) بنك التحدي التاني والأخير بيتعمّر مع الأول — INSERT OR REPLACE
+     ما بيلمسش مواقع الطلاب ولا أي صف تاني */
+  for (var j = 0; j < XP_CHALLENGE2_BANK.length; j++) {
+    await seedOneQuestion(XP_CHALLENGE2_BANK[j]);
+  }
 }
 
 async function ensureTables() {
@@ -217,6 +256,10 @@ async function ensureTables() {
     try {
       await db.$executeRawUnsafe("ALTER TABLE XpChallengeProgress ADD COLUMN lastAwardedDay TEXT NOT NULL DEFAULT ''");
     } catch (eA3) { }
+    /* (و158) عمود التحدي الحالي: 1 = الأول (15 يوم) — 2 = التاني والأخير (20 يوم) */
+    try {
+      await db.$executeRawUnsafe("ALTER TABLE XpChallengeProgress ADD COLUMN phase INTEGER NOT NULL DEFAULT 1");
+    } catch (eA4) { }
   } catch (e) {
     console.error("[xp-challenge] ensure tables failed:", e);
   }
@@ -240,7 +283,7 @@ export async function ensureChallenge() {
         /* الجداول جاهزة — اتأكد إن البنك معمّر (حماية من قاعدة فاضية) */
         try {
           var c = await db.$queryRawUnsafe("SELECT COUNT(*) AS n FROM XpChallengeQuestion");
-          if (!c || !c.length || !(Number(c[0].n) >= XP_CHALLENGE_BANK.length)) await seedQuestions();
+          if (!c || !c.length || !(Number(c[0].n) >= XP_CHALLENGE_BANK.length + XP_CHALLENGE2_BANK.length)) await seedQuestions();
         } catch (eC) { }
       }
       /* (و140) البنك بالإنجليزي — مرة واحدة بس وبمن غير أي مسح للتقدم:
@@ -331,26 +374,39 @@ export async function getChallengeForStudent(studentId) {
     } catch (eXP) {
       out.xp = 0;
     }
-    var rows = await db.$queryRawUnsafe("SELECT pos, lastSolvedDay, lastAwarded, lastAwardedDay FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", String(studentId || ""));
+    /* (و158) عمود التحدي: 1 = الأول (15 يوم) — 2 = التاني والأخير (20 يوم) */
+    var rows = await db.$queryRawUnsafe("SELECT pos, lastSolvedDay, lastAwarded, lastAwardedDay, phase FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", String(studentId || ""));
     var row = rows && rows.length ? rows[0] : null;
+    var phase = row ? (Math.max(1, Number(row.phase) || 1) === 2 ? 2 : 1) : 1;
+    var phaseTotal = phase === 2 ? XP_CHALLENGE2_TOTAL_DAYS : XP_CHALLENGE_TOTAL_DAYS;
     var pos = row ? Math.max(1, Number(row.pos) || 1) : 1;
     var lastSolved = row ? String(row.lastSolvedDay || "") : "";
-    /* قاعدة المستر: سلسلة اتقطعت = التحدي بيرجع من الأول */
+    /* قاعدة المستر: سلسلة اتقطعت = التحدي الحالي بيرجع من الأول (من غير تغيير التحدي) */
     if ((st.broken || st.effectiveReset) && row) {
       pos = 1;
       lastSolved = "";
       try {
         await safeWrite(function() {
           return db.$executeRawUnsafe(
-            "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, updatedAt) VALUES (?, 1, '', CURRENT_TIMESTAMP)",
-            String(studentId || "")
+            "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, phase, updatedAt) VALUES (?, 1, '', ?, CURRENT_TIMESTAMP)",
+            String(studentId || ""), phase
           );
         });
       } catch (eR) { }
     }
-    if (pos > XP_CHALLENGE_TOTAL_DAYS) {
-      out.pos = XP_CHALLENGE_TOTAL_DAYS;
+    out.phase = phase;
+    out.phaseTotalDays = phaseTotal;
+    out.challenge2Title = XP_CHALLENGE2_TITLE;
+    out.challenge2Ready = phase === 1 && pos > XP_CHALLENGE_TOTAL_DAYS;
+    if (phase === 2) {
+      out.totalDays = XP_CHALLENGE2_TOTAL_DAYS;
+      out.title = XP_CHALLENGE2_TITLE;
+    }
+    if (pos > phaseTotal) {
+      out.pos = phaseTotal;
       out.completed = true;
+      /* خلص التحدي الأول = التحدي التاني جاهز — خلص التاني كمان = كله خلص */
+      out.allDone = phase === 2;
       return out;
     }
     out.pos = pos;
@@ -360,7 +416,11 @@ export async function getChallengeForStudent(studentId) {
       var aw = Number(row && row.lastAwarded) || 0;
       var awDay = String((row && row.lastAwardedDay) || "");
       out.awardedToday = awDay === today && aw > 0 ? aw : XP_CHALLENGE_SECOND_TRY_POINTS;
-      if (pos + 1 > XP_CHALLENGE_TOTAL_DAYS) out.completed = true;
+      if (pos + 1 > phaseTotal) {
+        out.completed = true;
+        out.allDone = phase === 2;
+        if (phase === 1) out.challenge2Ready = true;
+      }
       return out;
     }
     /* (و147) محاولات النهاردة — لو خلصت المحاولتين من غير صح: خلاص النهاردة */
@@ -372,7 +432,8 @@ export async function getChallengeForStudent(studentId) {
     }
     /* سؤال اليوم — رقم pos من البنك */
     try {
-      var qRows = await db.$queryRawUnsafe("SELECT day, question, options, level FROM XpChallengeQuestion WHERE day = ? LIMIT 1", pos);
+      var qDay = phase === 2 ? XP_CHALLENGE2_BANK_DAY_OFFSET + pos : pos;
+      var qRows = await db.$queryRawUnsafe("SELECT day, question, options, level FROM XpChallengeQuestion WHERE day = ? LIMIT 1", qDay);
       if (qRows && qRows.length) {
         var q = qRows[0];
         var opts = [];
@@ -400,8 +461,11 @@ export async function answerChallengeQuestion(studentId, day, choice) {
   if (!sid) return { ok: false, error: "مفيش هوية" };
   try {
     var st = await getXpState(sid);
-    var rows = await db.$queryRawUnsafe("SELECT pos, lastSolvedDay FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", sid);
+    /* (و158) التحدي الحالي للطالب — الأول أو التاني والأخير */
+    var rows = await db.$queryRawUnsafe("SELECT pos, lastSolvedDay, phase FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", sid);
     var row = rows && rows.length ? rows[0] : null;
+    var phase = row ? (Math.max(1, Number(row.phase) || 1) === 2 ? 2 : 1) : 1;
+    var phaseTotal = phase === 2 ? XP_CHALLENGE2_TOTAL_DAYS : XP_CHALLENGE_TOTAL_DAYS;
     var pos = row ? Math.max(1, Number(row.pos) || 1) : 1;
     var lastSolved = row ? String(row.lastSolvedDay || "") : "";
     if ((st.broken || st.effectiveReset) && row) {
@@ -409,21 +473,30 @@ export async function answerChallengeQuestion(studentId, day, choice) {
       lastSolved = "";
       await safeWrite(function() {
         return db.$executeRawUnsafe(
-          "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, updatedAt) VALUES (?, 1, '', CURRENT_TIMESTAMP)",
-          sid
+          "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, phase, updatedAt) VALUES (?, 1, '', ?, CURRENT_TIMESTAMP)",
+          sid, phase
         );
       });
     }
-    if (pos > XP_CHALLENGE_TOTAL_DAYS) return { ok: false, error: "خلّصت التحدي بالفعل", completed: true };
+    if (pos > phaseTotal) {
+      return {
+        ok: false,
+        error: phase === 2 ? "خلّصت التحديين بالفعل — انت من أبطال المنصة 🏆" : "خلّصت التحدي الأول — ادخل على التحدي التاني والأخير (20 يوم)",
+        completed: true,
+        challenge2Ready: phase === 1
+      };
+    }
     if (lastSolved === today) return { ok: false, error: "حلّيت سؤال النهاردة — استنى بكره للسؤال اللي بعده", solvedToday: true };
-    if (Number(day) !== pos) return { ok: false, error: "سؤال تاريخي — حدّث الصفحة" };
+    /* (و158) يوم السؤال: التحدي الأول 1..15 — التاني والأخير 101..120 */
+    var qDay = phase === 2 ? XP_CHALLENGE2_BANK_DAY_OFFSET + pos : pos;
+    if (Number(day) !== qDay) return { ok: false, error: "سؤال تاريخي — حدّث الصفحة" };
     /* (و147) المحاولتين بس في اليوم — بالحرف بطلب المستر «هم مرتين» */
-    var attemptsUsed = await countAttemptsToday(sid, pos, today);
+    var attemptsUsed = await countAttemptsToday(sid, qDay, today);
     if (attemptsUsed >= XP_CHALLENGE_MAX_ATTEMPTS) {
       return { ok: false, error: "خلّصت محاولتي النهاردة (محاولتين) — استنى بكره للسؤال اللي بعده", exhausted: true, attemptsUsed: attemptsUsed };
     }
     var attemptNo = attemptsUsed + 1;
-    var qRows = await db.$queryRawUnsafe("SELECT question, options, correctIndex, level FROM XpChallengeQuestion WHERE day = ? LIMIT 1", pos);
+    var qRows = await db.$queryRawUnsafe("SELECT question, options, correctIndex, level FROM XpChallengeQuestion WHERE day = ? LIMIT 1", qDay);
     if (!qRows || !qRows.length) return { ok: false, error: "سؤال اليوم مش موجود" };
     var correctIndex = Number(qRows[0].correctIndex) || 0;
     var correct = Number(choice) === correctIndex ? 1 : 0;
@@ -431,7 +504,7 @@ export async function answerChallengeQuestion(studentId, day, choice) {
     await safeWrite(function() {
       return db.$executeRawUnsafe(
         "INSERT INTO XpChallengeAnswer (id, studentId, day, choice, correct, dayKey, createdAt) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
-        aid, sid, pos, Number(choice) || 0, correct, today
+        aid, sid, qDay, Number(choice) || 0, correct, today
       );
     });
     if (!correct) {
@@ -454,23 +527,25 @@ export async function answerChallengeQuestion(studentId, day, choice) {
     var gained = attemptNo === 1 ? XP_CHALLENGE_FIRST_TRY_POINTS : XP_CHALLENGE_SECOND_TRY_POINTS;
     await safeWrite(function() {
       return db.$executeRawUnsafe(
-        "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, lastAwarded, lastAwardedDay, updatedAt) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
-        sid, newPos, today, gained, today
+        "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, lastAwarded, lastAwardedDay, phase, updatedAt) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+        sid, newPos, today, gained, today, phase
       );
     });
     try {
       await bumpXpStreak(sid);
     } catch (eB) { }
-    var completed = newPos > XP_CHALLENGE_TOTAL_DAYS;
+    var completed = newPos > phaseTotal;
+    var allDone = completed && phase === 2;
+    var c2Ready = completed && phase === 1;
     /* (و139) نقاط فورية — الحل الصح بياخد نقاط على طول في رصيد الـ XP
        نفسه (نفس رصيد المراهنات) — القديم محفوظ والجديد بيزيد فوقه */
     try {
       await awardXp(sid, "xp_challenge", gained, "تحدي XP اليومي — سؤال " + pos + " من 15 (المحاولة " + attemptNo + ")");
     } catch (eG) { }
     if (completed) {
-      gained += XP_CHALLENGE_COMPLETION_BONUS;
+      gained += phase === 2 ? XP_CHALLENGE2_COMPLETION_BONUS : XP_CHALLENGE_COMPLETION_BONUS;
       try {
-        await awardXp(sid, "xp_challenge_bonus", XP_CHALLENGE_COMPLETION_BONUS, "مكافأة إكمال تحدي XP — 15/15");
+        await awardXp(sid, "xp_challenge_bonus", phase === 2 ? XP_CHALLENGE2_COMPLETION_BONUS : XP_CHALLENGE_COMPLETION_BONUS, phase === 2 ? "مكافأة إكمال التحدي التاني والأخير — 20/20" : "مكافأة إكمال تحدي XP — 15/15");
       } catch (eG2) { }
     }
     var newXp = 0;
@@ -482,18 +557,55 @@ export async function answerChallengeQuestion(studentId, day, choice) {
       correct: true,
       attemptNo: attemptNo,
       solvedDay: pos,
-      nextPos: Math.min(newPos, XP_CHALLENGE_TOTAL_DAYS),
+      nextPos: Math.min(newPos, phaseTotal),
       streak: Math.max(1, (await getXpState(sid)).streak || 1),
       completed: completed,
+      allDone: allDone,
+      challenge2Ready: c2Ready,
       awarded: gained,
       xp: newXp,
       message: completed
-        ? "مبروك! خلّصت الـ15 يوم — انت كسبان التحدي والجائزة " + XP_CHALLENGE_PRIZE_TEXT + " 🎉 (+" + gained + " نقاط مكافأة)"
-        : "صح! +" + gained + " نقاط — خلّصت سؤال اليوم (" + pos + " من 15) — استنى بكره للسؤال اللي بعده"
+        ? (phase === 2
+          ? "مبروك! خلّصت التحدي التاني والأخير 20/20 🎉 (+" + gained + " نقاط مكافأة) — انت من أبطال المنصة!"
+          : "مبروك! خلّصت التحدي الأول 15/15 والجائزة " + XP_CHALLENGE_PRIZE_TEXT + " 🎉 — ادخل على التحدي التاني والأخير، بتاع عشرين يوم")
+        : "صح! +" + gained + " نقاط — خلّصت سؤال اليوم (" + pos + " من " + phaseTotal + ") — استنى بكره للسؤال اللي بعده"
     };
   } catch (e) {
     console.error("[xp-challenge] answer failed:", String(e && e.message || e));
     return { ok: false, error: "مشكلة في تسجيل الإجابة" };
+  }
+}
+
+/* ============================================================
+   (و158) دخول التحدي التاني والأخير (20 يوم) — متاح بس للطالب اللي
+   خلص التحدي الأول 15/15 بالحرف بطلب المستر: «يقول له مبروك خلصت
+   التحدي الاول، ادخل على التحدي التاني والاخير، بتاع عشرين يوم —
+   بس ده للطلاب اللي خلصوا ال 15». يومه الأول يفتح على طول (حتى
+   في نفس يوم إكمال الأول) وسلسلة الإكس بي بتكمل زي ما هي.
+   ============================================================ */
+export async function enterChallenge2(studentId) {
+  await ensureChallenge();
+  var sid = String(studentId || "");
+  if (!sid) return { ok: false, error: "مفيش هوية" };
+  try {
+    var rows = await db.$queryRawUnsafe("SELECT pos, phase FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", sid);
+    var row = rows && rows.length ? rows[0] : null;
+    var phase = row ? (Math.max(1, Number(row.phase) || 1) === 2 ? 2 : 1) : 1;
+    if (phase === 2) return { ok: true, already: true, phase: 2, message: "انت بتلعب التحدي التاني والأخير بالفعل 🚀" };
+    var pos = row ? Math.max(1, Number(row.pos) || 1) : 1;
+    if (!(pos > XP_CHALLENGE_TOTAL_DAYS)) {
+      return { ok: false, error: "لسه ما خلصتش التحدي الأول — كمّل الـ15 الأول وبعدها التحدي التاني والأخير يفتح لك" };
+    }
+    await safeWrite(function() {
+      return db.$executeRawUnsafe(
+        "INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, phase, updatedAt) VALUES (?, 1, '', 2, CURRENT_TIMESTAMP)",
+        sid
+      );
+    });
+    return { ok: true, phase: 2, pos: 1, message: "يلا! التحدي التاني والأخير بدأ — 20 يوم، سؤال كل يوم 🚀" };
+  } catch (e) {
+    console.error("[xp-challenge] enter challenge 2 failed:", String(e && e.message || e));
+    return { ok: false, error: "مشكلة في فتح التحدي التاني" };
   }
 }
 

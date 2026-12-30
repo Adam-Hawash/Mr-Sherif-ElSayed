@@ -129,14 +129,14 @@ export function XpAdminTool() {
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-bold text-sm">{row.name}</span>
           <Badge variant="outline" className="text-[10px]">{row.grade || "بدون صف"}</Badge>
-          <Badge className="text-[10px] bg-orange-500 text-white">سؤال {row.pos} من {data && data.newChallenge ? data.newChallenge.totalDays : 15}</Badge>
+          <Badge className="text-[10px] bg-orange-500 text-white">{row.pos > 0 ? (row.phase === 2 ? "التحدي التاني والأخير · سؤال " + row.pos + " من 20" : "التحدي الأول · سؤال " + row.pos + " من 15") : "ما شاركش في التحدي لسه"}</Badge>
           <Badge variant="outline" className="text-[10px]">نقاط التحدي: {row.challengePoints}</Badge>
           <Badge variant="outline" className="text-[10px]">الرصيد: {row.xpBalance}</Badge>
           {row.solvedToday ? <Badge className="text-[10px] bg-emerald-500 text-white">حلّ النهاردة ✓</Badge> : <Badge variant="outline" className="text-[10px]">ما حلّش النهاردة</Badge>}
         </div>
         <div className="flex items-center gap-1 flex-wrap">
           <Button size="sm" variant="outline" className="h-7 text-[11px] gap-1" disabled={!!busy} onClick={function() {
-      act({ action: "challenge_day_shift", studentId: row.studentId, shift: 1 }, "عدّيت لـ " + row.name + " يوم للأمام (سؤال " + Math.min(row.pos + 1, 15) + ")");
+      act({ action: "challenge_day_shift", studentId: row.studentId, shift: 1 }, "عدّيت لـ " + row.name + " يوم للأمام (سؤال " + Math.min(row.pos + 1, row.phase === 2 ? 20 : 15) + ")");
     }}>
             <PlusCircle className="size-3" /> زوّد له يوم
           </Button>
@@ -272,7 +272,8 @@ export function XpAdminTool() {
           <div className="rounded-xl border-2 border-orange-500/40 bg-orange-500/5 p-3 space-y-3">
             <div className="flex items-center gap-2 flex-wrap">
               <Flame className="size-4 text-orange-500" />
-              <h4 className="font-black text-sm flex-1">الطلاب المشاركين في تحدي XP اليومي ({data && data.participants ? data.participants.length : 0})</h4>
+              <h4 className="font-black text-sm flex-1">كل الطلاب في تحدي XP — المشاركين وغير المشاركين ({data && data.participants ? data.participants.length : 0})</h4>
+              <span className="text-[10px] font-bold text-muted-foreground">مشاركين فعليًا: {data && data.newChallenge ? data.newChallenge.participantsCount : 0}{data && data.newChallenge && data.newChallenge.challenge2Count ? " — في التحدي التاني والأخير: " + data.newChallenge.challenge2Count : ""}</span>
               <select
                 value={gradeF}
                 onChange={function(e) {
@@ -289,9 +290,9 @@ export function XpAdminTool() {
               </select>
             </div>
             <p className="text-[10px] text-muted-foreground leading-relaxed">
-              كل طالب مشارك معاه موقعه في التحدي ونقاطه — تقدر تزوّد/تخصم نقاط، تزوّد/تخصم يوم لو حضرش، أو تعيد التحدي له من الأول.
+              كل الطلاب معاهم موقعهم والتحدي اللي فيه (الأول 15 يوم / التاني والأخير 20 يوم) ونقاطهم — تقدر تزوّد/تخصم نقاط، تزوّد/تخصم يوم لو حضرش، أو تعيد التحدي له من الأول.
             </p>
-            {!data || !data.participants || data.participants.length === 0 ? <p className="text-xs text-muted-foreground py-2">لسه مفيش طالب شارك في التحدي{gradeF ? " في الصف " + gradeF : ""}</p> : <div className={SCROLL + " space-y-2"}>
+            {!data || !data.participants || data.participants.length === 0 ? <p className="text-xs text-muted-foreground py-2">مفيش طلاب هنا{gradeF ? " في الصف " + gradeF : ""} — أو الفلتر مش مطابق لأي صف</p> : <div className={SCROLL + " space-y-2"}>
                 {data.participants.map(function(row) {
         return <div key={row.studentId}>{ParticipantCard(row)}</div>;
       })}

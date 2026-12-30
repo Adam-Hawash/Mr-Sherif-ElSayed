@@ -6,7 +6,7 @@ import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 import { awardXp, ensureGamifyTables } from "@/lib/gamify";
 import { ensureXpDailyQuizTables, repairOutageResetsForce } from "@/lib/xp-daily-quiz";
 import { cairoToday } from "@/lib/xp-streak";
-import { startNewChallengeNow, ensureChallenge, XP_CHALLENGE_TOTAL_DAYS, XP_CHALLENGE_PRIZE_TEXT } from "@/lib/xp-challenge";
+import { startNewChallengeNow, ensureChallenge, XP_CHALLENGE_TOTAL_DAYS, XP_CHALLENGE2_TOTAL_DAYS, XP_CHALLENGE_PRIZE_TEXT } from "@/lib/xp-challenge";
 
 export const runtime = "nodejs";
 
@@ -47,6 +47,34 @@ async function ensureTablesAdmin() {
     await db.$executeRawUnsafe(
       "CREATE TABLE IF NOT EXISTS XpStreak (studentId TEXT PRIMARY KEY, streak INTEGER NOT NULL DEFAULT 0, best INTEGER NOT NULL DEFAULT 0, lastDay TEXT NOT NULL DEFAULT '', updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"
     );
+  } catch (e) {
+  }
+  /* (و158) جدول تقدم التحدي + عمود التحدي (الأول/التاني) — ضمان إن أداة
+     الأدمن تشتغل حتى لو محرك الطالب لسه ما اشتغلش على النسخة الجديدة */
+  try {
+    await db.$executeRawUnsafe(
+      "CREATE TABLE IF NOT EXISTS XpChallengeProgress (studentId TEXT PRIMARY KEY, pos INTEGER NOT NULL DEFAULT 1, lastSolvedDay TEXT NOT NULL DEFAULT '', updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+    );
+  } catch (e) {
+  }
+  try {
+    await db.$executeRawUnsafe("ALTER TABLE XpChallengeProgress ADD COLUMN lastAwarded INTEGER NOT NULL DEFAULT 0");
+  } catch (e) {
+  }
+  try {
+    await db.$executeRawUnsafe("ALTER TABLE XpChallengeProgress ADD COLUMN lastAwardedDay TEXT NOT NULL DEFAULT ''");
+  } catch (e) {
+  }
+  try {
+    await db.$executeRawUnsafe("ALTER TABLE XpChallengeProgress ADD COLUMN phase INTEGER NOT NULL DEFAULT 1");
+  } catch (e) {
+  }
+  try {
+    await db.$executeRawUnsafe("CREATE TABLE IF NOT EXISTS XpChallengeAnswer (id TEXT PRIMARY KEY, studentId TEXT NOT NULL DEFAULT '', day INTEGER NOT NULL DEFAULT 0, choice INTEGER NOT NULL DEFAULT 0, correct INTEGER NOT NULL DEFAULT 0, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+  } catch (e) {
+  }
+  try {
+    await db.$executeRawUnsafe("ALTER TABLE XpChallengeAnswer ADD COLUMN dayKey TEXT NOT NULL DEFAULT ''");
   } catch (e) {
   }
 }
@@ -225,7 +253,11 @@ export async function GET(request) {
     /* (و157) المشاركون في تحدي XP اليومي — كل طالب + موقعه + نقاطه + فلترة الصف */
     var participants = [];
     try {
-      var pSql = "SELECT p.studentId, p.pos, p.lastSolvedDay, s.name, s.phone, s.grade, g.xp AS xpBalance FROM XpChallengeProgress p LEFT JOIN Student s ON s.id = p.studentId LEFT JOIN GamifyProfile g ON g.studentId = p.studentId" + (gradeParam ? " WHERE s.grade = ?" : "") + " ORDER BY p.pos DESC LIMIT 500";
+      /* (و158) كل الطلاب — مش بس المشاركين — بالحرف بطلب المستر:
+         «في عيال كتير مش عارف، انت مش حاططهم لي كلهم في صفحة الادمن، مظبطها» —
+         الطلاب كلهم من جدول الطلاب، واللي شارك معاه موقعه والتحدي اللي فيه
+         (الأول 15 يوم / التاني والأخير 20 يوم)، واللي ما شاركش بيبان كمان */
+      var pSql = "SELECT s.id AS studentId, s.name, s.phone, s.grade, p.pos, p.phase, p.lastSolvedDay, g.xp AS xpBalance FROM Student s LEFT JOIN XpChallengeProgress p ON p.studentId = s.id LEFT JOIN GamifyProfile g ON g.studentId = s.id" + (gradeParam ? " WHERE s.grade = ?" : "") + " ORDER BY (p.pos IS NULL) ASC, p.pos DESC, s.name ASC LIMIT 1000";
       var pRows = await db.$queryRawUnsafe(pSql, ...(gradeParam ? [gradeParam] : []));
       var chMap = {};
       try {
@@ -233,19 +265,26 @@ export async function GET(request) {
         for (var smi = 0; smi < (cSum || []).length; smi++) chMap[String(cSum[smi].studentId)] = Math.round(Number(cSum[smi].pts) || 0);
       } catch (eS2) { }
       participants = (pRows || []).map(function(r) {
+        var hasProgress = r.pos !== null && r.pos !== undefined;
         return {
           studentId: String(r.studentId || ""),
           name: String(r.name || "طالب"),
           phone: String(r.phone || ""),
           grade: String(r.grade || ""),
-          pos: Math.max(1, Number(r.pos) || 1),
+          /* (و158) pos=0 معناها الطالب ما شاركش في التحدي لسه */
+          pos: hasProgress ? Math.max(1, Number(r.pos) || 1) : 0,
+          phase: hasProgress ? (Math.max(1, Number(r.phase) || 1) === 2 ? 2 : 1) : 1,
           lastSolvedDay: String(r.lastSolvedDay || ""),
           challengePoints: chMap[String(r.studentId)] || 0,
           xpBalance: Math.round(Number(r.xpBalance) || 0),
-          solvedToday: String(r.lastSolvedDay || "") === today
+          solvedToday: hasProgress && String(r.lastSolvedDay || "") === today
         };
       });
-      newChallengeMeta.participantsCount = participants.length;
+      /* (و158) المشاركون الفعليين + إجمالي الطلاب + اللي في التحدي التاني */
+      newChallengeMeta.participantsCount = participants.filter(function(r) { return r.pos > 0; }).length;
+      newChallengeMeta.allStudentsCount = participants.length;
+      newChallengeMeta.challenge2Count = participants.filter(function(r) { return r.phase === 2 && r.pos > 0; }).length;
+      newChallengeMeta.challenge2Days = XP_CHALLENGE2_TOTAL_DAYS;
     } catch (ePart) {
     }
 
@@ -302,15 +341,23 @@ export async function POST(request) {
       try {
         await ensureChallenge();
       } catch (eCh) { }
-      var rShift = await db.$queryRawUnsafe("SELECT pos, lastSolvedDay FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", sid);
+      var rShift = await db.$queryRawUnsafe("SELECT pos, lastSolvedDay, phase FROM XpChallengeProgress WHERE studentId = ? LIMIT 1", sid);
       if (!rShift || !rShift.length) {
+        /* (و158) الطالب اللي ما شاركش — أول زوّد يوم بيعمل له صف في التحدي الأول */
         await safeWrite(function() {
-          return db.$executeRawUnsafe("INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, updatedAt) VALUES (?, ?, '', CURRENT_TIMESTAMP)", sid, shift > 0 ? Math.min(2, XP_CHALLENGE_TOTAL_DAYS) : 1);
+          return db.$executeRawUnsafe("INSERT OR REPLACE INTO XpChallengeProgress (studentId, pos, lastSolvedDay, phase, updatedAt) VALUES (?, ?, '', 1, CURRENT_TIMESTAMP)", sid, shift > 0 ? Math.min(2, XP_CHALLENGE_TOTAL_DAYS) : 1);
         });
         return NextResponse.json({ ok: true, pos: shift > 0 ? Math.min(2, XP_CHALLENGE_TOTAL_DAYS) : 1 });
       }
+      /* (و158) الزحزحة واعية بالتحدي: الأول سقفه 15 — التاني والأخير سقفه 20 */
+      var shiftPhase = Math.max(1, Number(rShift[0].phase) || 1) === 2 ? 2 : 1;
+      var shiftTotal = shiftPhase === 2 ? XP_CHALLENGE2_TOTAL_DAYS : XP_CHALLENGE_TOTAL_DAYS;
       var curPos = Math.max(1, Number(rShift[0].pos) || 1);
-      var newPos = Math.min(XP_CHALLENGE_TOTAL_DAYS, Math.max(1, curPos + shift));
+      if (curPos > shiftTotal) {
+        /* الطالب اللي خلص تحديه — الزوّد/الخصم ما يلمسوش؛ الانتقال للتحدي التاني بيجي من عند الطالب نفسه */
+        return NextResponse.json({ ok: true, pos: curPos, completed: true });
+      }
+      var newPos = Math.min(shiftTotal, Math.max(1, curPos + shift));
       if (shift > 0) {
         /* عدّي يوم فات — آخر حل بقى امبارح عشان يحل الجاية عادي */
         await safeWrite(function() {

@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getChallengeForStudent, answerChallengeQuestion, XP_CHALLENGE_TOTAL_DAYS } from "@/lib/xp-challenge";
+import { getChallengeForStudent, answerChallengeQuestion, enterChallenge2, XP_CHALLENGE_TOTAL_DAYS, XP_CHALLENGE2_TOTAL_DAYS, XP_CHALLENGE2_BANK_DAY_OFFSET } from "@/lib/xp-challenge";
 import { rateLimitRequest, clientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -86,9 +86,15 @@ export async function POST(request) {
     if (!st || !statusOk(st)) {
       return NextResponse.json({ ok: false, error: "غير مسموح" }, { status: 403, headers: { "Cache-Control": "no-store" } });
     }
+    /* (و158) دخول التحدي التاني والأخير (20 يوم) — للطلاب اللي خلصوا 15/15 بس */
+    if (String(body.action || "") === "enter_challenge2") {
+      var res2 = await enterChallenge2(String(st.id));
+      return NextResponse.json(res2, { headers: { "Cache-Control": "no-store" } });
+    }
     var day = Number(body.day) || 0;
     var choice = Number(body.choice);
-    if (!(day >= 1 && day <= XP_CHALLENGE_TOTAL_DAYS) || !(choice >= 0)) {
+    /* (و158) أيام التحدي الأول 1..15 — التحدي التاني والأخير 101..120 */
+    if (!(choice >= 0) || !((day >= 1 && day <= XP_CHALLENGE_TOTAL_DAYS) || (day >= XP_CHALLENGE2_BANK_DAY_OFFSET + 1 && day <= XP_CHALLENGE2_BANK_DAY_OFFSET + XP_CHALLENGE2_TOTAL_DAYS))) {
       return NextResponse.json({ ok: false, error: "بيانات ناقصة" }, { status: 400 });
     }
     var res = await answerChallengeQuestion(String(st.id), day, choice);

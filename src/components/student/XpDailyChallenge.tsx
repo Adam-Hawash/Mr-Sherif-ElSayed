@@ -235,8 +235,20 @@ export function XpDailyChallenge() {
         <Trophy className="h-6 w-6 shrink-0 mt-0.5 text-amber-400" />
         <div className="min-w-0 flex-1">
           <p className="text-base font-black text-amber-200">
-            {"\u{1F48E}"} You completed the Daily XP Challenge — 15/15! 🎉
+            {st.phase === 2 ? "\u{1F48E} You completed BOTH challenges — 20/20! 🎉" : "\u{1F48E} You completed Challenge 1 — 15/15! 🎉"}
           </p>
+          {st.phase === 1 && st.challenge2Ready ? <button
+            type="button"
+            onClick={function() {
+              try {
+                window.dispatchEvent(new Event("xp-challenge-open"));
+              } catch (eO) { }
+            }}
+            className="mt-2 min-h-11 w-full rounded-xl bg-gradient-to-l from-emerald-500 to-teal-500 text-sm font-black text-zinc-950 hover:from-emerald-400 hover:to-teal-400"
+            dir="rtl"
+          >
+            ادخل على التحدي التاني والأخير — 20 يوم 🚀
+          </button> : null}
           <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-amber-300/90" dir="rtl">
             <Gift className="h-3.5 w-3.5" />
             الجائزة: {prizeAr} كاش من مستر شريف 💰 — إنت كسبان!

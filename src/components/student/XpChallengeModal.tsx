@@ -136,7 +136,10 @@ export function XpChallengeModal({ studentName, onSettled }) {
            بالحرف بطلب المستر: «أول ما حد يسجل دخول يظهر له على طول بتاع
            سؤال اليوم، تمام لو حله خلاص» — ومن غير أي تأخير
            (و147) لو خلص المحاولتين من غير صح مفيش فتح تلقائي */
-        if (!data.solvedToday && !data.completed && !data.exhausted) {
+        /* (و158) الإشعار أول ما الطالب يفتح المنصة — سؤال اليوم جاهز،
+           واللي خلص التحدي الأول يشوف مبروك + التحدي التاني والأخير (20 يوم) */
+        var c2Offer = !!(data.completed && data.challenge2Ready);
+        if (!data.solvedToday && !data.exhausted && (!data.completed || c2Offer)) {
           if (typeof window !== "undefined" && !window.sessionStorage.getItem(skipKeyRef.current)) {
             setOpen(true);
           }
@@ -252,6 +255,34 @@ export function XpChallengeModal({ studentName, onSettled }) {
     }
   }
 
+  /* (و158) دخول التحدي التاني والأخير — للطلاب اللي خلصوا 15/15 */
+  async function enterC2() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      var phone = getMyPhone();
+      var r = await fetch("/api/xp/challenge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: phone, action: "enter_challenge2" })
+      });
+      var d = await r.json();
+      if (d && d.ok) {
+        toast.success(String(d.message || "The Final Challenge started — 20 days! 🚀"));
+        try {
+          window.dispatchEvent(new Event("mg-xp-bump"));
+        } catch (eE) { }
+        await load();
+      } else {
+        toast.error(String((d || {}).error || "Couldn't start the final challenge"));
+      }
+    } catch (e) {
+      toast.error("Connection problem");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!state || !state.ok) return null;
   var q = state.question;
   var total = Number(state.totalDays || 15);
@@ -314,6 +345,7 @@ export function XpChallengeModal({ studentName, onSettled }) {
                   Daily XP Challenge
                 </h2>
                 <p className="text-[10px] font-bold text-zinc-500">One question per day × {total} — collect the diamonds!</p>
+                <p className="text-[10px] font-black text-orange-300">{state.phase === 2 ? "FINAL CHALLENGE — Day " + pos + " of " + total : "Challenge 1 of 2"}</p>
               </div>
             </div>
             {studentName ? <span className="flex max-w-[45%] items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-extrabold text-emerald-200">
@@ -363,9 +395,22 @@ export function XpChallengeModal({ studentName, onSettled }) {
                 <motion.span className="text-5xl" animate={{ scale: [1, 1.2, 1], rotate: [0, -8, 8, 0] }} transition={{ repeat: 3, duration: 0.9 }}>
                   {"\u{1F48E}"}
                 </motion.span>
-                <p className="text-lg font-black text-amber-200">15/15 — You completed the Daily XP Challenge! 🎉</p>
+                {state.phase === 2 ? <>
+                  <p className="text-lg font-black text-amber-200">20/20 — You completed BOTH challenges! 🎉</p>
+                  <p dir="rtl" className="text-[12px] font-extrabold text-amber-300">مبروك! خلصت التحدي التاني والأخير — انت من أبطال المنصة! 🏆</p>
+                </> : <>
+                  <p className="text-lg font-black text-amber-200">15/15 — You completed Challenge 1! 🎉</p>
+                  <p dir="rtl" className="text-[12px] font-extrabold text-amber-300">مبروك! خلصت التحدي الأول — ادخل على التحدي التاني والأخير، بتاع عشرين يوم! 🚀</p>
+                </>}
                 <p dir="rtl" className="text-[12px] font-extrabold text-amber-300">الجائزة: {prizeAr} كاش من مستر شريف 💰 — مستر شريف هيكلمك!</p>
               </div>
+              {state.phase === 1 ? <button
+                onClick={enterC2}
+                disabled={busy}
+                className="min-h-12 w-full rounded-2xl bg-gradient-to-l from-emerald-500 to-teal-500 text-base font-black text-zinc-950 hover:from-emerald-400 hover:to-teal-400"
+              >
+                {busy ? "..." : "ادخل على التحدي التاني والأخير — 20 يوم 🚀"}
+              </button> : null}
               <button
                 onClick={close}
                 className="min-h-12 w-full rounded-2xl bg-gradient-to-l from-amber-500 to-orange-500 text-base font-black text-zinc-950 hover:from-amber-400 hover:to-orange-400"
@@ -438,7 +483,7 @@ export function XpChallengeModal({ studentName, onSettled }) {
                     <span className="rounded-full border border-orange-500/40 bg-orange-500/15 px-2 py-0.5 font-extrabold text-orange-200">
                       Attempt {Math.min(attemptsUsed + 1, maxAttempts)} of {maxAttempts} = +{pointsIfCorrect} {"\u{1F48E}"}
                     </span>
-                    Question {q.day} of {total}
+                    Question {pos} of {total}
                   </span>
                 </div>
                 <p dir="ltr" className="text-left text-lg font-extrabold leading-relaxed text-white sm:text-xl"><FractionText text={q.question} /></p>
