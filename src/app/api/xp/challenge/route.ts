@@ -52,7 +52,11 @@ async function findStudentByPhone(rawPhone) {
 
 function statusOk(s) {
   var v = String((s && s.status) || "");
-  return v === "approved" || v === "paid";
+  /* (و159) «active» اتضافت — التسجيل الجديد من صفحة التسجيل بيسجّل الطالب
+     «active» وهو بيدخل المنصة عادي، فتحدي الـ XP والإشعار لازم يوصل له
+     زي باقي الطلاب (القدام اتحولوا approved من قبل بعلامة
+     status_active_migration_v1) */
+  return v === "approved" || v === "paid" || v === "active";
 }
 
 export async function GET(request) {
