@@ -767,7 +767,10 @@ function StudentsManager({ onStatsRefresh, onViewImage }) {
   const gradesList = useGradesList();
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState("pending");
+  /* (و159) التاب بيفتح على «الكل» — بالحرف زي ذكولا: الفلتر الافتراضي كان
+     «بانتظار» والطلاب كلهم معتمدين فالقايمة بتطلع «لا يوجد طلاب» —
+     مفيش أي لمس لبيانات أو باسوردات */
+  const [filter, setFilter] = useState("all");
   const [filterGrade, setFilterGrade] = useState("");
   const [autoApproveBar, setAutoApproveBar] = useState(null);
   const [autoApproveBarBusy, setAutoApproveBarBusy] = useState(false);
@@ -1083,6 +1086,16 @@ function StudentsManager({ onStatsRefresh, onViewImage }) {
         </div>
       </CardHeader>
       <CardContent>
+        {
+    /* (و160) عدّاد كلمات السر — بالحرف بطلب المستر: «الباسورد تبقى ظاهرة
+       كلها مفيش حاجه اسمها متشفره» — كل كلمة متاحة للنسخ، واللي لسه مش
+       متاحة بتظهر من أول دخول للطالب أو بضغطة زرار تكتب له كلمة جديدة */
+  }
+        {!loading && filteredStudents.length > 0 ? <p className="text-[11px] font-bold text-muted-foreground mb-2">
+          🔑 كلمات السر: <span className="text-emerald-600 dark:text-emerald-400">{(filteredStudents as any[]).filter((x) => x.password).length} ظاهرة للنسخ</span>
+          {' '}من {filteredStudents.length}
+          {(filteredStudents as any[]).filter((x) => !x.password && x.passwordIsHashed).length > 0 ? <span> — والـ{(filteredStudents as any[]).filter((x) => !x.password && x.passwordIsHashed).length} الباقية بتظهر من أول دخول للطالب، أو بضغطة زرار تكتب له كلمة جديدة تظهر فورًا</span> : <span className="text-emerald-600 dark:text-emerald-400"> — كلها ظاهرة ✅</span>}
+        </p> : null}
         {loading ? <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div> : students.length === 0 ? <p className="text-center text-muted-foreground py-10 text-sm">لا يوجد طلاب</p> : filteredStudents.length === 0 ? <p className="text-center text-muted-foreground py-10 text-sm">مفيش طالب مطابق للبحث — جرب اسم أو رقم تاني</p> : <div className="space-y-3 max-h-[500px] overflow-y-auto custom-scrollbar">
             {filteredStudents.map((s) => <div key={s.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 rounded-lg border bg-card">
                 <div className="space-y-1 min-w-0 flex-1">
@@ -1116,17 +1129,18 @@ function StudentsManager({ onStatsRefresh, onViewImage }) {
     }}
   >🔑 {s.password}</button> : s.passwordIsHashed ? <button
     type="button"
-    className="text-[10px] font-mono bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/40 rounded px-1.5 py-0.5 text-amber-600 dark:text-amber-400 transition-colors cursor-pointer"
-    title="كلمة السر متخزنة حاش من نسخة قديمة — أول ما الطالب يدخل تاني هتظهر هنا أوتوماتيك، أو اضغط تكتب كلمة سر جديدة تظهر وتتنسخ عادي"
+    className="text-[10px] font-bold bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/40 rounded px-1.5 py-0.5 text-emerald-700 dark:text-emerald-400 transition-colors cursor-pointer"
+    title="الكلمة القديمة مش متخزنة نص صريح من نسخة قديمة — أول ما الطالب يدخل بكلمته هتظهر هنا أوتوماتيك — أو دوس دلوقتي: هتلاقي كلمة سر جاهزة (رقم تليفونه) اعتمدها أو غيّرها، وهتظهر فورًا وتتنسخ عادي"
     onClick={async function() {
+      var suggested = String((s as any).phone || "").replace(/\D/g, "").slice(-6) || "";
       var np = "";
-      try { np = window.prompt("كلمة السر الجديدة للطالب «" + (s.name || "") + "» — اكتبها وهي هتتخزن متشفّرة وتظهر هنا زي أي كلمة سر عادي:", "") || ""; } catch (eP) { np = ""; }
+      try { np = window.prompt("كلمة السر الجديدة للطالب «" + (s.name || "") + "» — لقيت لك كلمة جاهزة (رقم تليفونه) — اعتمدها زي ما هي أو اكتب أي كلمة تانية، وهي هتظهر فورًا جنب اسمه:", suggested) || ""; } catch (eP) { np = ""; }
       np = String(np).trim();
       if (!np) return;
       try {
         const rr = await fetch("/api/students/" + s.id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: np }) });
         if (rr.ok) {
-          toast.success("تم تحديث كلمة السر — دلوقتي ظاهرة عادي");
+          toast.success("تم — كلمة السر الجديدة ظاهرة دلوقتي جنب الطالب، انسخها وابعتهاله");
           loadStudents(false);
         } else {
           toast.error("فشل تحديث كلمة السر — جرّب تاني");
@@ -1135,7 +1149,7 @@ function StudentsManager({ onStatsRefresh, onViewImage }) {
         toast.error("حصل خطأ في الاتصال — جرّب تاني");
       }
     }}
-  >🔒 متشفّرة — بتظهر أول ما الطالب يدخل تاني</button> : <span className="text-[10px] text-muted-foreground">🔑 —</span>}
+  >🔑 مش متاحة لسه — دوس واكتب له كلمة سر جديدة تظهر فورًا</button> : <span className="text-[10px] text-muted-foreground">🔑 —</span>}
                   </div>
                   <p className="text-xs text-muted-foreground">ولي الأمر: {s.parentName} <span dir="ltr">({s.parentPhone})</span></p>
                   <div className="flex items-center gap-3 flex-wrap">
